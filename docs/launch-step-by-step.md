@@ -11,6 +11,7 @@
 - [x] Имя: **BatchOne**, домен `batchone.dev`, ники `batchone_dev`.
 - [x] Домен куплен 30.11.2026 в Regzone.pro; срок до 30.11.2027.
 - [ ] Публичного хостинга нет.
+- [x] Домен добавлен в Cloudflare; зона ждёт смены NS.
 - [ ] Почта `hello@batchone.dev` не настроена.
 
 ## Шаг 1. Домен — готово
@@ -39,15 +40,22 @@
 
 **Проверка:** домен в Cloudflare в статусе Pending; NS известны.
 
+**Назначенные Cloudflare NS:**
+- `kipp.ns.cloudflare.com`
+- `savanna.ns.cloudflare.com`
+
 ## Шаг 3. Поменять NS у регистратора
 
 **Кто:** ты. **Время:** 5 минут + ожидание 5–30 минут.
 
-1. Regzone → домены → `batchone.dev` → DNS/NS.
-2. Замени текущие NS на два из Cloudflare.
-3. Сохрани.
-4. Ждём, пока Cloudflare скажет Active.
-5. Пришли мне скрин/статус.
+1. Regzone → домены → `batchone.dev` → DNS/NS (может называться «NS-серверы» / «Nameservers»).
+2. Удали `ns1.regzone.pro` и `ns2.regzone.pro`.
+3. Добавь `kipp.ns.cloudflare.com` и `savanna.ns.cloudflare.com`.
+4. Проверь, что **DNSSEC выключен** (если есть переключатель).
+5. Сохрани.
+6. Вернись в Cloudflare и нажми **I updated my nameservers**.
+7. Ждём статус Active (5 минут – несколько часов).
+8. Пришли мне скрин/статус.
 
 **Проверка:** `nslookup -type=ns batchone.dev 1.1.1.1` показывает NS Cloudflare; Cloudflare Active.
 
