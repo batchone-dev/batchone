@@ -13,7 +13,7 @@
 - [x] GitHub: `batchone-dev/batchone`, ветка `main` запушена.
 - [x] Cloudflare Pages: проект `batchone`, деплой `batchone.pages.dev` (HTTP 200 через VPN).
 - [x] Домен добавлен в Cloudflare; зона **Active**.
-- [ ] Почта `hello@batchone.dev` не настроена.
+- [x] Почта `hello@batchone.dev` → `batchone.dev@gmail.com` работает.
 
 ## Шаг 1. Домен — готово
 
@@ -86,18 +86,11 @@
 - `www.batchone.dev` пока не добавляли — опционально позже.
 - Дальше — почта `hello@batchone.dev`.
 
-## Шаг 7. Почта `hello@batchone.dev`
+## Шаг 7. Почта — готово
 
-**Кто:** ты + я. **Время:** 10 минут.
-
-1. Cloudflare → Email → Email Routing → Enable.
-2. Destination: твой Gmail; подтверди письмо.
-3. Custom address: `hello@batchone.dev` → Gmail.
-4. Cloudflare добавит MX/SPF/DKIM.
-5. Отправь тестовое письмо на `hello@batchone.dev`; проверь, что пришло в Gmail.
-6. Отправка «от hello@» — позже: Gmail Send mail as или Zoho.
-
-**Проверка:** письмо с другого адреса приходит в Gmail; в Gmail видно `to hello@batchone.dev`.
+- `hello@batchone.dev` пересылается на `batchone.dev@gmail.com`.
+- Тестовое письмо получено.
+- MX/SPF/DKIM добавлены Cloudflare.
 
 ## Шаг 8. Аналитика и поиск
 
