@@ -54,8 +54,9 @@
 4. DNSSEC: уже выключен (`delegationSigned=false` в RDAP), ничего делать не нужно. «Дочерние NS (glue)» не заполнять.
 5. Сохрани.
 6. Вернись в Cloudflare и нажми **I updated my nameservers**.
-7. Ждём статус Active (5 минут – несколько часов).
-8. Пришли мне скрин/статус.
+7. NS уже видны: Cloudflare DNS отдаёт `kipp/savanna`, Google DNS ещё кэширует старое.
+8. Ждём статус Active (5 минут – несколько часов).
+9. Пришли мне скрин/статус.
 
 **Проверка:** `nslookup -type=ns batchone.dev 1.1.1.1` показывает NS Cloudflare; Cloudflare Active.
 
