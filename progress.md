@@ -30,6 +30,7 @@
 - [x] Бэклог зафиксирован в `docs/backlog.md`.
 - [x] Cloudflare API-токен подключён: purge/DNS/Pages доступны агенту.
 - [x] Старые URL V100 закрыты 301-редиректами; кэш Pages больше не отдаёт 200.
+- [x] Sveltia CMS: `/admin/`, коллекции RU-разделов, загрузка картинок, editorial workflow.
 
 ## Дальше
 - [ ] Публичный хостинг (GitHub Pages) + домен.

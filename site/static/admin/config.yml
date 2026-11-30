@@ -1,0 +1,97 @@
+# yaml-language-server: $schema=https://unpkg.com/@sveltia/cms/schema/sveltia-cms.json
+backend:
+  name: github
+  repo: batchone-dev/batchone
+  branch: main
+  auth_methods: [token]
+  commit_messages:
+    create: 'CMS: создать {{collection}} "{{slug}}"'
+    update: 'CMS: обновить {{collection}} "{{slug}}"'
+    delete: 'CMS: удалить {{collection}} "{{slug}}"'
+    uploadMedia: 'CMS: загрузить "{{path}}"'
+    deleteMedia: 'CMS: удалить "{{path}}"'
+
+site_url: https://batchone.dev
+display_url: https://batchone.dev
+publish_mode: editorial_workflow
+
+media_folder: site/static/img/uploads
+public_folder: /img/uploads
+
+collections:
+  - name: blog
+    label: Блог
+    label_singular: Заметка
+    icon: edit_note
+    folder: site/content/ru/blog
+    create: true
+    extension: md
+    format: frontmatter
+    identifier_field: title
+    fields:
+      - { label: Заголовок, name: title, widget: string }
+      - { label: Дата, name: date, widget: datetime, date_format: YYYY-MM-DD }
+      - { label: Описание, name: description, widget: text, required: false }
+      - { label: Теги, name: tags, widget: list, required: false, default: [] }
+      - { label: Текст, name: body, widget: markdown }
+
+  - name: tests
+    label: Тесты
+    label_singular: Тест
+    icon: science
+    folder: site/content/ru/tests
+    create: true
+    extension: md
+    format: frontmatter
+    identifier_field: title
+    fields:
+      - { label: Заголовок, name: title, widget: string }
+      - { label: Дата, name: date, widget: datetime, date_format: YYYY-MM-DD }
+      - { label: Описание, name: description, widget: text, required: false }
+      - { label: Теги, name: tags, widget: list, required: false, default: [] }
+      - { label: Текст, name: body, widget: markdown }
+
+  - name: guides
+    label: Гайды
+    label_singular: Гайд
+    icon: menu_book
+    folder: site/content/ru/guides
+    create: true
+    extension: md
+    format: frontmatter
+    identifier_field: title
+    fields:
+      - { label: Заголовок, name: title, widget: string }
+      - { label: Дата, name: date, widget: datetime, date_format: YYYY-MM-DD }
+      - { label: Описание, name: description, widget: text, required: false }
+      - { label: Теги, name: tags, widget: list, required: false, default: [] }
+      - { label: Текст, name: body, widget: markdown }
+
+  - name: hardware
+    label: Железо
+    label_singular: Запись
+    icon: memory
+    folder: site/content/ru/hardware
+    create: true
+    extension: md
+    format: frontmatter
+    identifier_field: title
+    fields:
+      - { label: Заголовок, name: title, widget: string }
+      - { label: Дата, name: date, widget: datetime, date_format: YYYY-MM-DD }
+      - { label: Описание, name: description, widget: text, required: false }
+      - { label: Теги, name: tags, widget: list, required: false, default: [] }
+      - { label: Текст, name: body, widget: markdown }
+
+  - name: pages
+    label: Страницы
+    icon: article
+    files:
+      - name: about
+        label: О проекте
+        file: site/content/ru/about.md
+        fields:
+          - { label: Заголовок, name: title, widget: string }
+          - { label: Описание, name: description, widget: text, required: false }
+          - { label: Скрыть дату и мета, name: hideMeta, widget: boolean, required: false, default: true }
+          - { label: Текст, name: body, widget: markdown }

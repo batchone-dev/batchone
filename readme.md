@@ -93,6 +93,7 @@ scripts\preview.bat          :: открыть туннель и http://localhos
 - `docs/launch-step-by-step.md` — публичный запуск BatchOne по шагам.
 - `docs/backlog.md` — что сделать сейчас/потом и что не делать.
 - `docs/cloudflare-control.md` — API-токен и что агент может делать сам.
+- `docs/cms-sveltia.md` — вход и работа с админкой `/admin/`.
 - `docs/email-setup.md` — как сделать `hello@batchone.dev` (Cloudflare/Zoho/Gmail).
 - `docs/editing.md` — как и где править статьи.
 - `docs/research/13-name-brainstorm.md` — 120+ вариантов названия.
