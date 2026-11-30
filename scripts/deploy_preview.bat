@@ -9,7 +9,7 @@ if not exist "tools\hugo.exe" (
   exit /b 1
 )
 
-tools\hugo.exe --source site --minify || exit /b 1
+tools\hugo.exe --source site --minify --cleanDestinationDir || exit /b 1
 
 if not exist "temp" mkdir temp
 tar -czf temp\blog-public.tar.gz -C site\public .

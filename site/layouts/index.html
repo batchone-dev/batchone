@@ -5,21 +5,17 @@
   <div class="intro-text">
     <p class="intro-kicker">{{ site.Params.tagline }}</p>
     {{ .Content }}
-    <p class="intro-links">
-      <a href="{{ "hardware/" | relLangURL }}">{{ i18n "the_lab" }}</a>
-      <span>·</span>
-      <a href="{{ "tests/" | relLangURL }}">{{ i18n "browse_tests" }}</a>
-      <span>·</span>
-      <a href="{{ "index.xml" | relLangURL }}">RSS</a>
-    </p>
   </div>
   <img class="intro-mark" src="{{ "img/lab-mark.svg" | relURL }}" alt="" width="240" height="240">
 </section>
 
+{{ $posts := first 6 (where site.RegularPages "Section" "in" (slice "blog" "tests" "guides" "hardware")).ByDate.Reverse }}
+{{ with $posts }}
 <h2 class="section-label">{{ i18n "recent_posts" }}</h2>
 <ul class="post-list">
-  {{ range first 6 (where site.RegularPages "Section" "in" (slice "blog" "tests" "guides" "hardware")).ByDate.Reverse }}
+  {{ range . }}
     {{ partial "post-item.html" . }}
   {{ end }}
 </ul>
+{{ end }}
 {{ end }}

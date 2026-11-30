@@ -7,4 +7,4 @@ if not exist "tools\hugo.exe" (
   echo Не найден tools\hugo.exe. Скачай Hugo extended и положи в tools\.
   exit /b 1
 )
-tools\hugo.exe --source site --minify %*
+tools\hugo.exe --source site --minify --cleanDestinationDir %*

@@ -1,7 +1,7 @@
 # blog — BatchOne
 
 Личный технический блог о локальных LLM на обычном/старом железе.
-**Пока это скелет и превью, публично не опубликован.**
+**Сайт живой: https://batchone.dev. Публично пока только раздел «О проекте», статьи сняты в `drafts/`.**
 
 - Английский — основной язык (корень сайта), русский — `/ru/`.
 - Имя **BatchOne** — выбрано; домен `batchone.dev`, ники `batchone_dev` (YouTube/Telegram) и `batchone-dev` (GitHub). Проверка — `docs/research/12-names.md`.
@@ -65,6 +65,9 @@ scripts\preview.bat          :: открыть туннель и http://localhos
 Пока публичного хостинга нет — по просьбе: сначала отладка и контент.
 
 ## Контент
+
+- Публично сейчас только `site/content/ru/about.md` (+ EN-перевод).
+- Снятые статьи лежат в `drafts/<lang>/<section>/`; чтобы вернуть — переместить обратно в `site/content/<lang>/<section>/` и запушить.
 
 - RU — исходник: `site/content/ru/<section>/<slug>.md`
 - EN — перевод: `site/content/en/<section>/<slug>.md` (тот же путь — Hugo свяжет переводы)
