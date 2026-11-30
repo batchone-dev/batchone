@@ -17,6 +17,7 @@
   - `08-monetization.md` — РСЯ, партнёрки, донаты, налоги, маркировка.
   - `09-promotion.md` — Хабр, Telegram, Reddit, HN, 90-дневный план.
   - `10-launch-plan.md` — пошаговый запуск MVP.
+  - `11-market.md` — обзор рынка и конкурентов, где пусто.
 - `docs/design/` — референсы по стилю:
   - `references.md` — разбор 14 сайтов.
   - `references-contact-sheet.jpg` — общий скриншот-лист.
