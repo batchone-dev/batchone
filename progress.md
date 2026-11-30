@@ -23,6 +23,7 @@
 - [x] Домен `batchone.dev` куплен, Cloudflare Active, HTTPS.
 - [x] Cloudflare Pages: https://batchone.dev (SSL).
 - [x] Почта `hello@batchone.dev` → Gmail работает.
+- [x] GSC подтверждён, sitemap принят; Umami Cloud установлен.
 - [ ] Добавить реальные эксперименты и фото/скриншоты.
 
 ## Дальше
