@@ -1,22 +1,22 @@
 ---
 title: "About"
-description: "What this site is, what it is not, and why there is no name or photo."
+description: "Measurements, configs, and failures. What gets published here, and why there is no name."
 hideMeta: true
 ---
 
-This is a lab notebook, not a personal brand. I do not publish my name or my face here. The useful part should be the measurements, the configurations, and the failures — not the person typing them.
+This is a working journal, not a personal blog. I write about what I have tested on my own bench and what I actually use. No name or photos — the text should be useful, not the person behind it.
 
 ## What you will find
 
-- **Tests** of models and runtimes on the lab machine.
-- **Guides** for things that took me longer than they should have.
-- **Hardware** notes: what is in the box, what it costs to run, and where it stops being enough.
-- **Blog** posts: ideas, expectations, and unfinished thoughts.
+- **Tests** of models and runtimes.
+- **Guides** for things that took longer than they should have.
+- **Hardware**: what the bench is made of, what it costs to run, where it hits the wall.
+- **Notes**: ideas, hypotheses, drafts.
 
 ## What you will not find
 
-News recaps, "top 10" lists written from press releases, or confident numbers without a command line behind them. If I recommend something, it is because I use it. If I ever add affiliate links, they will be marked.
+News recaps, "top 10" lists from press releases, or numbers without logs and commands. No affiliate links yet; if they appear, they will be marked.
 
 ## Following along
 
-The site has an RSS feed. A Telegram channel will appear when there is something worth announcing. There are no comments for now; the signal-to-noise ratio of an empty comment box is not worth the maintenance.
+RSS exists. A Telegram channel will appear when there is something to announce. No comments for now.
