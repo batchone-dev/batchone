@@ -79,36 +79,12 @@
 - Из сети без VPN `pages.dev` может не открываться (Cloudflare режут в РФ); через VPN — 200.
 - Следующий шаг: свой домен.
 
-## Шаг 6. Свой домен в Pages
+## Шаг 6. Свой домен — готово
 
-**Кто:** ты (кнопки), я (настройки). **Время:** 10 минут.
-
-1. Cloudflare → Workers & Pages → Create → Pages → Connect to Git.
-2. Выбери репозиторий `batchone`.
-3. Настройки:
-   - Framework preset: **Hugo**
-   - Build command: `hugo --minify --source site`
-   - Build output: `site/public`
-   - Root directory: `/` (оставить пустым)
-   - Environment variable: `HUGO_VERSION=0.170.1`
-4. Deploy.
-5. Пришли мне URL `*.pages.dev` — я проверю.
-
-**Проверка:** `https://<project>.pages.dev` открывается, видит BatchOne.
-
-## Шаг 6. Свой домен в Pages
-
-**Кто:** ты + я. **Время:** 10 минут.
-
-1. Pages → проект → Custom domains → Set up a domain.
-2. Введи `batchone.dev`.
-3. Cloudflare сам создаст DNS-запись (домен уже в Cloudflare).
-4. Добавь `www.batchone.dev` (редирект на основной).
-5. Включи HTTPS (Automatic).
-
-**Проверка:** `https://batchone.dev` открывается, сертификат валиден.
-
-**Статус 30.11.2026:** DNS уже указывает на Cloudflare (A `188.114.96.1/97.1`), статус Pages — `Verifying`, HTTPS пока сбрасывается. Ждём сертификат 5–30 минут; если дольше — `Complete DNS setup`.
+- `https://batchone.dev` — Active, SSL enabled.
+- Проверено: главная, `/ru/`, статья, CSS, SVG, RSS — HTTP 200 (через VPN; напрямую из РФ Cloudflare может резать).
+- `www.batchone.dev` пока не добавляли — опционально позже.
+- Дальше — почта `hello@batchone.dev`.
 
 ## Шаг 7. Почта `hello@batchone.dev`
 
