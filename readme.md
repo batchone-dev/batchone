@@ -91,6 +91,7 @@ scripts\preview.bat          :: открыть туннель и http://localhos
 - `docs/research/12-names.md` — варианты названия и проверка занятости.
 - `docs/design/references.md` — 14 референсов; `references-top8.jpg`, `references-contact-sheet.jpg`.
 - `docs/launch-step-by-step.md` — публичный запуск BatchOne по шагам.
+- `docs/backlog.md` — что сделать сейчас/потом и что не делать.
 - `docs/email-setup.md` — как сделать `hello@batchone.dev` (Cloudflare/Zoho/Gmail).
 - `docs/editing.md` — как и где править статьи.
 - `docs/research/13-name-brainstorm.md` — 120+ вариантов названия.
