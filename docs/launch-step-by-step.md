@@ -10,6 +10,7 @@
 - [x] Статья про V100 + 3050 (RU исходник + EN перевод).
 - [x] Имя: **BatchOne**, домен `batchone.dev`, ники `batchone_dev`.
 - [x] Домен куплен 30.11.2026 в Regzone.pro; срок до 30.11.2027.
+- [x] GitHub: `batchone-dev/batchone`, ветка `main` запушена.
 - [ ] Публичного хостинга нет.
 - [x] Домен добавлен в Cloudflare; зона **Active**.
 - [ ] Почта `hello@batchone.dev` не настроена.
@@ -66,18 +67,11 @@
 - Security/Quick start toggles не включаем: Bot Fight Mode и Client-side security пока не нужны.
 - DNS: остаётся `placeholder` (удалим после Pages).
 
-## Шаг 4. GitHub: репозиторий
+## Шаг 4. GitHub — готово
 
-**Кто:** ты (аккаунт), я (команды). **Время:** 15 минут.
-
-1. Если нет аккаунта — регистрация на https://github.com.
-2. Username: `batchone-dev` (с дефисом; в GitHub нельзя `_`). Если занят — `batchone-llm`.
-3. Создай пустой репозиторий `batchone` (public).
-4. Пришли мне URL репозитория.
-5. Я добавлю remote и запушу текущий проект (или дам точные команды; пароль/токен мне не присылай).
-6. Проверим, что `main` на GitHub содержит `site/`, `docs/`, `scripts/`.
-
-**Проверка:** репозиторий открывается, в нём есть `site/hugo.toml`.
+- Аккаунт: `batchone-dev`.
+- Репозиторий: https://github.com/batchone-dev/batchone
+- Ветка `main` запушена; файлы `site/`, `docs/`, `scripts/` на GitHub.
 
 ## Шаг 5. Cloudflare Pages: первый деплой
 
