@@ -30,10 +30,12 @@
 **Кто:** ты + я. **Время:** 10 минут.
 
 1. Регистрация на https://dash.cloudflare.com (Free).
-2. Add a site → `batchone.dev` → Free.
-3. Cloudflare покажет два nameserver (вида `xxx.ns.cloudflare.com`).
-4. Пришли мне эти два NS (не секрет) — я запишу их в план.
-5. **Пока не меняй NS у регистратора.**
+2. В левом меню **Domains** → кнопка **Onboard a domain** (не «Register», не «Transfer»).
+3. Введи `batchone.dev` (apex, без `www`) → Continue.
+4. План **Free** → Continue. DNS-записи можно не импортировать.
+5. Cloudflare покажет два nameserver (вида `xxx.ns.cloudflare.com`).
+6. Пришли мне эти два NS (не секрет) — я запишу их в план.
+7. **Пока не меняй NS у регистратора.**
 
 **Проверка:** домен в Cloudflare в статусе Pending; NS известны.
 
