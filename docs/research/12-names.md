@@ -1,8 +1,8 @@
 # 12. Варианты названия
 
 > **Выбрано 30.11.2026: BatchOne.** Домен `batchone.dev` свободен; `.com` занят.
-> Ники `batchone` на YouTube/GitHub заняты, поэтому используем `batchone_dev` (свободен
-> на YouTube/GitHub; Telegram проверить при регистрации). `vramlog` остаётся запасным.
+> Ники `batchone` на YouTube/GitHub заняты. Используем: YouTube/Telegram — `batchone_dev`,
+> GitHub — `batchone-dev` (в GitHub нельзя `_`). `vramlog` остаётся запасным.
 
 Проверено 30.11.2026: домены через WHOIS, Telegram/YouTube/GitHub — через публичные страницы. **Доступность меняется — перед покупкой перепроверить.**
 

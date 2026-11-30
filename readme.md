@@ -4,7 +4,7 @@
 **Пока это скелет и превью, публично не опубликован.**
 
 - Английский — основной язык (корень сайта), русский — `/ru/`.
-- Имя **BatchOne** — выбрано; домен `batchone.dev`, ники `batchone_dev`. Проверка — `docs/research/12-names.md`.
+- Имя **BatchOne** — выбрано; домен `batchone.dev`, ники `batchone_dev` (YouTube/Telegram) и `batchone-dev` (GitHub). Проверка — `docs/research/12-names.md`.
 - Личное имя и фото не публикуются. Вместо портрета — сгенерированный знак «чип».
 
 ## Что здесь

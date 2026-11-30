@@ -27,7 +27,7 @@
 - Оригинальные материалы: замеры tok/s, VRAM/RAM, версии софта, команды.
 
 ## Имя
-Выбрано — **BatchOne** (`batchone.dev`): `.com` занят, `.dev` свободен. Ники `batchone` на YouTube/GitHub заняты, поэтому используем `batchone_dev` (свободен на YouTube/GitHub; Telegram — проверить при регистрации). Альтернативы — в `docs/research/12-names.md`. Личное имя и фото не публикуются; идентичность — бренд и лабораторные заметки.
+Выбрано — **BatchOne** (`batchone.dev`): `.com` занят, `.dev` свободен. Ники `batchone` на YouTube/GitHub заняты, поэтому: YouTube/Telegram — `batchone_dev`, GitHub — `batchone-dev` (там нельзя `_`). Альтернативы — в `docs/research/12-names.md`. Личное имя и фото не публикуются; идентичность — бренд и лабораторные заметки.
 
 ## Стиль
 Взят за основу **huyenchip.com**: Lora, off-white `#fdfdfd`, колонка 750 px, тонкая
