@@ -103,7 +103,8 @@
 - Все статьи убраны из `site/content` в `drafts/`.
 - Публично остаётся только `about` (RU + EN).
 - Старые URL могут ещё отдаваться из кэша Cloudflare (HTML cache 7 дней). Нужен **Purge Everything** в Cloudflare → Caching.
-- Текст «О проекте»: `site/content/ru/about.md`.
+- Текст «О проекте»: `site/content/ru/about.md` — готов, EN-перевод обновлён.
+- `user_folder/` — личная папка автора, в `.gitignore`.
 
 **Кто:** ты + я. **Время:** 1 вечер.
 
