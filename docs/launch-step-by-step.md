@@ -11,7 +11,7 @@
 - [x] Имя: **BatchOne**, домен `batchone.dev`, ники `batchone_dev`.
 - [x] Домен куплен 30.11.2026 в Regzone.pro; срок до 30.11.2027.
 - [ ] Публичного хостинга нет.
-- [x] Домен добавлен в Cloudflare; зона ждёт смены NS.
+- [x] Домен добавлен в Cloudflare; зона **Active**.
 - [ ] Почта `hello@batchone.dev` не настроена.
 
 ## Шаг 1. Домен — готово
@@ -59,6 +59,12 @@
 9. Пришли мне скрин/статус.
 
 **Проверка:** `nslookup -type=ns batchone.dev 1.1.1.1` показывает NS Cloudflare; Cloudflare Active.
+
+## Шаг 3. Cloudflare — готово
+
+- Зона `batchone.dev` активна, NS `kipp/savanna`.
+- Security/Quick start toggles не включаем: Bot Fight Mode и Client-side security пока не нужны.
+- DNS: остаётся `placeholder` (удалим после Pages).
 
 ## Шаг 4. GitHub: репозиторий
 
