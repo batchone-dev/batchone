@@ -22,7 +22,41 @@
   --rule-soft: #f1f1f1;
   --link: #4d74eb;
   --code-bg: #f6f6f3;
+  --brand: #424242;
+  --lede: #333333;
   --measure: 750px;
+  color-scheme: light;
+}
+
+/* Dark theme: explicit toggle or system preference */
+[data-theme="dark"] {
+  --bg: #171614;
+  --ink: #e8e4dc;
+  --muted: #a39c91;
+  --soft: #7d766b;
+  --rule: #2e2b27;
+  --rule-soft: #24211e;
+  --link: #e08a5b;
+  --code-bg: #211f1c;
+  --brand: #e8e4dc;
+  --lede: #cfc8bd;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #171614;
+    --ink: #e8e4dc;
+    --muted: #a39c91;
+    --soft: #7d766b;
+    --rule: #2e2b27;
+    --rule-soft: #24211e;
+    --link: #e08a5b;
+    --code-bg: #211f1c;
+    --brand: #e8e4dc;
+    --lede: #cfc8bd;
+    color-scheme: dark;
+  }
 }
 
 * { box-sizing: border-box; }
@@ -74,13 +108,13 @@ p { margin: 0 0 1.05em; }
   min-height: 56px;
 }
 .site-title {
-  color: #424242;
+  color: var(--brand);
   font-size: 26px;
   font-weight: 400;
   line-height: 54px;
   white-space: nowrap;
 }
-.site-title:hover { text-decoration: none; color: #000; }
+.site-title:hover { text-decoration: none; color: var(--ink); }
 .site-nav {
   display: flex;
   align-items: baseline;
@@ -119,7 +153,7 @@ main.wrapper {
   font-size: 17px !important;
   line-height: 1.55 !important;
   margin-bottom: 1.1em;
-  color: #222;
+  color: var(--ink);
 }
 .intro-links {
   margin-top: 1.4em;
@@ -229,7 +263,7 @@ main.wrapper {
   margin: 16px 0 0;
   font-size: 18px;
   line-height: 1.55;
-  color: #333;
+  color: var(--lede);
   font-style: italic;
 }
 .post-body {
@@ -268,8 +302,8 @@ main.wrapper {
 .post-body blockquote {
   margin: 1.6em 0;
   padding: 0 0 0 18px;
-  border-left: 3px solid #dddddd;
-  color: #555555;
+  border-left: 3px solid var(--rule);
+  color: var(--muted);
   font-style: italic;
 }
 .post-body code {
@@ -350,6 +384,16 @@ main.wrapper {
 }
 .footer-links a { color: var(--muted); }
 .footer-links a:hover { color: var(--ink); }
+
+.theme-toggle {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.theme-toggle:hover { color: var(--ink); text-decoration: underline; }
 .footer-links { display: inline-flex; gap: 16px; }
 
 /* Mobile */

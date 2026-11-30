@@ -15,3 +15,9 @@ other = "Страница не найдена"
 
 [back_home]
 other = "На главную"
+
+[theme_dark]
+other = "Тёмная"
+
+[theme_light]
+other = "Светлая"

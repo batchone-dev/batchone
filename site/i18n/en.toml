@@ -15,3 +15,9 @@ other = "Page not found"
 
 [back_home]
 other = "Back home"
+
+[theme_dark]
+other = "Dark"
+
+[theme_light]
+other = "Light"
