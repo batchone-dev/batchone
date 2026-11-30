@@ -1,38 +1,94 @@
-# blog — личный технический блог о локальных нейросетях
+# blog — VRAM Log
 
-Статус: **исследование завершено, стек и стиль выбираются**. Сайта пока нет.
+Личный технический блог о локальных LLM на обычном/старом железе.
+**Пока это скелет и превью, публично не опубликован.**
+
+- Английский — основной язык (корень сайта), русский — `/ru/`.
+- Имя **VRAM Log** — плейсхолдер; варианты и проверка доступности в `docs/research/12-names.md`.
+- Личное имя и фото не публикуются. Вместо портрета — сгенерированный знак «чип».
 
 ## Что здесь
-- `concept.md` — что за блог, для кого, позиционирование, цели.
-- `progress.md` — статус задач.
-- `docs/research/` — исследование:
-  - `00-sources.md` — источники и ссылки.
-  - `01-summary.md` — краткие ответы на три вопроса.
-  - `02-server.md` — аудит VPS и варианты размещения.
-  - `03-hosting-domain.md` — хостинг, домен, DNS, HTTPS.
-  - `04-stack.md` — Hugo/Astro/WordPress, структура, деплой.
-  - `05-design.md` — принципы стиля и три направления.
-  - `06-seo-content.md` — семантика, 20 тем, шаблон статьи, SEO-чеклист.
-  - `07-analytics.md` — метрики, инструменты, 152-ФЗ.
-  - `08-monetization.md` — РСЯ, партнёрки, донаты, налоги, маркировка.
-  - `09-promotion.md` — Хабр, Telegram, Reddit, HN, 90-дневный план.
-  - `10-launch-plan.md` — пошаговый запуск MVP.
-  - `11-market.md` — обзор рынка и конкурентов, где пусто.
-- `docs/design/` — референсы по стилю:
-  - `references.md` — разбор 14 сайтов.
-  - `references-contact-sheet.jpg` — общий скриншот-лист.
-- `temp/` — временное, в git не попадает (скриншоты, страницы, поисковые выгрузки).
 
-## Инфраструктура
-- VPS: Koara START-1, Германия, 1 vCPU / 1 ГБ RAM / 15 ГБ NVMe — занят VPN-проектом `../VPN`.
-- Домен: пока нет. `uretro.cloud` не зарегистрирован (проверено 30.11.2026).
-- Репозиторий: локальный git; удалённый (GitHub) — при запуске.
-
-## Внешние зависимости
-- `../VPN` — доступы к серверу и его конфигурация. В этот проект секреты не копировать.
-- GitHub — хостинг статики и репозиторий (планируется).
-- Timeweb/reg.ru — регистратор домена (планируется).
+```
+blog/
+  concept.md            # концепт, аудитория, стиль, цели
+  progress.md           # статус
+  readme.md
+  docs/
+    research/           # исследование рынка, хостинга, SEO, метрик, монетизации
+    design/             # референсы и скриншоты
+    content-pipeline.md # как эксперимент превращается в статью
+  prompts/              # системные промпты для автора и переводчика
+  site/                 # Hugo-сайт
+    hugo.toml
+    content/en|ru/      # контент по языкам
+    layouts/            # шаблоны
+    static/             # css, fonts, img
+  scripts/              # build/serve/deploy/preview
+  tools/                # hugo.exe (в git не попадает)
+  temp/                 # временное (в git не попадает)
+```
 
 ## Быстрый старт
-Пока нечего запускать. После выбора стиля и стека здесь появятся команды сборки и деплоя.
-План — в `docs/research/10-launch-plan.md`.
+
+```bat
+scripts\build.bat        :: сборка в site\public
+scripts\serve.bat        :: локально http://localhost:1313
+```
+
+Или напрямую:
+
+```bash
+./tools/hugo.exe server --source site -D --bind 127.0.0.1 --port 1313
+```
+
+## Превью на VPS (только для себя)
+
+Сайт собран и лежит на VPS в `/root/blog/public`. Служба `blog-preview.service`
+слушает **только 127.0.0.1:8080**, снаружи порт закрыт. Доступ — через SSH-туннель:
+
+```bat
+scripts\deploy_preview.bat   :: собрать и выгрузить на VPS
+scripts\preview.bat          :: открыть туннель и http://localhost:8080
+```
+
+`preview.bat` использует `scripts/askpass.bat`, который читает пароль из соседнего проекта `../VPN/secret` (внешняя зависимость). Пароль и ключи в этот проект не копируются. Служба на сервере: `systemctl status blog-preview.service`.
+
+## Публикация (план)
+
+1. Домен: `.ru` на Timeweb (~399 ₽/год) или `.com`; см. `docs/research/03-hosting-domain.md`.
+2. Хостинг: GitHub Pages (бесплатно, статика, HTTPS, свой домен).
+3. Деплой: GitHub Actions (`docs/research/10-launch-plan.md`).
+4. Аналитика: Umami Cloud free или GoatCounter; Яндекс.Метрика — позже.
+5. Продвижение: Хабр, Telegram, r/LocalLLaMA, SEO.
+
+Пока публичного хостинга нет — по просьбе: сначала отладка и контент.
+
+## Контент
+
+- EN: `site/content/en/<section>/<slug>.md`
+- RU: `site/content/ru/<section>/<slug>.md` (тот же путь — Hugo свяжет переводы)
+- Секции: `blog`, `tests`, `guides`, `hardware`; страница `about`.
+- Как писать и как работает пайплайн — `docs/content-pipeline.md`.
+
+## Документы
+
+- `docs/research/01-summary.md` — короткие ответы по хостингу/домену/стеку.
+- `docs/research/02-server.md` — аудит VPS и почему сайт не на 443.
+- `docs/research/03-hosting-domain.md` — хостинги, домены, DNS, HTTPS.
+- `docs/research/04-stack.md` — Hugo/Astro, структура, деплой.
+- `docs/research/05-design.md` — принципы и альтернативные стили.
+- `docs/research/06-seo-content.md` — семантика, 20 тем, SEO-чеклист.
+- `docs/research/07-analytics.md` — метрики и 152-ФЗ.
+- `docs/research/08-monetization.md` — РСЯ, партнёрки, налоги, маркировка.
+- `docs/research/09-promotion.md` — Хабр, Telegram, Reddit, 90-дневный план.
+- `docs/research/10-launch-plan.md` — запуск MVP.
+- `docs/research/11-market.md` — рынок и конкуренты.
+- `docs/research/12-names.md` — варианты названия и проверка занятости.
+- `docs/design/references.md` — 14 референсов; `references-top8.jpg`, `references-contact-sheet.jpg`.
+
+## Ограничения
+
+- VPS занят VPN; превью слушает localhost и не открывает портов.
+- Публичный сайт на этом VPS потребует отдельного решения (HAProxy/второй IP/RU-хостинг).
+- `baseURL` в `site/hugo.toml` сейчас `https://vramlog.com/` — поменять при выборе домена.

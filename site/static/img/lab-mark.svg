@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" role="img" aria-label="A stylized chip">
+  <rect width="480" height="480" fill="#f1efe8"/>
+  <g fill="none" stroke="#1c1b19" stroke-width="2">
+    <rect x="120" y="120" width="240" height="240" rx="18"/>
+    <rect x="148" y="148" width="184" height="184" rx="10"/>
+    <rect x="186" y="186" width="108" height="108" rx="6"/>
+  </g>
+  <g fill="#1c1b19">
+    <rect x="204" y="204" width="18" height="18" rx="2"/>
+    <rect x="231" y="204" width="18" height="18" rx="2"/>
+    <rect x="258" y="204" width="18" height="18" rx="2"/>
+    <rect x="204" y="231" width="18" height="18" rx="2"/>
+    <rect x="231" y="231" width="18" height="18" rx="2"/>
+    <rect x="258" y="231" width="18" height="18" rx="2"/>
+    <rect x="204" y="258" width="18" height="18" rx="2"/>
+    <rect x="231" y="258" width="18" height="18" rx="2"/>
+    <rect x="258" y="258" width="18" height="18" rx="2"/>
+  </g>
+  <g stroke="#4d74eb" stroke-width="2" fill="none" opacity="0.9">
+    <path d="M120 160 H72 V96"/>
+    <path d="M120 240 H56"/>
+    <path d="M120 320 H72 V384"/>
+    <path d="M360 160 H408 V96"/>
+    <path d="M360 240 H424"/>
+    <path d="M360 320 H408 V384"/>
+  </g>
+  <g fill="#4d74eb">
+    <circle cx="72" cy="96" r="5"/>
+    <circle cx="56" cy="240" r="5"/>
+    <circle cx="72" cy="384" r="5"/>
+    <circle cx="408" cy="96" r="5"/>
+    <circle cx="424" cy="240" r="5"/>
+    <circle cx="408" cy="384" r="5"/>
+  </g>
+  <g stroke="#1c1b19" stroke-width="2">
+    <path d="M150 120 V96"/><path d="M190 120 V96"/><path d="M230 120 V96"/><path d="M270 120 V96"/><path d="M310 120 V96"/><path d="M350 120 V96"/>
+    <path d="M150 360 V384"/><path d="M190 360 V384"/><path d="M230 360 V384"/><path d="M270 360 V384"/><path d="M310 360 V384"/><path d="M350 360 V384"/>
+    <path d="M120 150 H96"/><path d="M120 190 H96"/><path d="M120 230 H96"/><path d="M120 270 H96"/><path d="M120 310 H96"/><path d="M120 350 H96"/>
+    <path d="M360 150 H384"/><path d="M360 190 H384"/><path d="M360 230 H384"/><path d="M360 270 H384"/><path d="M360 310 H384"/><path d="M360 350 H384"/>
+  </g>
+</svg>

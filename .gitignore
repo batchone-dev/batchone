@@ -5,10 +5,17 @@ temp/
 __pycache__/
 *.pyc
 # сборка сайта
+site/public/
+site/resources/
+site/.hugo_build.lock
 public/
 resources/
 .cache/
 node_modules/
+# бинарники и инструменты
+tools/
+# секреты
+secret/
 # служебное
 .DS_Store
 Thumbs.db

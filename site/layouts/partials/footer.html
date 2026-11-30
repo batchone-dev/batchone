@@ -1,0 +1,10 @@
+<footer class="site-footer">
+  <div class="wrapper footer-inner">
+    <span>© {{ now.Year }} {{ site.Title }}</span>
+    <span class="footer-links">
+      <a href="{{ "index.xml" | relLangURL }}">RSS</a>
+      {{ with site.Params.telegram }}<a href="{{ . }}">Telegram</a>{{ end }}
+      {{ with site.Params.github }}<a href="{{ . }}">GitHub</a>{{ end }}
+    </span>
+  </div>
+</footer>

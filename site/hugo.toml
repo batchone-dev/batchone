@@ -1,0 +1,95 @@
+baseURL = "https://vramlog.com/"
+title = "VRAM Log"
+defaultContentLanguage = "en"
+defaultContentLanguageInSubdir = false
+enableRobotsTXT = true
+enableEmoji = false
+timeZone = "Europe/Berlin"
+
+[pagination]
+  pagerSize = 20
+
+[params]
+  author = "VRAM Log"
+  tagline = "Notes on running large language models on hardware that was never meant for them."
+  description = "Lab notes about local LLMs: old Xeons, one modest GPU, too much DDR4, llama.cpp, VRAM math, benchmarks, and failures."
+  github = ""
+  telegram = ""
+  rss = true
+
+[taxonomies]
+  tag = "tags"
+
+[languages]
+  [languages.en]
+    contentDir = "content/en"
+    locale = "en"
+    label = "EN"
+    weight = 1
+    title = "VRAM Log"
+    [languages.en.params]
+      tagline = "Notes on running large language models on hardware that was never meant for them."
+      short_tagline = "Local LLM lab notes"
+      description = "Lab notes about local LLMs: old Xeons, one modest GPU, too much DDR4, llama.cpp, VRAM math, benchmarks, and failures."
+    [languages.en.menus]
+      [[languages.en.menus.main]]
+        name = "Blog"
+        url = "/blog/"
+        weight = 10
+      [[languages.en.menus.main]]
+        name = "Tests"
+        url = "/tests/"
+        weight = 20
+      [[languages.en.menus.main]]
+        name = "Guides"
+        url = "/guides/"
+        weight = 30
+      [[languages.en.menus.main]]
+        name = "Hardware"
+        url = "/hardware/"
+        weight = 40
+      [[languages.en.menus.main]]
+        name = "About"
+        url = "/about/"
+        weight = 50
+
+  [languages.ru]
+    contentDir = "content/ru"
+    locale = "ru"
+    label = "RU"
+    weight = 2
+    title = "VRAM Log"
+    [languages.ru.params]
+      tagline = "Заметки о запуске больших языковых моделей на железе, которое для этого не предназначено."
+      short_tagline = "Заметки о локальных LLM"
+      description = "Лабораторные заметки о локальных LLM: старые Xeon, одна скромная видеокарта, много DDR4, llama.cpp, математика VRAM, замеры и грабли."
+    [languages.ru.menus]
+      [[languages.ru.menus.main]]
+        name = "Блог"
+        url = "/ru/blog/"
+        weight = 10
+      [[languages.ru.menus.main]]
+        name = "Тесты"
+        url = "/ru/tests/"
+        weight = 20
+      [[languages.ru.menus.main]]
+        name = "Гайды"
+        url = "/ru/guides/"
+        weight = 30
+      [[languages.ru.menus.main]]
+        name = "Железо"
+        url = "/ru/hardware/"
+        weight = 40
+      [[languages.ru.menus.main]]
+        name = "О проекте"
+        url = "/ru/about/"
+        weight = 50
+
+[markup]
+  [markup.goldmark]
+    [markup.goldmark.renderer]
+      unsafe = false
+  [markup.highlight]
+    noClasses = true
+    style = "github"
+    tabWidth = 2

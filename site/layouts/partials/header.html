@@ -1,0 +1,11 @@
+<header class="site-header">
+  <div class="wrapper header-inner">
+    <a class="site-title" href="{{ site.Home.RelPermalink }}">{{ site.Title }}</a>
+    <nav class="site-nav" aria-label="Main">
+      {{ range site.Menus.main }}
+        <a class="page-link" href="{{ .URL }}">{{ .Name }}</a>
+      {{ end }}
+      {{ partial "lang-switch.html" . }}
+    </nav>
+  </div>
+</header>

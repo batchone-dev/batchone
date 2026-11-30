@@ -1,0 +1,14 @@
+{{ $current := site.Language.Lang }}
+<span class="lang-switch">
+{{ if .IsTranslated }}
+  {{ range .Translations }}
+    <a href="{{ .RelPermalink }}" lang="{{ .Language.Lang }}">{{ .Language.Label }}</a>
+  {{ end }}
+{{ else }}
+  {{ if eq $current "en" }}
+    <a href="/ru/" lang="ru">RU</a>
+  {{ else }}
+    <a href="/" lang="en">EN</a>
+  {{ end }}
+{{ end }}
+</span>

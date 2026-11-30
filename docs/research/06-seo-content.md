@@ -19,7 +19,50 @@
 
 ## Семантика: кластеры запросов
 
-Проверять частотность в Яндекс.Вордстате (бесплатно, нужен аккаунт Яндекса). Ориентиры:
+Основной язык — английский, поэтому сначала английские кластеры. Частотность проверять в Google Keyword Planner / Ahrefs / Semrush (или бесплатных аналогах), для русской версии — в Яндекс.Вордстате.
+
+### English (основной)
+
+**Run**
+- run llm locally
+- local llm 8gb vram
+- llama.cpp windows cuda
+- ollama windows install
+- run qwen locally
+
+**Hardware**
+- how much vram for llm
+- rtx 3050 llm
+- xeon e5-2698 v4 llm
+- local llm old server
+- home server for llm
+- 120gb ram llm
+
+**Optimization**
+- llama.cpp flags
+- moe offload llama.cpp
+- q4_k_m vs q5_k_m
+- speculative decoding llama.cpp
+- ollama vs llama.cpp benchmark
+- 128k context ram
+
+**Models**
+- qwen3 35b
+- gemma 4 26b
+- mistral small 3
+- best local model for coding
+- deepseek local
+
+**Applied**
+- local coding assistant
+- local rag without cloud
+- whisper local
+- local llm agent
+- private chatgpt alternative
+
+Long tail: “how much vram for qwen3 35b”, “llama.cpp --n-cpu-moe”, “ollama disable gpu”. Английская конкуренция выше, но Reddit/HN дают быстрый старт, а Google — долгий хвост.
+
+### Русский (для `/ru/`)
 
 **Запуск**
 - запустить llm локально
@@ -59,9 +102,11 @@
 - локальный агент llm
 - приватный чат gpt
 
-Длинный хвост — главный источник трафика: «сколько vram для qwen3 35b», «llama.cpp --n-cpu-moe что делает», «ollama отключить gpu». Конкуренция низкая, интент высокий.
+Русский длинный хвост: «сколько vram для qwen3 35b», «llama.cpp --n-cpu-moe что делает», «ollama отключить gpu». Конкуренция ниже, интент высокий.
 
 ## 20 тем на первый год
+
+Темы сформулированы по-русски; для английской версии — те же темы с английскими заголовками. Первые 5 — самые «поисковые».
 
 1. Qwen3.6-35B-A3B на 120 ГБ RAM и RTX 3050: сколько tok/s и стоит ли.
 2. MoE offload в llama.cpp: какие слои на GPU, какие на CPU (флаги, замеры).
@@ -120,6 +165,8 @@
 - [ ] Страница автора/About с контактами.
 
 ## Яндекс.Вебмастер и Google Search Console
+
+Для английской версии основной инструмент — **Google Search Console**; Яндекс.Вебмастер нужен для `/ru/` и РСЯ. Настройка обоих полезна, но приоритет — GSC.
 
 1. Добавить сайт, подтвердить правом на файл/DNS/мета-тег.
 2. Отправить `sitemap.xml`.
