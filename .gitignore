@@ -1,0 +1,15 @@
+# временное
+temp/
+# окружение
+.venv/
+__pycache__/
+*.pyc
+# сборка сайта
+public/
+resources/
+.cache/
+node_modules/
+# служебное
+.DS_Store
+Thumbs.db
+*.log
