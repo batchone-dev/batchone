@@ -1,0 +1,3 @@
+# Старые URL снятых статей: не отдавать 200 из кэша Pages.
+/ru/tests/v100-3050-one-machine/  /ru/tests/  301
+/tests/v100-3050-one-machine/     /tests/     301
