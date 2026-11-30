@@ -66,8 +66,9 @@ scripts\preview.bat          :: открыть туннель и http://localhos
 
 ## Контент
 
-- EN: `site/content/en/<section>/<slug>.md`
-- RU: `site/content/ru/<section>/<slug>.md` (тот же путь — Hugo свяжет переводы)
+- RU — исходник: `site/content/ru/<section>/<slug>.md`
+- EN — перевод: `site/content/en/<section>/<slug>.md` (тот же путь — Hugo свяжет переводы)
+- Правишь всегда RU; английскую версию обновляет агент.
 - Секции: `blog`, `tests`, `guides`, `hardware`; страница `about`.
 - Как писать и как работает пайплайн — `docs/content-pipeline.md`.
 
@@ -86,6 +87,9 @@ scripts\preview.bat          :: открыть туннель и http://localhos
 - `docs/research/11-market.md` — рынок и конкуренты.
 - `docs/research/12-names.md` — варианты названия и проверка занятости.
 - `docs/design/references.md` — 14 референсов; `references-top8.jpg`, `references-contact-sheet.jpg`.
+- `docs/email-setup.md` — как сделать `hello@vramlog.com` (Cloudflare/Zoho/Gmail).
+- `docs/editing.md` — как и где править статьи.
+- `docs/research/13-name-brainstorm.md` — 120+ вариантов названия.
 
 ## Ограничения
 

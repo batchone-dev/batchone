@@ -35,7 +35,11 @@ cd site
 - `layouts/partials/head.html`, `header.html`, `footer.html`
 - `assets/css/main.css` (токены из `05-design.md`)
 
-## Шаг 3. GitHub Pages (30 минут)
+## Шаг 3. Хостинг: Cloudflare Pages (приоритет) или GitHub Pages (запасной)
+
+> Ниже — инструкция для GitHub Pages. Для Cloudflare Pages: подключить git-репозиторий,
+> build command `hugo --minify --source site`, output `site/public`, переменная `HUGO_VERSION=0.170.1`.
+> Домен и DNS — в том же аккаунте Cloudflare, там же включается Email Routing.
 
 1. Создать репозиторий `blog` на GitHub.
 2. `git remote add origin ...`, `git push -u origin main`.
@@ -126,7 +130,7 @@ jobs:
 |---|---|
 | Домен `.com` | 1 810 ₽/год |
 | Домен `.ru` (опция) | 399 ₽/год |
-| Хостинг GitHub Pages | 0 ₽ |
+| Хостинг Cloudflare Pages / GitHub Pages | 0 ₽ |
 | Аналитика Umami/GoatCounter | 0 ₽ |
 | Шрифты (OFL) | 0 ₽ |
 | Git/GitHub | 0 ₽ |
