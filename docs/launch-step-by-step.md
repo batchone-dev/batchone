@@ -51,7 +51,7 @@
 1. Regzone → домены → `batchone.dev` → DNS/NS (может называться «NS-серверы» / «Nameservers»).
 2. Удали `ns1.regzone.pro` и `ns2.regzone.pro`.
 3. Добавь `kipp.ns.cloudflare.com` и `savanna.ns.cloudflare.com`.
-4. Проверь, что **DNSSEC выключен** (если есть переключатель).
+4. DNSSEC: уже выключен (`delegationSigned=false` в RDAP), ничего делать не нужно. «Дочерние NS (glue)» не заполнять.
 5. Сохрани.
 6. Вернись в Cloudflare и нажми **I updated my nameservers**.
 7. Ждём статус Active (5 минут – несколько часов).
