@@ -11,7 +11,7 @@
 - [x] Имя: **BatchOne**, домен `batchone.dev`, ники `batchone_dev`.
 - [x] Домен куплен 30.11.2026 в Regzone.pro; срок до 30.11.2027.
 - [x] GitHub: `batchone-dev/batchone`, ветка `main` запушена.
-- [ ] Публичного хостинга нет.
+- [x] Cloudflare Pages: проект `batchone`, деплой `batchone.pages.dev` (HTTP 200 через VPN).
 - [x] Домен добавлен в Cloudflare; зона **Active**.
 - [ ] Почта `hello@batchone.dev` не настроена.
 
@@ -73,7 +73,13 @@
 - Репозиторий: https://github.com/batchone-dev/batchone
 - Ветка `main` запушена; файлы `site/`, `docs/`, `scripts/` на GitHub.
 
-## Шаг 5. Cloudflare Pages: первый деплой
+## Шаг 5. Cloudflare Pages — готово
+
+- Проект `batchone` задеплоен: https://batchone.pages.dev
+- Из сети без VPN `pages.dev` может не открываться (Cloudflare режут в РФ); через VPN — 200.
+- Следующий шаг: свой домен.
+
+## Шаг 6. Свой домен в Pages
 
 **Кто:** ты (кнопки), я (настройки). **Время:** 10 минут.
 
