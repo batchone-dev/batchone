@@ -1,10 +1,10 @@
-# blog — VRAM Log
+# blog — BatchOne
 
 Личный технический блог о локальных LLM на обычном/старом железе.
 **Пока это скелет и превью, публично не опубликован.**
 
 - Английский — основной язык (корень сайта), русский — `/ru/`.
-- Имя **VRAM Log** — плейсхолдер; варианты и проверка доступности в `docs/research/12-names.md`.
+- Имя **BatchOne** — выбрано; домен `batchone.dev`, ники `batchone_dev`. Проверка — `docs/research/12-names.md`.
 - Личное имя и фото не публикуются. Вместо портрета — сгенерированный знак «чип».
 
 ## Что здесь
@@ -87,7 +87,7 @@ scripts\preview.bat          :: открыть туннель и http://localhos
 - `docs/research/11-market.md` — рынок и конкуренты.
 - `docs/research/12-names.md` — варианты названия и проверка занятости.
 - `docs/design/references.md` — 14 референсов; `references-top8.jpg`, `references-contact-sheet.jpg`.
-- `docs/email-setup.md` — как сделать `hello@vramlog.com` (Cloudflare/Zoho/Gmail).
+- `docs/email-setup.md` — как сделать `hello@batchone.dev` (Cloudflare/Zoho/Gmail).
 - `docs/editing.md` — как и где править статьи.
 - `docs/research/13-name-brainstorm.md` — 120+ вариантов названия.
 
@@ -95,4 +95,4 @@ scripts\preview.bat          :: открыть туннель и http://localhos
 
 - VPS занят VPN; превью слушает localhost и не открывает портов.
 - Публичный сайт на этом VPS потребует отдельного решения (HAProxy/второй IP/RU-хостинг).
-- `baseURL` в `site/hugo.toml` сейчас `https://vramlog.com/` — поменять при выборе домена.
+- `baseURL` в `site/hugo.toml` — `https://batchone.dev/`; поменять, если имя/домен изменятся.

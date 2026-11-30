@@ -1,5 +1,5 @@
-baseURL = "https://vramlog.com/"
-title = "VRAM Log"
+baseURL = "https://batchone.dev/"
+title = "BatchOne"
 defaultContentLanguage = "en"
 defaultContentLanguageInSubdir = false
 enableRobotsTXT = true
@@ -10,9 +10,9 @@ timeZone = "Europe/Berlin"
   pagerSize = 20
 
 [params]
-  author = "VRAM Log"
-  tagline = "Notes on running large language models on hardware that was never meant for them."
-  description = "Lab notes about local LLMs: old Xeons, one modest GPU, too much DDR4, llama.cpp, VRAM math, benchmarks, and failures."
+  author = "BatchOne"
+  tagline = "Local inference, one batch at a time."
+  description = "BatchOne: lab notes about local LLMs on old hardware — Xeons, one modest GPU, too much DDR4, llama.cpp, VRAM math, benchmarks, and failures."
   github = ""
   telegram = ""
   rss = true
@@ -26,11 +26,11 @@ timeZone = "Europe/Berlin"
     locale = "en"
     label = "EN"
     weight = 1
-    title = "VRAM Log"
+    title = "BatchOne"
     [languages.en.params]
-      tagline = "Notes on running large language models on hardware that was never meant for them."
-      short_tagline = "Local LLM lab notes"
-      description = "Lab notes about local LLMs: old Xeons, one modest GPU, too much DDR4, llama.cpp, VRAM math, benchmarks, and failures."
+      tagline = "Local inference, one batch at a time."
+      short_tagline = "Local inference notes"
+      description = "BatchOne: lab notes about local LLMs on old hardware — Xeons, one modest GPU, too much DDR4, llama.cpp, VRAM math, benchmarks, and failures."
     [languages.en.menus]
       [[languages.en.menus.main]]
         name = "Blog"
@@ -58,11 +58,11 @@ timeZone = "Europe/Berlin"
     locale = "ru"
     label = "RU"
     weight = 2
-    title = "VRAM Log"
+    title = "BatchOne"
     [languages.ru.params]
-      tagline = "Заметки о запуске больших языковых моделей на железе, которое для этого не предназначено."
-      short_tagline = "Заметки о локальных LLM"
-      description = "Лабораторные заметки о локальных LLM: старые Xeon, одна скромная видеокарта, много DDR4, llama.cpp, математика VRAM, замеры и грабли."
+      tagline = "Локальный инференс — по одному батчу за раз."
+      short_tagline = "Заметки о локальном инференсе"
+      description = "BatchOne: лабораторные заметки о локальных LLM на старом железе — Xeon, одна скромная видеокарта, много DDR4, llama.cpp, математика VRAM, замеры и грабли."
     [languages.ru.menus]
       [[languages.ru.menus.main]]
         name = "Блог"
