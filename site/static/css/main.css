@@ -1,13 +1,15 @@
 @font-face {
   font-family: "Lora";
-  src: url("../fonts/Lora-Variable.ttf") format("truetype");
+  src: url("../fonts/Lora-Variable.woff2") format("woff2"),
+       url("../fonts/Lora-Variable.ttf") format("truetype");
   font-weight: 400 700;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "Lora";
-  src: url("../fonts/Lora-Italic-Variable.ttf") format("truetype");
+  src: url("../fonts/Lora-Italic-Variable.woff2") format("woff2"),
+       url("../fonts/Lora-Italic-Variable.ttf") format("truetype");
   font-weight: 400 700;
   font-style: italic;
   font-display: swap;
