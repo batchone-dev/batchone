@@ -2,7 +2,7 @@
 title: "Полностью локальный SkyrimNet: Gemma-4 на V100 и 2 секунды до ответа"
 date: 2026-12-01
 description: "Как SkyrimNet 1.3.1-rc1 переехал на V100: Gemma-4-26B-A4B, StartLux-Decision на 3050, PocketTTS и диалоги без облака."
-tags: ["skyrim", "gemma", "v100", "tts"]
+tags: ["skyrimnet", "skyrim", "v100", "gemma4", "startlux"]
 draft: true
 ---
 
