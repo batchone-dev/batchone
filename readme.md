@@ -92,6 +92,7 @@ scripts\preview.bat          :: открыть туннель и http://localhos
 - `docs/design/references.md` — 14 референсов; `references-top8.jpg`, `references-contact-sheet.jpg`.
 - `docs/launch-step-by-step.md` — публичный запуск BatchOne по шагам.
 - `docs/backlog.md` — что сделать сейчас/потом и что не делать.
+- `docs/roadmap.md` — дедлайны и очередность работ.
 - `docs/cloudflare-control.md` — API-токен и что агент может делать сам.
 - `docs/cms-sveltia.md` — вход и работа с админкой `/admin/`.
 - `docs/email-setup.md` — как сделать `hello@batchone.dev` (Cloudflare/Zoho/Gmail).
