@@ -206,10 +206,13 @@ const v = (hash(i) * 255) | 0;
 d2.data[i] = d2.data[i + 1] = d2.data[i + 2] = v; d2.data[i + 3] = 255;
 }
 gx.putImageData(d2, 0, 0);
+x.save();
+poly(x, corners, true);
+x.clip();
 x.globalAlpha = V.grain;
 x.fillStyle = x.createPattern(gc, 'repeat');
 x.fillRect(0, 0, size, size);
-x.globalAlpha = 1;
+x.restore();
 }
 return cv;
 }
