@@ -15,6 +15,7 @@ timeZone = "Europe/Berlin"
   description = "BatchOne: lab notes about local LLMs on old hardware — Xeons, one modest GPU, too much DDR4, llama.cpp, VRAM math, benchmarks, and failures."
   github = ""
   telegram = ""
+  email = "hello@batchone.dev"
   rss = true
 
 [taxonomies]

@@ -21,3 +21,9 @@ other = "Dark"
 
 [theme_light]
 other = "Light"
+
+[email]
+other = "Email"
+
+[privacy]
+other = "Privacy"

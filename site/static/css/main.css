@@ -400,7 +400,7 @@ main.wrapper {
   cursor: pointer;
 }
 .theme-toggle:hover { color: var(--ink); text-decoration: underline; }
-.footer-links { display: inline-flex; gap: 16px; }
+.footer-links { display: inline-flex; gap: 8px 16px; flex-wrap: wrap; }
 
 /* Mobile */
 @media (max-width: 680px) {

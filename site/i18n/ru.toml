@@ -21,3 +21,9 @@ other = "Тёмная"
 
 [theme_light]
 other = "Светлая"
+
+[email]
+other = "Почта"
+
+[privacy]
+other = "Конфиденциальность"

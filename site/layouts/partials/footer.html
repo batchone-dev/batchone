@@ -3,6 +3,8 @@
     <span>© {{ now.Year }} {{ site.Title }}</span>
     <span class="footer-links">
       <a href="{{ "index.xml" | relLangURL }}">RSS</a>
+      {{ with site.Params.email }}<a href="mailto:{{ . }}">{{ i18n "email" }}</a>{{ end }}
+      <a href="{{ "privacy/" | relLangURL }}">{{ i18n "privacy" }}</a>
       {{ with site.Params.telegram }}<a href="{{ . }}">Telegram</a>{{ end }}
       {{ with site.Params.github }}<a href="{{ . }}">GitHub</a>{{ end }}
       <button class="theme-toggle" id="theme-toggle" type="button"
