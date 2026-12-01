@@ -6,7 +6,10 @@
     <p class="intro-kicker">{{ site.Params.tagline }}</p>
     {{ .Content }}
   </div>
-  <img class="intro-mark" src="{{ "img/lab-mark.svg" | relURL }}" alt="" width="240" height="240">
+  <div class="intro-mark" aria-hidden="true">
+    <canvas id="hero-moe" data-hero-moe="d"></canvas>
+    <noscript><img src="{{ "img/lab-mark.svg" | relURL }}" alt="" width="300" height="300"></noscript>
+  </div>
 </section>
 
 {{ $posts := first 6 (where site.RegularPages "Section" "in" (slice "blog" "tests" "guides" "hardware")).ByDate.Reverse }}
@@ -18,4 +21,5 @@
   {{ end }}
 </ul>
 {{ end }}
+<script src="{{ "js/hero-moe-d.js" | relURL }}" defer></script>
 {{ end }}
