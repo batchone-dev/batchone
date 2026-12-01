@@ -2,7 +2,7 @@
 title: "Qwen3.8-Flash-Next on a V100: 512K context and 60 tok/s"
 date: 2026-12-01
 description: "An 83.6 GB MoE model on a 16 GB V100: Strata, experts in RAM, 512K context, 60 tok/s and long agent runs."
-tags: ["qwen", "v100", "strata"]
+tags: ["qwen", "v100", "strata", "qwen4exp"]
 ---
 
 I run Qwen3.8-Flash-Next IQ3_S on a 16 GB V100: 83.6 GB of weights, a 524,288-token context and 50–60 tok/s decode. The model does not fit in VRAM, and it is not supposed to: the experts live in RAM, while the shared trunk and the hot experts stay on the card. The result is a working tool for long agent tasks, not a one-prompt demo.

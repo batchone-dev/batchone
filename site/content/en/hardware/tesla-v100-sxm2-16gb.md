@@ -7,6 +7,8 @@ tags: ["v100", "rtx-3050", "windows"]
 
 The card arrived, I put it in the free x16 and powered the machine on. The board did not see the card: nothing in the BIOS, nothing in the OS. The first problem was the BIOS. Then came the drivers, and the whole thing ended with a cardboard shroud and a 150 W limit that the card knows nothing about.
 
+{{< figure src="/img/v100-back.png" alt="Tesla V100 SXM2 16 GB" caption="The V100 SXM2 16 GB: one x16 slot, a blower and no display output." >}}
+
 ## The bench
 
 Same machine as everywhere else on this site: a Xeon E5-2698 v4, 128 GB of DDR4 (the system sees 120, one channel is incomplete) and an MSI X99A MPOWER with a single full x16 slot. The V100 sits in it through an SXM2-to-PCIe adapter with a blower bolted on.
@@ -53,7 +55,7 @@ Once the card started computing, it turned out that the stock blower howls badly
 
 It came back with a cardboard shroud I call "ECOCH", an ecologically clean cooling cover. It channels air from a 140 mm case Noctua straight into the V100 heatsink. It looks like a backyard hack and works better than it sounds.
 
-{{< figure src="/img/v100-cardboard.svg" caption="Airflow: the cardboard shroud directs a 140 mm Noctua into the V100 heatsink." >}}
+{{< figure src="/img/v100-shroud.jpg" alt="V100 with a cardboard shroud and a Noctua fan" caption="The card at work: the cardboard shroud directs air from a 140 mm Noctua into the V100 heatsink." >}}
 
 Around the shroud there is a small control setup. The fan curve holds 40% at 42 °C, 70% at 54 °C and 100% at 66 °C. The guard kills the engine at 75 °C and, on two consecutive readings at 80 °C, shuts Windows down. The clock curve caps the card at 1,530 MHz below 65 °C and drops it to 1,000 MHz above that.
 
