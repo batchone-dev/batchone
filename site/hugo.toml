@@ -91,6 +91,6 @@ timeZone = "Europe/Berlin"
     [markup.goldmark.renderer]
       unsafe = false
   [markup.highlight]
-    noClasses = true
+    noClasses = false
     style = "github"
     tabWidth = 2
