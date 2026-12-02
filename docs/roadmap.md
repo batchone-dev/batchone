@@ -6,7 +6,7 @@
 
 - Сайт `batchone.dev` живёт на Cloudflare Pages, HTTPS и почта работают.
 - Опубликованы About, Privacy, Qwen3.8-Flash-Next, Tesla V100 и «Стенд» — RU + EN.
-- В локальных драфтах: SkyrimNet (RU/EN), DiT/MiniMax H3 (RU), тест LFM3 + Spark + Qwen (RU).
+- В локальных драфтах: SkyrimNet (RU/EN), DiT/MiniMax H3 (RU), тест Qwen + Bonsai + Spark + LFM3 (RU).
 - Production не трогаем по одной правке; ждём пакет.
 
 ## Ближайший пакет (ориентир — до 08.12)

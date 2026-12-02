@@ -19,7 +19,7 @@
 
 - гайд по SkyrimNet на V100 (RU + EN);
 - гайд по DiT / MiniMax H3: FP16 + Sol-Attn (RU);
-- тест LFM3 + Spark + Qwen Flash Next (RU);
+- тест Qwen + Bonsai + Spark + LFM3 (RU);
 - шаблон теста — `docs/test-template.md`, вне `site/content`; случайно не опубликуется.
 
 Старая папка `drafts/` — архив первых материалов, не текущий пайплайн. Рабочие черновики лежат в `site/content/...` с `draft: true`.
