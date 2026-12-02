@@ -1,7 +1,7 @@
 ---
-title: "Qwen, Bonsai, Spark и LFM3: prefill и decode на V100"
+title: "Тесты на Xeon E5-2698 v4, 120 ГБ DDR4, Tesla V100 16 ГБ"
 date: 2026-12-02
-description: "Реальные замеры четырёх моделей на V100: prefill, decode кода и прозы; Qwen — в полном 512K-окне через YaRN."
+description: "Реальные замеры моделей на V100: prefill, decode кода и прозы; Qwen — в полном 512K-окне через YaRN."
 tags: ["test", "qwen", "bonsai", "spark", "lfm3", "strata", "v100"]
 draft: true
 ---

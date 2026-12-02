@@ -38,12 +38,12 @@ timeZone = "Europe/Berlin"
         url = "/blog/"
         weight = 10
       [[languages.en.menus.main]]
-        name = "Tests"
-        url = "/tests/"
-        weight = 20
-      [[languages.en.menus.main]]
         name = "Guides"
         url = "/guides/"
+        weight = 20
+      [[languages.en.menus.main]]
+        name = "Tests"
+        url = "/tests/"
         weight = 30
       [[languages.en.menus.main]]
         name = "Hardware"
@@ -70,12 +70,12 @@ timeZone = "Europe/Berlin"
         url = "/ru/blog/"
         weight = 10
       [[languages.ru.menus.main]]
-        name = "Тесты"
-        url = "/ru/tests/"
-        weight = 20
-      [[languages.ru.menus.main]]
         name = "Гайды"
         url = "/ru/guides/"
+        weight = 20
+      [[languages.ru.menus.main]]
+        name = "Тесты"
+        url = "/ru/tests/"
         weight = 30
       [[languages.ru.menus.main]]
         name = "Железо"
