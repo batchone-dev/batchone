@@ -65,6 +65,7 @@ blog/
     batch-workflow.md     # локальные драфты → пакетный деплой
     test-format.md        # формат таблицы тестов
     test-template.md      # шаблон теста, не Hugo-страница
+    article-candidates.md # идеи статей и незакрытые эксперименты
     content-pipeline.md   # сырьё → статья → перевод
     editing.md            # как править текст и смотреть превью
     cms-sveltia.md        # админка
