@@ -3,7 +3,6 @@ title: "Шаблон теста: одна таблица замеров"
 date: 2026-12-02
 description: "Шаблон страницы теста: одна таблица, под ней — только правила замера."
 tags: ["test-template"]
-template: true
 draft: true
 ---
 
