@@ -20,7 +20,7 @@
 - гайд по SkyrimNet на V100 (RU + EN);
 - гайд по DiT / MiniMax H3: FP16 + Sol-Attn (RU);
 - тест LFM3 + Spark + Qwen Flash Next (RU);
-- шаблон теста (служебный, скрыт из раздела).
+- шаблон теста — `docs/test-template.md`, вне `site/content`; случайно не опубликуется.
 
 Старая папка `drafts/` — архив первых материалов, не текущий пайплайн. Рабочие черновики лежат в `site/content/...` с `draft: true`.
 
@@ -64,6 +64,7 @@ blog/
     roadmap.md            # ориентиры и план
     batch-workflow.md     # локальные драфты → пакетный деплой
     test-format.md        # формат таблицы тестов
+    test-template.md      # шаблон теста, не Hugo-страница
     content-pipeline.md   # сырьё → статья → перевод
     editing.md            # как править текст и смотреть превью
     cms-sveltia.md        # админка

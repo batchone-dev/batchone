@@ -19,7 +19,7 @@ Production-деплой на момент аудита: `a38adbd4`, commit `ffbc
 - [~] SkyrimNet на V100 — RU + EN, `draft: true`.
 - [~] DiT / MiniMax H3: FP16 + Sol-Attn — RU, `draft: true`; EN ещё нет.
 - [~] Тест LFM3 + Spark + Qwen Flash Next — RU, `draft: true`; EN ещё нет.
-- [x] Шаблон теста — `draft: true`, `template: true`, скрыт из раздела.
+- [x] Шаблон теста — `docs/test-template.md`, вне Hugo-контента; случайно не опубликуется.
 
 ## Технически готово
 
