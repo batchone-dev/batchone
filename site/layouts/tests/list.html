@@ -5,10 +5,12 @@
 </header>
 <div class="tests-list">
   {{ range .Pages.ByDate.Reverse }}
+  {{ if not .Params.template }}
   <article class="test-entry">
     <h2>{{ .Title }}</h2>
     <div class="post-body">{{ .Content }}</div>
   </article>
+  {{ end }}
   {{ end }}
 </div>
 {{ end }}
