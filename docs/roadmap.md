@@ -5,18 +5,18 @@
 ## Статус
 
 - Сайт `batchone.dev` живёт на Cloudflare Pages, HTTPS и почта работают.
-- Опубликованы About, Privacy, Qwen3.8-Flash-Next, Tesla V100 и «Стенд» — RU + EN.
-- В локальных драфтах: SkyrimNet (RU/EN), DiT/MiniMax H3 (RU), тест Qwen + Qwen 27B + Bonsai + Spark + LFM3 (RU).
-- Production не трогаем по одной правке; ждём пакет.
+- Опубликованы About, Privacy, Qwen3.8-Flash-Next, Tesla V100, «Стенд», SkyrimNet, MiniMax H3 и тестовая таблица — RU + EN.
+- Активных драфтов нет.
+- Production обновлён пакетом 2 декабря 2026.
 
-## Ближайший пакет (ориентир — до 08.12)
+## Пакет 2 декабря — опубликован
 
-- [ ] Вычитать SkyrimNet и MiniMax H3; поправить факты и стиль.
-- [ ] Сделать EN для MiniMax H3 и тестовой таблицы.
-- [ ] Снять `draft: true` у трёх материалов; шаблон оставить скрытым.
-- [ ] Собрать, проверить `/ru/guides/`, `/guides/`, `/ru/tests/`, `/tests/`, мобильную таблицу.
-- [ ] Один push в `main`; дождаться production-деплоя.
-- [ ] Purge кэша по изменённым URL, проверить живые страницы и sitemap.
+- [x] Вычитать SkyrimNet и MiniMax H3.
+- [x] Сделать EN для MiniMax H3 и тестовой таблицы.
+- [x] Снять `draft: true` у трёх материалов; шаблон остался в `docs/`.
+- [x] Собрать и проверить `/ru/guides/`, `/guides/`, `/ru/tests/`, `/tests/`, мобильную таблицу.
+- [x] Один push в `main`; production-деплой `a1242e45`, commit `b053c02`.
+- [x] Purge кэша и проверка живых страниц и sitemap.
 
 ## После пакета
 

@@ -13,16 +13,12 @@
 - Privacy / «Конфиденциальность»;
 - Qwen3.8-Flash-Next на V100;
 - Tesla V100 SXM2 16GB;
-- «Стенд» X99.
+- «Стенд» X99;
+- SkyrimNet на V100;
+- DiT / MiniMax H3: FP16 + Sol-Attn;
+- тестовая таблица Qwen + Qwen 27B + Bonsai + Spark + LFM3.
 
-Локально, с `draft: true` и **не задеплоено**:
-
-- гайд по SkyrimNet на V100 (RU + EN);
-- гайд по DiT / MiniMax H3: FP16 + Sol-Attn (RU);
-- тест Qwen + Qwen 27B + Bonsai + Spark + LFM3 (RU);
-- шаблон теста — `docs/test-template.md`, вне `site/content`; случайно не опубликуется.
-
-Старая папка `drafts/` — архив первых материалов, не текущий пайплайн. Рабочие черновики лежат в `site/content/...` с `draft: true`.
+Активных драфтов нет. Шаблон теста лежит в `docs/test-template.md`, вне `site/content`; случайно не опубликуется. Старая папка `drafts/` — архив первых материалов.
 
 Актуальный снимок состояния и расхождения документации — `docs/audit-2026-12-02.md`.
 
@@ -46,7 +42,7 @@ scripts\serve.bat        :: локально http://localhost:1313, с черн�
 1. Новый материал — `site/content/ru/<section>/<slug>.md` с `draft: true`.
 2. Правки и вычитка — локально, без push.
 3. EN-версия — тот же путь в `site/content/en/...`, делает агент.
-4. Когда пакет готов: убрать `draft: true`, собрать, проверить, один `git push` в `main`.
+4. Когда пакет готов: собрать, проверить, один `git push` в `main`.
 5. Cloudflare Pages собирает production; после релиза — purge кэша по изменённым URL.
 
 Подробно: `docs/batch-workflow.md`. CMS для RU: `https://batchone.dev/admin/`, инструкция — `docs/cms-sveltia.md`.

@@ -71,7 +71,7 @@ VPS-туннель `deploy_preview.bat` / `preview.bat` — историческ
 
 - `site/public/` — это собранный сайт, его перезапишет Hugo.
 - `site/content/en/...` — перевод; правки смысла в RU → скажи, агент обновит EN.
-- `drafts/` — старый архив, не текущие черновики; текущие — `draft: true` в `site/content/...`.
+- `drafts/` — старый архив. Новые материалы при необходимости снова кладём в `site/content/...` с `draft: true`.
 - `site/resources/` — кэш сборки.
 - `tools/` — бинарники.
 

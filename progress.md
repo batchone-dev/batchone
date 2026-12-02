@@ -10,16 +10,15 @@
 - Qwen3.8-Flash-Next на V100 (RU + EN).
 - Tesla V100 SXM2 16GB (RU + EN).
 - «Стенд» X99 (RU + EN).
-- Разделы Blog и Hardware; Guides и Tests пока пустые.
+- Разделы Blog, Guides, Tests и Hardware заполнены.
+- SkyrimNet, MiniMax H3 и тестовая таблица опубликованы 2 декабря 2026 (RU + EN).
 
-Production-деплой на момент аудита: `a38adbd4`, commit `ffbcc40`. Локальная ветка `main` ушла вперёд; черновики и правки тестов не задеплоены.
+Production-деплой после публикации: `a1242e45`, commit `b053c02`; тесты и оба гайда в production.
 
-## Локальные драфты
+## Драфты
 
-- [~] SkyrimNet на V100 — RU + EN, `draft: true`.
-- [~] DiT / MiniMax H3: FP16 + Sol-Attn — RU, `draft: true`; EN ещё нет.
-- [~] Тест Qwen + Qwen 27B + Bonsai + Spark + LFM3 — RU, `draft: true`; EN ещё нет.
-- [x] Шаблон теста — `docs/test-template.md`, вне Hugo-контента; случайно не опубликуется.
+- Активных драфтов нет: всё опубликовано 2 декабря 2026.
+- Шаблон теста — `docs/test-template.md`, вне Hugo-контента; он не является страницей.
 
 ## Технически готово
 
@@ -33,11 +32,10 @@ Production-деплой на момент аудита: `a38adbd4`, commit `ffbc
 - 301-редиректы старых URL V100.
 - Cloudflare API-токен: purge, DNS, Pages, Email Routing.
 - GSC, sitemap, Umami.
-- Внутренние ссылки: 0 битых; текущие `draft: true` не попадают в сборку.
+- Внутренние ссылки: 0 битых; активных драфтов нет.
 
 ## Не сделано
 
-- [ ] EN-версии MiniMax H3 и тестовой таблицы до публикации.
 - [ ] OG-картинка на каждую статью (сейчас общий `og-default.png`).
 - [ ] `www.batchone.dev` и редирект на корень.
 - [ ] WebP/AVIF, `width`/`height`, lazy для картинок.
@@ -49,11 +47,9 @@ Production-деплой на момент аудита: `a38adbd4`, commit `ffbc
 
 ## Дальше
 
-1. Вычитать SkyrimNet и MiniMax H3, поправить факты/стиль.
-2. Сделать EN для MiniMax H3 и тестовой таблицы.
-3. Пакетно снять `draft: true`, собрать, проверить, запушить.
-4. После деплоя — purge кэша и проверка живых URL.
-5. Потом — P1 из `docs/backlog.md`.
+1. Следующий пакет — новые статьи по мере готовности.
+2. P1 из `docs/backlog.md`: OG на статьи, `www`, картинки, uptime, Яндекс.Вебмастер.
+3. Не публиковать по одной правке; собирать пакет.
 
 ## Примечания
 

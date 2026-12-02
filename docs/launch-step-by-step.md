@@ -105,7 +105,7 @@
 ## Шаг 9. Контент — в работе
 
 - На момент запуска статьи были убраны в `drafts/`; позже Qwen, X99 и V100 опубликованы.
-- Текущие черновики — в `site/content/...` с `draft: true`; см. `progress.md`.
+- На момент запуска черновики лежали в `site/content/...` с `draft: true`; сейчас всё опубликовано.
 - Старые URL могут ещё отдаваться из кэша Cloudflare (HTML cache 7 дней). Нужен **Purge Everything** в Cloudflare → Caching.
 - Текст «О проекте»: `site/content/ru/about.md` — готов, EN-перевод обновлён.
 - `user_folder/` — личная папка автора, в `.gitignore`.
@@ -130,7 +130,7 @@
 ## Текущий статус (2 декабря 2026)
 
 - Шаги 1–8 выполнены: домен, Cloudflare, GitHub, Pages, HTTPS, почта, GSC, Umami.
-- Опубликованы About, Privacy, Qwen, Tesla V100, «Стенд» — RU + EN.
-- В локальных драфтах: SkyrimNet, DiT/MiniMax H3, тест LFM3 + Spark + Qwen.
-- Следующий шаг: вычитать драфты, сделать EN для MiniMax/тестов и залить пакетом.
+- Опубликованы About, Privacy, Qwen, Tesla V100, «Стенд», SkyrimNet, DiT/MiniMax H3 и тестовая таблица — RU + EN.
+- Пакет опубликован 2 декабря 2026.
+- Активных драфтов нет; следующий шаг — новые материалы и P1 из `docs/backlog.md`.
 - Актуальный статус — `progress.md`; аудит — `docs/audit-2026-12-02.md`.
