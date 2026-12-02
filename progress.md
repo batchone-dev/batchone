@@ -42,6 +42,7 @@
 - [x] Принят системный промпт `prompts/writer-system.md` (+ EN); статьи x99/v100 заменены аутпутами.
 - [x] Опубликована заметка о Qwen3.8-Flash-Next: V100, Strata 0.1.69, 512K, агентские проекты.
 - [~] Локальный драфт гайда по SkyrimNet на V100, RU/EN (`draft: true`, не задеплоен); теги skyrimnet/skyrim/v100/gemma4/startlux.
+- [x] Шаблон теста с одной таблицей и методикой: `site/content/ru/tests/test-template.md`, `docs/test-format.md`; мобильный скролл таблицы проверен.
 
 ## Дальше
 - [ ] Контент и калибровка системного промпта (в работе).
