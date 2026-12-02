@@ -45,6 +45,7 @@ title: "..."
 date: 2026-12-05
 description: "Одно предложение, 120–160 символов."
 tags: ["local-llm", "llama.cpp"]
+draft: true
 ---
 ```
 
@@ -70,25 +71,32 @@ tags: ["local-llm", "llama.cpp"]
 
 ## Шаг 5. Сборка и превью
 
+Основной путь — локально, с черновиками:
+
+```bat
+scripts\serve.bat        :: http://localhost:1313, видны draft: true
+```
+
+Перед пакетным деплоем:
+
 ```bat
 scripts\build.bat
-scripts\serve.bat        :: локально http://localhost:1313
-scripts\deploy_preview.bat
-scripts\preview.bat      :: туннель к http://localhost:8080
 ```
 
 ## Шаг 6. Публикация
 
-- RU: Sveltia CMS `/admin/` → Publish; или git push в `main`.
+- Пока пакет не готов: оставляем `draft: true`, не пушим, смотрим локально.
+- Когда готово: убрать `draft: true`, собрать, проверить, один `git push` в `main`.
+- Cloudflare Pages собирает production; после релиза — purge кэша по изменённым URL.
 - EN: тот же PR/коммит, тот же slug, `site/content/en/<section>/<slug>.md`.
-- Кросс-пост — позже: Хабр (адаптация), Reddit, Telegram.
-- UTM-метки — после появления площадок.
+- CMS `/admin/` — только для правок RU; EN через неё не трогаем.
+- Кросс-пост — позже: Хабр (адаптация), Reddit, Telegram. UTM — после площадок.
 
 ## Актуальный системный промпт
 
 Принят 1 декабря 2026.
 
-- **RU:** `prompts/writer-system.md` — исходник, по нему написаны `x99-stand` и `tesla-v100`.
+- **RU:** `prompts/writer-system.md` — исходник; по нему написаны `x99-stand`, `tesla-v100`, Qwen, MiniMax H3 и тестовая таблица.
 - **EN:** `prompts/writer-system-en.md` — тот же автор на английском, не подстрочник.
 - **Исследование и метрики:** внешний проект `../write_research` (референс, не часть сайта).
 - Правило: новая статья генерируется по RU-промпту, правится автором, затем EN-промпт; факты и цифры не добавляются.

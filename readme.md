@@ -1,39 +1,36 @@
 # blog — BatchOne
 
-Личный технический блог о локальных LLM на обычном/старом железе.
-**Сайт живой: https://batchone.dev. Публично пока только раздел «О проекте», статьи сняты в `drafts/`.**
+Личный технический блог о локальном инференсе LLM на обычном и старом железе.
+Английский — основной язык (корень сайта), русский — `/ru/`.
 
-- Английский — основной язык (корень сайта), русский — `/ru/`.
-- Имя **BatchOne** — выбрано; домен `batchone.dev`, ники `batchone_dev` (YouTube/Telegram) и `batchone-dev` (GitHub). Проверка — `docs/research/12-names.md`.
-- Личное имя и фото не публикуются. Вместо портрета — сгенерированный знак «чип».
+**Сайт живой: https://batchone.dev.** Production собран из `main` через Cloudflare Pages.
 
-## Что здесь
+## Сейчас
 
-```
-blog/
-  concept.md            # концепт, аудитория, стиль, цели
-  progress.md           # статус
-  readme.md
-  docs/
-    research/           # исследование рынка, хостинга, SEO, метрик, монетизации
-    design/             # референсы и скриншоты
-    content-pipeline.md # как эксперимент превращается в статью
-  prompts/              # системные промпты для автора и переводчика
-  site/                 # Hugo-сайт
-    hugo.toml
-    content/en|ru/      # контент по языкам
-    layouts/            # шаблоны
-    static/             # css, fonts, img
-  scripts/              # build/serve/deploy/preview
-  tools/                # hugo.exe (в git не попадает)
-  temp/                 # временное (в git не попадает)
-```
+Опубликовано:
+
+- About / «О проекте»;
+- Privacy / «Конфиденциальность»;
+- Qwen3.8-Flash-Next на V100;
+- Tesla V100 SXM2 16GB;
+- «Стенд» X99.
+
+Локально, с `draft: true` и **не задеплоено**:
+
+- гайд по SkyrimNet на V100 (RU + EN);
+- гайд по DiT / MiniMax H3: FP16 + Sol-Attn (RU);
+- тест LFM3 + Spark + Qwen Flash Next (RU);
+- шаблон теста (служебный, скрыт из раздела).
+
+Старая папка `drafts/` — архив первых материалов, не текущий пайплайн. Рабочие черновики лежат в `site/content/...` с `draft: true`.
+
+Актуальный снимок состояния и расхождения документации — `docs/audit-2026-12-02.md`.
 
 ## Быстрый старт
 
 ```bat
 scripts\build.bat        :: сборка в site\public
-scripts\serve.bat        :: локально http://localhost:1313
+scripts\serve.bat        :: локально http://localhost:1313, с черновиками
 ```
 
 Или напрямую:
@@ -42,67 +39,58 @@ scripts\serve.bat        :: локально http://localhost:1313
 ./tools/hugo.exe server --source site -D --bind 127.0.0.1 --port 1313
 ```
 
-## Превью на VPS (только для себя)
+`tools/hugo.exe` в git не входит: это внешняя зависимость, версия Hugo — 0.170.1 extended.
 
-Сайт собран и лежит на VPS в `/root/blog/public`. Служба `blog-preview.service`
-слушает **только 127.0.0.1:8080**, снаружи порт закрыт. Доступ — через SSH-туннель:
+## Публикация
 
-```bat
-scripts\deploy_preview.bat   :: собрать и выгрузить на VPS
-scripts\preview.bat          :: открыть туннель и http://localhost:8080
+1. Новый материал — `site/content/ru/<section>/<slug>.md` с `draft: true`.
+2. Правки и вычитка — локально, без push.
+3. EN-версия — тот же путь в `site/content/en/...`, делает агент.
+4. Когда пакет готов: убрать `draft: true`, собрать, проверить, один `git push` в `main`.
+5. Cloudflare Pages собирает production; после релиза — purge кэша по изменённым URL.
+
+Подробно: `docs/batch-workflow.md`. CMS для RU: `https://batchone.dev/admin/`, инструкция — `docs/cms-sveltia.md`.
+
+## Что где лежит
+
 ```
-
-`preview.bat` использует `scripts/askpass.bat`, который читает пароль из соседнего проекта `../VPN/secret` (внешняя зависимость). Пароль и ключи в этот проект не копируются. Служба на сервере: `systemctl status blog-preview.service`.
-
-## Публикация (план)
-
-1. Домен: `.ru` на Timeweb (~399 ₽/год) или `.com`; см. `docs/research/03-hosting-domain.md`.
-2. Хостинг: GitHub Pages (бесплатно, статика, HTTPS, свой домен).
-3. Деплой: GitHub Actions (`docs/research/10-launch-plan.md`).
-4. Аналитика: Umami Cloud free или GoatCounter; Яндекс.Метрика — позже.
-5. Продвижение: Хабр, Telegram, r/LocalLLaMA, SEO.
-
-Пока публичного хостинга нет — по просьбе: сначала отладка и контент.
+blog/
+  concept.md              # концепт, аудитория, стиль
+  progress.md             # текущий статус
+  readme.md
+  docs/
+    audit-2026-12-02.md   # аудит состояния и документации
+    backlog.md            # P0/P1/P2
+    roadmap.md            # ориентиры и план
+    batch-workflow.md     # локальные драфты → пакетный деплой
+    test-format.md        # формат таблицы тестов
+    content-pipeline.md   # сырьё → статья → перевод
+    editing.md            # как править текст и смотреть превью
+    cms-sveltia.md        # админка
+    cloudflare-control.md # что агент делает через API
+    email-setup.md        # почта
+    research/             # историческое исследование рынка/хостинга
+    design/               # референсы и скриншоты
+  prompts/                # системные промпты RU/EN
+  site/                   # Hugo-сайт
+  scripts/                # build/serve
+  tools/                  # hugo.exe, в git не входит
+  temp/                   # временное, в git не входит
+```
 
 ## Контент
 
-- Публично сейчас только `site/content/ru/about.md` (+ EN-перевод).
-- Снятые статьи лежат в `drafts/<lang>/<section>/`; чтобы вернуть — переместить обратно в `site/content/<lang>/<section>/` и запушить.
+- RU — исходник и место правок: `site/content/ru/<section>/<slug>.md`.
+- EN — перевод: `site/content/en/<section>/<slug>.md`, тот же slug.
+- Секции: `blog`, `tests`, `guides`, `hardware`; страницы `about`, `privacy`.
+- Английскую версию в CMS не правим — её обновляет агент.
+- Тесты — отдельные страницы, но раздел `/tests/` и `/ru/tests/` рендерит таблицы сразу, без списка ссылок.
 
-- RU — исходник: `site/content/ru/<section>/<slug>.md`
-- EN — перевод: `site/content/en/<section>/<slug>.md` (тот же путь — Hugo свяжет переводы)
-- Правишь всегда RU; английскую версию обновляет агент.
-- Секции: `blog`, `tests`, `guides`, `hardware`; страница `about`.
-- Как писать и как работает пайплайн — `docs/content-pipeline.md`.
+## Внешние зависимости и ограничения
 
-## Документы
+- `tools/hugo.exe` — Hugo extended 0.170.1, не в git.
+- `secret/cloudflare.env` — API-токен Cloudflare, не в git.
+- `user_folder/` — личная папка автора, не читается и не коммитится.
+- VPS с VPN и старый preview-туннель — историческая/опциональная ветка; текущий основной путь — локальный Hugo + Cloudflare Pages.
+- `www.batchone.dev`, OG-картинки на статьи, uptime и Яндекс.Вебмастер пока не сделаны; см. `docs/backlog.md`.
 
-- `docs/research/01-summary.md` — короткие ответы по хостингу/домену/стеку.
-- `docs/research/02-server.md` — аудит VPS и почему сайт не на 443.
-- `docs/research/03-hosting-domain.md` — хостинги, домены, DNS, HTTPS.
-- `docs/research/04-stack.md` — Hugo/Astro, структура, деплой.
-- `docs/research/05-design.md` — принципы и альтернативные стили.
-- `docs/research/06-seo-content.md` — семантика, 20 тем, SEO-чеклист.
-- `docs/research/07-analytics.md` — метрики и 152-ФЗ.
-- `docs/research/08-monetization.md` — РСЯ, партнёрки, налоги, маркировка.
-- `docs/research/09-promotion.md` — Хабр, Telegram, Reddit, 90-дневный план.
-- `docs/research/10-launch-plan.md` — запуск MVP.
-- `docs/research/11-market.md` — рынок и конкуренты.
-- `docs/research/12-names.md` — варианты названия и проверка занятости.
-- `docs/design/references.md` — 14 референсов; `references-top8.jpg`, `references-contact-sheet.jpg`.
-- `docs/launch-step-by-step.md` — публичный запуск BatchOne по шагам.
-- `docs/backlog.md` — что сделать сейчас/потом и что не делать.
-- `docs/roadmap.md` — дедлайны и очередность работ.
-- `docs/batch-workflow.md` — локальные черновики и пакетный деплой.
-- `docs/test-format.md` — формат таблицы тестов и методика.
-- `docs/cloudflare-control.md` — API-токен и что агент может делать сам.
-- `docs/cms-sveltia.md` — вход и работа с админкой `/admin/`.
-- `docs/email-setup.md` — как сделать `hello@batchone.dev` (Cloudflare/Zoho/Gmail).
-- `docs/editing.md` — как и где править статьи.
-- `docs/research/13-name-brainstorm.md` — 120+ вариантов названия.
-
-## Ограничения
-
-- VPS занят VPN; превью слушает localhost и не открывает портов.
-- Публичный сайт на этом VPS потребует отдельного решения (HAProxy/второй IP/RU-хостинг).
-- `baseURL` в `site/hugo.toml` — `https://batchone.dev/`; поменять, если имя/домен изменятся.
