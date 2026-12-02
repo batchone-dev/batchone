@@ -3,7 +3,7 @@ title: "DiT на V100: как ускорить MiniMax H3 в ComfyUI"
 date: 2026-12-02
 description: "FP16-патч дал 1,52×, Sol-Attn ещё 5–8%: что реально работает на V100 в ComfyUI, а что нет."
 tags: ["minimax", "h3", "dit", "v100", "comfyui"]
-draft: true
+draft: false
 ---
 
 На V100 16 ГБ MiniMax H3 в ComfyUI шёл 205 секунд на 512×384, пяти секундах видео и восьми шагах. После FP16-патча — 135 секунд, после Sol-Attn — 124. Ниже — что именно сработало, а что нет.

@@ -3,7 +3,7 @@ title: "Fully local SkyrimNet: Gemma-4 on a V100, 2 seconds to speech"
 date: 2026-12-01
 description: "How SkyrimNet 1.3.1-rc1 moved onto a V100: Gemma-4-26B-A4B, StartLux-Decision on a 3050, PocketTTS and cloud-free dialogue."
 tags: ["skyrimnet", "skyrim", "v100", "gemma4", "startlux"]
-draft: true
+draft: false
 ---
 
 Half a year ago I tried to run SkyrimNet locally on a 2070S 8 GB and a 3050 6 GB. The mod was lighter then, but 10–20 seconds of latency killed the immersion: an NPC replied after I had forgotten the question. On a 16 GB V100 the same stack finishes a full reply in 1.4–3.7 seconds, and speech starts in under two. That is already playable.
