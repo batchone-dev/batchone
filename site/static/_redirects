@@ -1,3 +1,8 @@
 # Старые URL снятых статей: не отдавать 200 из кэша Pages.
 /ru/tests/v100-3050-one-machine/  /ru/tests/  301
 /tests/v100-3050-one-machine/     /tests/     301
+/tags/quantization/              /tags/       301
+/tags/vram/                      /tags/       301
+/tags/windows/                   /tags/       301
+/tags/cooling/                   /tags/       301
+/ru/guides/vram-math-without-magic/  /ru/guides/  301
