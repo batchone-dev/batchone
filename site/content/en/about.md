@@ -1,22 +1,18 @@
 ---
 title: "About"
-description: "Measurements, configs, and failures. What gets published here, and why there is no name."
+description: "A journal about local inference on old hardware: tests, guides, VRAM and failures."
 hideMeta: true
 ---
 
-This is a working journal, not a personal blog. I write about what I have tested on my own bench and what I actually use. No name or photos — the text should be useful, not the person behind it.
+BatchOne is a journal about local inference on old hardware. I run models on an X99 with a Xeon E5-2698 v4, 128 GB of DDR4 (120 usable) and a Tesla V100 16 GB; I measure prefill and decode, tune configs and write down what breaks. There is no name or photo on the site; instead there is the bench, the numbers and the failures.
 
-## What you will find
+## What will be here
 
-- **Tests** of models and runtimes.
-- **Guides** for things that took longer than they should have.
-- **Hardware**: what the bench is made of, what it costs to run, where it hits the wall.
-- **Notes**: ideas, hypotheses, drafts.
-
-## What you will not find
-
-News recaps, "top 10" lists from press releases, or numbers without logs and commands. No affiliate links yet; if they appear, they will be marked.
+- **Tests** of models and runtimes: prefill, decode, VRAM, context length, versions.
+- **Guides** for things that took longer than they should: drivers, ComfyUI, local services.
+- **Hardware**: what the bench is made of, what it draws, where it hits the wall.
+- **Notes**: ideas, hypotheses, and occasionally a look at a news item that touches local inference.
 
 ## Following along
 
-RSS exists. A Telegram channel will appear when there is something to announce. No comments for now.
+You can follow via RSS. The Telegram channel is `@batchone_dev`; posts will start when there is something to announce. No comments for now.
