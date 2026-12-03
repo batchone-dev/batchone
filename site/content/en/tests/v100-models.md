@@ -2,7 +2,7 @@
 title: "Tests on Xeon E5-2698 v4, 120 GB DDR4, Tesla V100 16 GB"
 date: 2026-12-02
 description: "Measured prefill and decode on a V100: code and prose, with Qwen running inside a full 512K YaRN window."
-tags: ["test", "qwen", "qwen27b", "bonsai", "spark", "lfm3", "strata", "v100"]
+tags: ["test", "qwen", "qwen27b", "qwen35", "bonsai", "gemma4", "spark", "lfm3", "strata", "v100"]
 draft: false
 ---
 
@@ -17,9 +17,16 @@ draft: false
 | Qwen3.8-27B IQ3_S | llama.cpp b12900 | 32,768 | 259.4 | 43.7 | 27.8 | `KV q8_0` |
 |  |  | 63,680 | 162.2 | 36.2 | 24.3 | `KV q8_0` |
 |  |  |  |  |  |  |  |
+| Qwen 35B-A3B Q4_K_XL | llama.cpp b12900 | 32,768 | 221.4 | 80.1 | 67.7 | `-cmoe CPU, cache 4096` |
+|  |  | 63,680 | 193.0 | 73.9 | 59.6 | `-cmoe CPU, cache 4096` |
+|  |  |  |  |  |  |  |
 | Bonsai 2.5 27B Q2_0 | PrismML b12128 | 32,768 | 467.4 | 55.7 | 36.2 | `KV q8_0` |
 |  |  | 65,536 | 339.1 | 43.2 | 28.1 | `KV q8_0` |
 |  |  | 129,216 | 231.5 | 31.0 | 18.7 | `KV q8_0` |
+|  |  |  |  |  |  |  |
+| Gemma 26B A4B Q3_K_M | llama.cpp b12900 | 32,768 | 450.5 | 65.5 | 39.3 | `KV q8_0` |
+|  |  | 65,536 | 254.7 | 41.4 | 26.5 | `KV q8_0` |
+|  |  | 129,216 | 137.7 | 26.1 | 16.1 | `KV q8_0` |
 |  |  |  |  |  |  |  |
 | Spark X2.6 4B Q4_K_M | llama.cpp b12900 | 30,912 | 983.5 | 109.4 | 109.3 |  |
 |  |  | 65,536 | 528.5 | 58.5 | 59.0 | `KV q8_0` |
@@ -41,7 +48,11 @@ draft: false
 
 **Qwen3.8-27B, llama.cpp.** Only 64K for now: 96K did not fit in VRAM. One repeat, `KV q8_0`, MTP `n-max 3`, no vision. I did not push the profile past 64K. This is an older architecture; Flash Next has a different KV design and YaRN, so 64K versus 512K is not just a difference in model class, and the two cannot be compared on context length alone.
 
+**Qwen3.6-35B-A3B, MoE cache.** This is the fastest of the three configurations: Strata gave 30.6 code at 32K, llama.cpp with partial offload gave 16.0, and the MoE cache with `-cmoe experts CPU` and a 4,096 MiB cache gave 80.1. One run per depth; the spread between launches is large, so these are numbers for the best working profile. I did not push it past 64K.
+
 **Bonsai 2.5 27B, PrismML.** PrismML llama.cpp b12128 (CUDA 12.4), `ctx 131072`, `KV q8_0`, MTP `n-max 3`; one repeat per depth. 131K was actually 129,216 — the model was not pushed higher.
+
+**Gemma 4 26B-A4B.** One run per depth, `KV q8_0`; I did not test above 96K and the profile tops out at 131K. At 129,216 tokens it still produces 16.1 tok/s of prose.
 
 **Qwen decode code.** A separate extended run: six repeats at targets of 30/62/126/254K, actual depths 29,312 / 61,073 / 124,577 / 252,540. The code numbers therefore differ slightly in depth from the prefill/prose run; what they show is an honest spread, not one lucky sample.
 
