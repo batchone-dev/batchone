@@ -21,7 +21,7 @@
 | Telegram-канал | https://t.me/batchone_dev | Канал проекта | создан, пустой |
 | Telegram-бот | @HermesUretroBot | Постинг/правка в канале | админ |
 | GitHub benchmark | https://github.com/batchone-dev/batchone-bench | Private: harness + результаты | создан |
-| Reddit | — | r/LocalLLaMA и др. | не создан |
+| Reddit | https://www.reddit.com/user/BatchOne_dev/ | r/LocalLLaMA и др. | создан, без постов |
 | Habr | https://habr.com/ru/users/BatchOne/ | RU-адаптации, Песочница | создан, read-only |
 | X/Twitter | — | Английские заметки | не создан |
 | VPN-прокси агента | `C:/Users/uretr/projects/VPN/vpn_agent.bat` | Внешний интернет для агента | локальный инструмент |

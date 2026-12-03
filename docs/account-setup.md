@@ -18,7 +18,8 @@
 
 ## Reddit
 
-- Username-кандидат: `batchone_dev` или `batchone_lab`.
+- Аккаунт создан: https://www.reddit.com/user/BatchOne_dev/ — без постов.
+- Username: `BatchOne_dev`; профиль пока не заполнять ссылками.
 - Профиль:
   - «Local LLM benchmarks on old hardware — Xeon, V100, llama.cpp, ComfyUI.»
 - **Не постить и не комментировать ссылки до запуска.** Свежий аккаунт без истории
