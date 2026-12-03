@@ -88,8 +88,10 @@ app passwords/API-токены с минимальными правами.
 
 ## Напоминания
 
-- Cron `efe6ba0b5493` — каждый понедельник в **10:00 Asia/Novosibirsk** в Telegram:
-  проверить GSC (404/noindex) и Umami; после правок — запросить индексирование.
+- Cron `efe6ba0b5493` — каждый понедельник в **10:00 Asia/Novosibirsk**:
+  скрипт `batchone_weekly_reminder.py` в профиле отправляет напоминание в Telegram
+  напрямую через Bot API и VPN, без gateway. Проверить GSC (404/noindex) и Umami;
+  после правок — запросить индексирование.
 
 ## 3. Ритм публикаций
 
