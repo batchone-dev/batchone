@@ -107,7 +107,7 @@ Habr — 1 в месяц; HN — только для сильного матер
 
 - [x] Gmail app password / IMAP — работает.
 - [x] GSC 404: старые теги и VRAM-гайд перенаправлены 301 (quantization, vram, windows, cooling, ru/guides/vram-math-without-magic).
-- [ ] GSC noindex: проверить, что это только `/admin/`, а не живые статьи.
+- [~] GSC noindex `/tags/v100/`: live 200, без `X-Robots-Tag` и meta noindex; похоже на старый краулинг — запросить переиндексацию и проверить через 2–3 дня.
 - [ ] Проверить security-алерты Google: смена телефона и добавление passkey — подтвердить, что это были мы.
 - [ ] Google Search Console: решить, нужен ли агентский доступ.
 - [ ] 30.10.2027 — продлить домен `batchone.dev` (Regzone).
