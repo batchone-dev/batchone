@@ -106,7 +106,8 @@ Habr — 1 в месяц; HN — только для сильного матер
 ## 6. Что ещё открыто
 
 - [x] Gmail app password / IMAP — работает.
-- [ ] GSC: открыть отчёт по 404/noindex, прислать затронутые URL.
+- [x] GSC 404: старые теги и VRAM-гайд перенаправлены 301 (quantization, vram, windows, cooling, ru/guides/vram-math-without-magic).
+- [ ] GSC noindex: проверить, что это только `/admin/`, а не живые статьи.
 - [ ] Проверить security-алерты Google: смена телефона и добавление passkey — подтвердить, что это были мы.
 - [ ] Google Search Console: решить, нужен ли агентский доступ.
 - [ ] 30.10.2027 — продлить домен `batchone.dev` (Regzone).
