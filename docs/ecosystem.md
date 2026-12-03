@@ -22,7 +22,7 @@
 | Telegram-бот | @HermesUretroBot | Постинг/правка в канале | админ |
 | GitHub benchmark | https://github.com/batchone-dev/batchone-bench | Private: harness + результаты | создан |
 | Reddit | — | r/LocalLLaMA и др. | не создан |
-| Habr | — | RU-адаптации | не создан |
+| Habr | https://habr.com/ru/users/BatchOne/ | RU-адаптации, Песочница | создан, read-only |
 | X/Twitter | — | Английские заметки | не создан |
 | VPN-прокси агента | `C:/Users/uretr/projects/VPN/vpn_agent.bat` | Внешний интернет для агента | локальный инструмент |
 | OG-карточки | `scripts/og_cards.py`, `docs/og-template.md` | Превью ссылок | шаблон готов |
