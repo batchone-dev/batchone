@@ -65,6 +65,7 @@ blog/
     test-format.md        # формат таблицы тестов
     test-template.md      # шаблон теста, не Hugo-страница
     og-template.md        # OG-карточки для превью ссылок
+    og-references.md      # референсы OG-карточек
     article-candidates.md # идеи статей и незакрытые эксперименты
     content-pipeline.md   # сырьё → статья → перевод
     editing.md            # как править текст и смотреть превью
