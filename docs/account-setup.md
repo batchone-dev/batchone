@@ -6,14 +6,15 @@
 
 ## Telegram
 
-- Канал: **BatchOne**.
-- Username-кандидат: `@batchone_dev`; если занят — `@batchone_lab`.
+- Канал создан: **BatchOne.dev**, `@batchone_dev`, id `-1005964647781`.
+- Бот `@HermesUretroBot` — администратор с правами post/edit/delete; проверено 3 декабря 2026.
+- Публикаций пока нет.
 - Описание:
   - RU: «Локальный инференс на старом железе: замеры, конфиги, грабли. Без новостного шума.»
   - EN: «Local inference on old hardware: benchmarks, configs, failures. No news noise.»
 - Аватар: знак «чип» из `site/static/img/lab-mark.svg`.
 - Первое время — **ноль публикаций**; ссылку на канал добавить в футер только после запуска.
-- После создания прислать ссылку — агент добавит `telegram` в `site/hugo.toml`.
+- Когда решим запускаться, агент добавит `telegram` в `site/hugo.toml`.
 
 ## Reddit
 
