@@ -1,0 +1,57 @@
+# Handoff — состояние проекта на 3 декабря 2026
+
+Это короткая точка входа после компрессии контекста. Подробности — в `progress.md`,
+`docs/ecosystem.md`, `docs/roadmap.md`, `docs/audit-2026-12-02.md`.
+
+## Production
+
+- Сайт: https://batchone.dev, Cloudflare Pages, проект `batchone`.
+- Последний production-деплой: **`bbeff13b`**, commit **`e9dbea8`**.
+- Сборка: **82 EN / 80 RU** страниц, 92 HTML-файла, 0 битых внутренних ссылок.
+- Опубликованы: About, Privacy, Qwen3.8-Flash-Next, Tesla V100, «Стенд», SkyrimNet,
+  MiniMax H3, тестовая таблица, Qwen4 (утечки), looped-модели — RU + EN.
+- About обновлён 3 декабря: «Что здесь будет», без блока «Чего здесь нет».
+
+## Локально
+
+- Ветка `main`; локальные docs-коммиты **не запушены** (production не меняют).
+- Активных драфтов в `site/content` нет.
+- Шаблон теста: `docs/test-template.md`, вне Hugo.
+- Старый `drafts/` — архив.
+
+## Площадки
+
+- Telegram: https://t.me/batchone_dev, бот @HermesUretroBot админ; постов нет.
+- Habr: https://habr.com/ru/users/BatchOne/, read-only; первая статья — в Песочницу.
+- Reddit: https://www.reddit.com/user/BatchOne_dev/, без постов.
+- X: https://x.com/BatchOne_dev, без постов.
+- Gmail: `batchone.dev@gmail.com`, app password в `secret/google.env`, IMAP через VPN.
+- Cloudflare, GitHub, site — доступ агента есть.
+- Cron `efe6ba0b5493` — напоминание GSC/Umami по понедельникам 10:00 НСК.
+
+## Доступы и ограничения
+
+- GSC — только вручную: алерты в Gmail, Pages report смотрит пользователь.
+- Umami — только вручную; API-ключ платный.
+- Reddit/X/Habr — публикует пользователь; агент готовит тексты.
+- VPN-прокси: `C:/Users/uretr/projects/VPN/vpn_agent.bat start` (SOCKS 10808, HTTP 10809).
+- Паролей в документах нет; секреты в `secret/` (git ignored).
+
+## Cloudflare build budget
+
+- Free plan: **500 builds/мес**, 1 одновременно, timeout 20 минут.
+- В декабре 2026 использовано **32 из 500** (26 — 1 дек, 2 — 2 дек, 4 — 3 дек); осталось **468**.
+- Всего в проекте 52 деплоя: 20 в ноябре + 32 в декабре.
+- Пушить по одной правке дорого; собирать пакет. Docs-only push тоже создаёт деплой.
+
+## Что осталось
+
+- [ ] OG-карточки подключить к `og:image`.
+- [ ] UTM-схема для внешних ссылок.
+- [ ] Вычитка текстов и проверка `prompts/writer-system.md` по `docs/prompt-review.md`.
+- [ ] Habr: первая адаптация в Песочницу.
+- [ ] Reddit: первый пост после вычитки.
+- [ ] GSC: проверить noindex `/tags/v100/` через 2–3 дня.
+- [ ] Qwen 27B: полный тест для таблицы.
+- [ ] Nemotron-Labs-Image: попытка кванта, отдельный эксперимент.
+- [ ] `batchone-bench` пока private; public позже.

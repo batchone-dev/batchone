@@ -5,9 +5,9 @@
 ## Статус
 
 - Сайт `batchone.dev` живёт на Cloudflare Pages, HTTPS и почта работают.
-- Опубликованы About, Privacy, Qwen3.8-Flash-Next, Tesla V100, «Стенд», SkyrimNet, MiniMax H3 и тестовая таблица — RU + EN.
+- Опубликованы About, Privacy, Qwen3.8-Flash-Next, Tesla V100, «Стенд», SkyrimNet, MiniMax H3, тестовая таблица, Qwen4 и looped-модели — RU + EN.
 - Активных драфтов нет.
-- Production обновлён пакетом 2 декабря 2026.
+- Production обновлён 2–3 декабря 2026; последние статьи — Qwen4 и looped-модели.
 
 ## Пакет 2 декабря — опубликован
 
@@ -15,7 +15,7 @@
 - [x] Сделать EN для MiniMax H3 и тестовой таблицы.
 - [x] Снять `draft: true` у трёх материалов; шаблон остался в `docs/`.
 - [x] Собрать и проверить `/ru/guides/`, `/guides/`, `/ru/tests/`, `/tests/`, мобильную таблицу.
-- [x] Один push в `main`; production-деплой `a1242e45`, commit `b053c02`.
+- [x] Один push в `main`; последний production-деплой `bbeff13b`, commit `e9dbea8`.
 - [x] Purge кэша и проверка живых страниц и sitemap.
 
 ## Перед внешним запуском

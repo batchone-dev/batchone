@@ -16,7 +16,9 @@
 - «Стенд» X99;
 - SkyrimNet на V100;
 - DiT / MiniMax H3: FP16 + Sol-Attn;
-- тестовая таблица Qwen + Qwen 27B + Bonsai + Spark + LFM3.
+- тестовая таблица Qwen + Qwen 27B + Bonsai + Spark + LFM3;
+- Qwen4: разбор утечек;
+- looped-модели Qwen3.8 и DeepSeek V4.1.
 
 Активных драфтов нет. Шаблон теста лежит в `docs/test-template.md`, вне `site/content`; случайно не опубликуется. Старая папка `drafts/` — архив первых материалов.
 
@@ -55,6 +57,7 @@ blog/
   progress.md             # текущий статус
   readme.md
   docs/
+    handoff.md            # краткая точка входа после компрессии
     audit-2026-12-02.md   # аудит состояния и документации
     ecosystem.md          # карта проекта, доступы и расписание
     growth-plan.md        # план выхода на аудиторию
