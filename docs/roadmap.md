@@ -22,7 +22,7 @@
 
 - [ ] Вычитать тексты и проверить промпт по `docs/prompt-review.md`.
 - [x] Создать Telegram-канал без публикаций (`@batchone_dev`, бот — админ).
-- [x] Habr создан (read-only), Reddit создан — без публикаций.
+- [x] Habr создан (read-only), Reddit и X созданы — без публикаций.
 - [ ] Подготовить OG-карточки по `docs/og-template.md`.
 - [ ] Проверить private-репозиторий `batchone-dev/batchone-bench`.
 - [ ] Только после этого — первые посты.

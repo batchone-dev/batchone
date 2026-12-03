@@ -23,7 +23,7 @@
 | GitHub benchmark | https://github.com/batchone-dev/batchone-bench | Private: harness + результаты | создан |
 | Reddit | https://www.reddit.com/user/BatchOne_dev/ | r/LocalLLaMA и др. | создан, без постов |
 | Habr | https://habr.com/ru/users/BatchOne/ | RU-адаптации, Песочница | создан, read-only |
-| X/Twitter | — | Английские заметки | не создан |
+| X/Twitter | https://x.com/BatchOne_dev | Английские заметки | создан, без постов |
 | VPN-прокси агента | `C:/Users/uretr/projects/VPN/vpn_agent.bat` | Внешний интернет для агента | локальный инструмент |
 | OG-карточки | `scripts/og_cards.py`, `docs/og-template.md` | Превью ссылок | шаблон готов |
 | Бенчмарк-код | `batchone-bench`, `bench.py` | Методика замеров | private |
