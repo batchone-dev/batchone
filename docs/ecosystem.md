@@ -36,7 +36,7 @@
 | Cloudflare | да | API-токен в `secret/cloudflare.env` | purge, DNS, Pages, Email Routing |
 | Telegram-канал | да | бот-админ | post/edit/delete |
 | Gmail | **да** | app password в `secret/google.env`, IMAP через VPN | не отправлять письма без подтверждения |
-| Google Search Console | **нет** | только пользователь | можно дать отдельный доступ позже |
+| Google Search Console | **план** | OAuth-клиент + токен | read-only API, без пароля |
 | Umami | **нет** | только пользователь | статистика вручную |
 | Reddit | **нет** | только пользователь | не автоматизировать логин |
 | Habr | **нет** | только пользователь | не автоматизировать логин |
@@ -45,6 +45,20 @@
 ### Gmail уже подключён
 
 App password лежит в `secret/google.env`; IMAP работает через VPN-прокси. Пароль в чат не отправлять.
+
+### GSC через OAuth
+
+Чтобы агент сам смотрел 404/noindex и запросы, нужен OAuth-клиент, а не пароль:
+
+1. https://console.cloud.google.com → проект **BatchOne**.
+2. APIs & Services → Library → включить **Google Search Console API**.
+3. OAuth consent screen → External → Testing → добавить `batchone.dev@gmail.com`.
+4. Credentials → Create credentials → OAuth client ID → **Desktop app**.
+5. Скачать JSON в `secret/google-oauth.json` (в git не попадёт).
+6. Агент выдаст ссылку авторизации; пользователь подтверждает и присылает redirect URL.
+
+Токен хранится вне git. Доступ read-only: смотреть отчёты и URL inspection, не менять настройки.
+Если приложение останется в Testing, refresh token может требовать повторной авторизации раз в 7 дней; тогда переведём его в Production или заменим на service account.
 
 ### Как это устроено
 
