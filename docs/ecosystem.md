@@ -14,7 +14,7 @@
 | Cloudflare аккаунт | `batchone.dev@gmail.com` | DNS, Pages, Email Routing, кэш | работает |
 | Домен | `batchone.dev` | Регистратор Regzone.pro, до 30.11.2027 | работает |
 | Почта | `hello@batchone.dev` → Gmail | Приём через Cloudflare Email Routing | работает |
-| Gmail | `batchone.dev@gmail.com` | Ящик проекта, ответы, алерты | нужен доступ агента |
+| Gmail | `batchone.dev@gmail.com` | Ящик проекта, ответы, алерты | доступ агента: app password, IMAP через VPN |
 | Google Search Console | property `batchone.dev` | Индексация, sitemap | работает |
 | Umami | `cloud.umami.is`, сайт BatchOne | Аналитика без cookies | работает |
 | Sveltia CMS | https://batchone.dev/admin/ | Правка RU-контента | работает |
@@ -35,14 +35,18 @@
 | Сайт / репозиторий | да | git + GitHub token в `gh` | push в `main` |
 | Cloudflare | да | API-токен в `secret/cloudflare.env` | purge, DNS, Pages, Email Routing |
 | Telegram-канал | да | бот-админ | post/edit/delete |
-| Gmail | **нет** | нужен app password или OAuth | не вводить пароль в чат |
+| Gmail | **да** | app password в `secret/google.env`, IMAP через VPN | не отправлять письма без подтверждения |
 | Google Search Console | **нет** | только пользователь | можно дать отдельный доступ позже |
 | Umami | **нет** | только пользователь | статистика вручную |
 | Reddit | **нет** | только пользователь | не автоматизировать логин |
 | Habr | **нет** | только пользователь | не автоматизировать логин |
 | Регистратор домена | **нет** | только пользователь | оплата/продление |
 
-### Если нужен Gmail
+### Gmail уже подключён
+
+App password лежит в `secret/google.env`; IMAP работает через VPN-прокси. Пароль в чат не отправлять.
+
+### Как это устроено
 
 1. Включить 2FA в Google-аккаунте.
 2. Создать **app password** именно для почты, не основной пароль.
@@ -101,7 +105,9 @@ Habr — 1 в месяц; HN — только для сильного матер
 
 ## 6. Что ещё открыто
 
-- [ ] Gmail app password / IMAP; разобрать алерт Google.
+- [x] Gmail app password / IMAP — работает.
+- [ ] GSC: открыть отчёт по 404/noindex, прислать затронутые URL.
+- [ ] Проверить security-алерты Google: смена телефона и добавление passkey — подтвердить, что это были мы.
 - [ ] Google Search Console: решить, нужен ли агентский доступ.
 - [ ] 30.10.2027 — продлить домен `batchone.dev` (Regzone).
 - [ ] Reddit и Habr: создать пустые аккаунты.
