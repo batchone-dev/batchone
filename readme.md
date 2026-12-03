@@ -56,11 +56,15 @@ blog/
   readme.md
   docs/
     audit-2026-12-02.md   # аудит состояния и документации
+    growth-plan.md        # план выхода на аудиторию
+    account-setup.md      # подготовка Telegram/Reddit/Habr
+    prompt-review.md      # как проверять тексты и промпт
     backlog.md            # P0/P1/P2
     roadmap.md            # ориентиры и план
     batch-workflow.md     # локальные драфты → пакетный деплой
     test-format.md        # формат таблицы тестов
     test-template.md      # шаблон теста, не Hugo-страница
+    og-template.md        # OG-карточки для превью ссылок
     article-candidates.md # идеи статей и незакрытые эксперименты
     content-pipeline.md   # сырьё → статья → перевод
     editing.md            # как править текст и смотреть превью
