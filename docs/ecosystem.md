@@ -36,7 +36,7 @@
 | Cloudflare | да | API-токен в `secret/cloudflare.env` | purge, DNS, Pages, Email Routing |
 | Telegram-канал | да | бот-админ | post/edit/delete |
 | Gmail | **да** | app password в `secret/google.env`, IMAP через VPN | не отправлять письма без подтверждения |
-| Google Search Console | **план** | OAuth-клиент + токен | read-only API, без пароля |
+| Google Search Console | **вручную** | отчёты + email-алерты | Google Cloud из РФ недоступен |
 | Umami | **нет** | только пользователь | статистика вручную |
 | Reddit | **нет** | только пользователь | не автоматизировать логин |
 | Habr | **нет** | только пользователь | не автоматизировать логин |
@@ -46,19 +46,19 @@
 
 App password лежит в `secret/google.env`; IMAP работает через VPN-прокси. Пароль в чат не отправлять.
 
-### GSC через OAuth
+### GSC без Google Cloud
 
-Чтобы агент сам смотрел 404/noindex и запросы, нужен OAuth-клиент, а не пароль:
+Google Cloud недоступен из России: страны в списке нет, и подставлять другую страну нельзя.
+Поэтому GSC остаётся ручным, но не бесполезным:
 
-1. https://console.cloud.google.com → проект **BatchOne**.
-2. APIs & Services → Library → включить **Google Search Console API**.
-3. OAuth consent screen → External → Testing → добавить `batchone.dev@gmail.com`.
-4. Credentials → Create credentials → OAuth client ID → **Desktop app**.
-5. Скачать JSON в `secret/google-oauth.json` (в git не попадёт).
-6. Агент выдаст ссылку авторизации; пользователь подтверждает и присылает redirect URL.
+- Алерты GSC приходят на `batchone.dev@gmail.com`; агент читает их через IMAP.
+- Когда приходит алерт про 404/noindex, пользователь открывает **Индексирование → Страницы**,
+  нажимает причину и присылает список URL или скриншот.
+- Агент исправляет редиректы/noindex и проверяет live.
+- Кнопку **«Запросить индексирование»** нажимает пользователь — через API она всё равно недоступна.
 
-Токен хранится вне git. Доступ read-only: смотреть отчёты и URL inspection, не менять настройки.
-Если приложение останется в Testing, refresh token может требовать повторной авторизации раз в 7 дней; тогда переведём его в Production или заменим на service account.
+Отчёт Pages в GSC не отдаётся через API целиком, так что даже с Google Cloud часть работы
+осталась бы ручной. Для старта этого достаточно.
 
 ### Как это устроено
 
@@ -123,7 +123,7 @@ Habr — 1 в месяц; HN — только для сильного матер
 - [x] GSC 404: старые теги и VRAM-гайд перенаправлены 301 (quantization, vram, windows, cooling, ru/guides/vram-math-without-magic).
 - [~] GSC noindex `/tags/v100/`: live 200, без `X-Robots-Tag` и meta noindex; похоже на старый краулинг — запросить переиндексацию и проверить через 2–3 дня.
 - [ ] Проверить security-алерты Google: смена телефона и добавление passkey — подтвердить, что это были мы.
-- [ ] Google Search Console: решить, нужен ли агентский доступ.
+- [x] Google Search Console: режим «алерты в Gmail + ручные отчёты»; OAuth/Google Cloud недоступны из РФ.
 - [ ] 30.10.2027 — продлить домен `batchone.dev` (Regzone).
 - [ ] Reddit и Habr: создать пустые аккаунты.
 - [ ] Подключить OG-карточки к `og:image`.
