@@ -10,6 +10,8 @@
 - Qwen3.8-Flash-Next на V100 (RU + EN).
 - Tesla V100 SXM2 16GB (RU + EN).
 - «Стенд» X99 (RU + EN).
+- Qwen4: разбор утечек 35B-A3B / 27B / 4B (RU + EN).
+- Looped-модели: Qwen3.8 и DeepSeek V4.1 (RU + EN).
 - Разделы Blog, Guides, Tests и Hardware заполнены.
 - SkyrimNet, MiniMax H3 и тестовая таблица опубликованы 2 декабря 2026 (RU + EN).
 
