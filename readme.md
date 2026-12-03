@@ -56,6 +56,7 @@ blog/
   readme.md
   docs/
     audit-2026-12-02.md   # аудит состояния и документации
+    ecosystem.md          # карта проекта, доступы и расписание
     growth-plan.md        # план выхода на аудиторию
     account-setup.md      # подготовка Telegram/Reddit/Habr
     prompt-review.md      # как проверять тексты и промпт
