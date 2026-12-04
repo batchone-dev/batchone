@@ -15,7 +15,7 @@
 - [x] Сделать EN для MiniMax H3 и тестовой таблицы.
 - [x] Снять `draft: true` у трёх материалов; шаблон остался в `docs/`.
 - [x] Собрать и проверить `/ru/guides/`, `/guides/`, `/ru/tests/`, `/tests/`, мобильную таблицу.
-- [x] Один push в `main`; последний production-деплой `a1b224fb`, commit `a321ceb`.
+- [x] Один push в `main`; последний production-деплой `7097ea0c`, commit `e7ac514`.
 - [x] Purge кэша и проверка живых страниц и sitemap.
 
 ## Перед внешним запуском
