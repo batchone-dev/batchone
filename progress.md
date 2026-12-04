@@ -19,7 +19,7 @@ Production-деплой: `bbeff13b`, commit `e9dbea8`; Qwen4 и looped-моде�
 
 ## Драфты
 
-- Активных драфтов нет: всё опубликовано 2–3 декабря 2026.
+- Активный драфт: `site/content/ru/blog/qwen4-35b-a3b-v100.md` — Qwen4-35B-A3B на V100, llama.cpp vs Strata; не опубликован.
 - Шаблон теста — `docs/test-template.md`, вне Hugo-контента; он не является страницей.
 
 ## Технически готово

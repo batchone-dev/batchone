@@ -17,7 +17,7 @@
 ## Локально
 
 - Ветка `main`; локальные docs-коммиты **не запушены** (production не меняют).
-- Активных драфтов в `site/content` нет.
+- Активный драфт: `site/content/ru/blog/qwen4-35b-a3b-v100.md` — первые замеры Qwen4 в llama.cpp и Strata, не опубликован.
 - Шаблон теста: `docs/test-template.md`, вне Hugo.
 - Старый `drafts/` — архив.
 
