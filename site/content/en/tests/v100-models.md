@@ -2,7 +2,7 @@
 title: "Tests on Xeon E5-2698 v4, 120 GB DDR4, Tesla V100 16 GB"
 date: 2026-12-02
 description: "Measured prefill and decode on a V100: code and prose, with Qwen running inside a full 512K YaRN window."
-tags: ["test", "qwen", "qwen27b", "qwen35", "bonsai", "gemma4", "spark", "lfm3", "strata", "v100"]
+tags: ["test", "qwen", "qwen4", "qwen27b", "qwen35", "bonsai", "gemma4", "spark", "lfm3", "strata", "v100"]
 draft: false
 ---
 
@@ -17,7 +17,12 @@ draft: false
 | Qwen3.8-27B IQ3_S | llama.cpp b12900 | 32,768 | 259.4 | 43.7 | 27.8 | `KV q8_0` |
 |  |  | 63,680 | 162.2 | 36.2 | 24.3 | `KV q8_0` |
 |  |  |  |  |  |  |  |
-| Qwen 35B-A3B Q4_K_XL | llama.cpp b12900 | 32,768 | 221.4 | 80.1 | 67.7 | `-cmoe CPU, cache 4096` |
+| Qwen4 35B-A3B Q4_K_XL | Strata 0.1.73 / PR 7774 | 32,768 | 1363.0 | 103.5 | 66.2 | `q4_lite, KV int8, MTP 4, engram ram` |
+|  |  | 65,536 | 1372.6 | 103.3 | 70.7 | `q4_lite, KV int8, MTP 4, engram ram` |
+|  |  | 131,072 | 1381.7 | 97.0 | 68.4 | `q4_lite, KV int8, MTP 4, engram ram` |
+|  |  | 260,288 | 1382.1 | 102.3 | 62.3 | `q4_lite, KV int8, MTP 4, engram ram` |
+|  |  |  |  |  |  |  |
+| Qwen3.6-35B-A3B Q4_K_XL | llama.cpp b12900 | 32,768 | 221.4 | 80.1 | 67.7 | `-cmoe CPU, cache 4096` |
 |  |  | 63,680 | 193.0 | 73.9 | 59.6 | `-cmoe CPU, cache 4096` |
 |  |  |  |  |  |  |  |
 | Bonsai 2.5 27B Q2_0 | PrismML b12128 | 32,768 | 467.4 | 55.7 | 36.2 | `KV q8_0` |
@@ -47,6 +52,8 @@ draft: false
 **Qwen Flash Next (GSQ-RCO), Strata.** The model ran with a full **524,288-token** context expanded through **YaRN**; every measurement was made inside that window. The table shows 32–262K slices, not an extrapolation: these are speeds on the real 512K window the agent uses. Strata 0.2.23, control 0.1.70, **engine 0.1.69**, `PLE io=ram`. The engine version matters: 0.1.67 was about 50% faster at prefill but slower at decode, so numbers from different versions are not comparable. The key setting is `STRATA_ROUTE_TAIL_SKIP=0`, the default; some raise it for speed at the cost of quality. Prefill and prose — one repeat per depth; the actual depths at 32K, 64K, 128K and 262K were 32,768, 65,536, 131,072 and 262,144.
 
 **Qwen3.8-27B, llama.cpp.** Only 64K for now: 96K did not fit in VRAM. One repeat, `KV q8_0`, MTP `n-max 3`, no vision. I did not push the profile past 64K. This is an older architecture; Flash Next has a different KV design and YaRN, so 64K versus 512K is not just a difference in model class, and the two cannot be compared on context length alone.
+
+**Qwen4-35B-A3B, Strata.** Strata 0.1.73 / PR 7774, `q4_lite`, `KV int8`, MTP `--spec 4`, engram `--ple-io ram`. One run per depth; 260K came from a separate run because at 262K a 292,090-token prompt left no room for an answer. Prefill 1363–1382, code 97–103; numbers are not final.
 
 **Qwen3.6-35B-A3B, MoE cache.** This is the fastest of the three configurations: Strata gave 30.6 code at 32K, llama.cpp with partial offload gave 16.0, and the MoE cache with `-cmoe experts CPU` and a 4,096 MiB cache gave 80.1. One run per depth; the spread between launches is large, so these are numbers for the best working profile. I did not push it past 64K.
 

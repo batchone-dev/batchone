@@ -3,7 +3,7 @@ title: "Qwen4-35B-A3B на V100: llama.cpp и Strata"
 date: 2026-12-04
 description: "Первые замеры 35B-A3B UD-Q4_K_XL на 16 ГБ V100: prefill и decode до 260K, MTP и engram. Цифры не финальные."
 tags: ["qwen4", "v100", "local-llm", "strata", "llama-cpp"]
-draft: true
+draft: false
 ---
 
 Qwen4-35B-A3B — первый открытый Qwen4: 35B параметров, 3,8B активных, ещё 20,5B в n-gram embedding, Apache 2.0, нативный 1M контекста, vision и MTP. Мы прогнали **UD-Q4_K_XL** на X99 с V100 в двух сборках: llama.cpp и Strata. Это не финальные цифры: Strata ещё в PR, llama.cpp — ночная сборка. Но порядок величин уже виден.
