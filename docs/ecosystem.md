@@ -21,7 +21,8 @@
 | Telegram-канал | https://t.me/batchone_dev | Канал проекта | создан, пустой |
 | Telegram-бот | @HermesUretroBot | Постинг/правка в канале | админ |
 | GitHub benchmark | https://github.com/batchone-dev/batchone-bench | Private: harness + результаты | создан |
-| Hugging Face | https://huggingface.co/BatchOne | Датасеты и модели проекта | создан, пустой |
+| Hugging Face | https://huggingface.co/BatchOne | Датасеты и модели проекта | аккаунт создан |
+| HF dataset | https://huggingface.co/datasets/BatchOne/v100-inference-bench | Замеры prefill/decode на V100 | опубликован |
 | Reddit | https://www.reddit.com/user/BatchOne_dev/ | r/LocalLLaMA и др. | создан, без постов |
 | Habr | https://habr.com/ru/users/BatchOne/ | RU-адаптации, Песочница | создан, read-only |
 | X/Twitter | https://x.com/BatchOne_dev | Английские заметки | создан, без постов |

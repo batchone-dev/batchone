@@ -27,7 +27,8 @@
 - Habr: https://habr.com/ru/users/BatchOne/, read-only; первая статья — в Песочницу.
 - Reddit: https://www.reddit.com/user/BatchOne_dev/, без постов.
 - X: https://x.com/BatchOne_dev, без постов.
-- Hugging Face: https://huggingface.co/BatchOne, аккаунт создан; токен ещё не добавлен.
+- Hugging Face: https://huggingface.co/BatchOne, аккаунт создан; токен в `secret/huggingface.env`.
+- HF dataset: https://huggingface.co/datasets/BatchOne/v100-inference-bench — 51 замер, 26 raw JSON.
 - Gmail: `batchone.dev@gmail.com`, app password в `secret/google.env`, IMAP через VPN.
 - Cloudflare, GitHub, site — доступ агента есть.
 - Cron `efe6ba0b5493` — напоминание GSC/Umami по понедельникам 10:00 НСК.

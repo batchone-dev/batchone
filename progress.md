@@ -13,6 +13,7 @@
 - Qwen4: разбор утечек 35B-A3B / 27B / 4B (RU + EN).
 - Looped-модели: Qwen3.8 и DeepSeek V4.1 (RU + EN).
 - Qwen4-35B-A3B на V100: llama.cpp и Strata (RU + EN).
+- HF dataset `BatchOne/v100-inference-bench`: 51 замер, 26 raw JSON, CC BY 4.0.
 - Разделы Blog, Guides, Tests и Hardware заполнены.
 - SkyrimNet, MiniMax H3 и тестовая таблица опубликованы 2 декабря 2026 (RU + EN).
 
