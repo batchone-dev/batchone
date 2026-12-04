@@ -12,14 +12,15 @@
 - «Стенд» X99 (RU + EN).
 - Qwen4: разбор утечек 35B-A3B / 27B / 4B (RU + EN).
 - Looped-модели: Qwen3.8 и DeepSeek V4.1 (RU + EN).
+- Qwen4-35B-A3B на V100: llama.cpp и Strata (RU + EN).
 - Разделы Blog, Guides, Tests и Hardware заполнены.
 - SkyrimNet, MiniMax H3 и тестовая таблица опубликованы 2 декабря 2026 (RU + EN).
 
-Production-деплой: `bbeff13b`, commit `e9dbea8`; Qwen4 и looped-модели опубликованы.
+Production-деплой: `a1b224fb`, commit `a321ceb`; Qwen4 и looped-модели, тесты Qwen4 на V100 опубликованы.
 
 ## Драфты
 
-- Активный драфт: `site/content/ru/blog/qwen4-35b-a3b-v100.md` — Qwen4-35B-A3B на V100, llama.cpp vs Strata; не опубликован.
+- Активных драфтов нет: Qwen4-35B-A3B на V100 опубликован 4 декабря 2026.
 - Шаблон теста — `docs/test-template.md`, вне Hugo-контента; он не является страницей.
 
 ## Технически готово
@@ -39,8 +40,8 @@ Production-деплой: `bbeff13b`, commit `e9dbea8`; Qwen4 и looped-моде�
 ## Cloudflare build budget
 
 - Free plan: **500 сборок/мес**, 1 одновременно, timeout 20 минут.
-- Декабрь 2026: **32 из 500** использовано (26 — 1 дек, 2 — 2 дек, 4 — 3 дек); осталось **468**.
-- Всего 52 деплоя: 20 в ноябре + 32 в декабре. Docs-only push тоже создаёт сборку.
+- Декабрь 2026: **33 из 500** использовано (26 — 1 дек, 2 — 2 дек, 5 — 3–4 дек); осталось **467**.
+- Всего 53 деплоя: 20 в ноябре + 33 в декабре. Docs-only push тоже создаёт сборку.
 
 ## Не сделано
 

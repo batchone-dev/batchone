@@ -22,7 +22,7 @@ draft: false
 |  |  | 131 072 | 1381,7 | 97,0 | 68,4 | `q4_lite, KV int8, MTP 4, engram ram` |
 |  |  | 260 288 | 1382,1 | 102,3 | 62,3 | `q4_lite, KV int8, MTP 4, engram ram` |
 |  |  |  |  |  |  |  |
-| Qwen3.6-35B-A3B Q4_K_XL | llama.cpp b12900 | 32 768 | 221,4 | 80,1 | 67,7 | `-cmoe CPU, cache 4096` |
+| Qwen3.6 35B-A3B Q4_K_XL | llama.cpp b12900 | 32 768 | 221,4 | 80,1 | 67,7 | `-cmoe CPU, cache 4096` |
 |  |  | 63 680 | 193,0 | 73,9 | 59,6 | `-cmoe CPU, cache 4096` |
 |  |  |  |  |  |  |  |
 | Bonsai 2.5 27B Q2_0 | PrismML b12128 | 32 768 | 467,4 | 55,7 | 36,2 | `KV q8_0` |

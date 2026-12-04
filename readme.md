@@ -18,7 +18,8 @@
 - DiT / MiniMax H3: FP16 + Sol-Attn;
 - тестовая таблица Qwen + Qwen 27B + Bonsai + Spark + LFM3;
 - Qwen4: разбор утечек;
-- looped-модели Qwen3.8 и DeepSeek V4.1.
+- looped-модели Qwen3.8 и DeepSeek V4.1;
+- Qwen4-35B-A3B на V100: llama.cpp и Strata.
 
 Активных драфтов нет. Шаблон теста лежит в `docs/test-template.md`, вне `site/content`; случайно не опубликуется. Старая папка `drafts/` — архив первых материалов.
 
