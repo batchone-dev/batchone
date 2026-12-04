@@ -17,10 +17,10 @@ draft: false
 | Qwen3.8-27B IQ3_S | llama.cpp b12900 | 32,768 | 259.4 | 43.7 | 27.8 | `KV q8_0` |
 |  |  | 63,680 | 162.2 | 36.2 | 24.3 | `KV q8_0` |
 |  |  |  |  |  |  |  |
-| Qwen4 35B-A3B Q4_K_XL | Strata 0.1.73 / PR 7774 | 32,768 | 1363.0 | 103.5 | 66.2 | `q4_lite, KV int8, MTP 4, engram ram` |
-|  |  | 65,536 | 1372.6 | 103.3 | 70.7 | `q4_lite, KV int8, MTP 4, engram ram` |
-|  |  | 131,072 | 1381.7 | 97.0 | 68.4 | `q4_lite, KV int8, MTP 4, engram ram` |
-|  |  | 260,288 | 1382.1 | 102.3 | 62.3 | `q4_lite, KV int8, MTP 4, engram ram` |
+| Qwen4 35B-A3B Q4_K_XL | Strata 0.1.73 / PR 7774 | 32,768 | 1363.0 | 103.5 | 66.2 | `MTP 4` |
+|  |  | 65,536 | 1372.6 | 103.3 | 70.7 | `MTP 4` |
+|  |  | 131,072 | 1381.7 | 97.0 | 68.4 | `MTP 4` |
+|  |  | 260,288 | 1382.1 | 102.3 | 62.3 | `MTP 4` |
 |  |  |  |  |  |  |  |
 | Qwen3.6 35B-A3B Q4_K_XL | llama.cpp b12900 | 32,768 | 221.4 | 80.1 | 67.7 | `-cmoe CPU, cache 4096` |
 |  |  | 63,680 | 193.0 | 73.9 | 59.6 | `-cmoe CPU, cache 4096` |
@@ -53,7 +53,7 @@ draft: false
 
 **Qwen3.8-27B, llama.cpp.** Only 64K for now: 96K did not fit in VRAM. One repeat, `KV q8_0`, MTP `n-max 3`, no vision. I did not push the profile past 64K. This is an older architecture; Flash Next has a different KV design and YaRN, so 64K versus 512K is not just a difference in model class, and the two cannot be compared on context length alone.
 
-**Qwen4-35B-A3B, Strata.** Strata 0.1.73 / PR 7774, `q4_lite`, `KV int8`, MTP `--spec 4`, engram `--ple-io ram`. One run per depth; 260K came from a separate run because at 262K a 292,090-token prompt left no room for an answer. Prefill 1363–1382, code 97–103; numbers are not final.
+**Qwen4-35B-A3B, Strata.** Strata 0.1.73 / PR 7774. In this build `q4_lite`, `KV int8` and engram `--ple-io ram` are the only options, not settings we chose. The Parameters column keeps only `MTP 4`: MTP is optional, and these runs used it. One run per depth; 260K came from a separate run because at 262K a 292,090-token prompt left no room for an answer. Prefill 1363–1382, code 97–103; numbers are not final.
 
 **Qwen3.6-35B-A3B, MoE cache.** This is the fastest of the three configurations: Strata gave 30.6 code at 32K, llama.cpp with partial offload gave 16.0, and the MoE cache with `-cmoe experts CPU` and a 4,096 MiB cache gave 80.1. One run per depth; the spread between launches is large, so these are numbers for the best working profile. I did not push it past 64K.
 
