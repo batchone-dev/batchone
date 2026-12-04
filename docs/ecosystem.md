@@ -1,6 +1,6 @@
 # BatchOne — экосистема, доступы и расписание
 
-Обновлено: 3 декабря 2026. Это операционная карта проекта.
+Обновлено: 4 декабря 2026. Это операционная карта проекта.
 **Паролей и токенов здесь нет** — только что где живёт, кому доступно и как проверять.
 
 ## 1. Карта проекта
@@ -21,6 +21,7 @@
 | Telegram-канал | https://t.me/batchone_dev | Канал проекта | создан, пустой |
 | Telegram-бот | @HermesUretroBot | Постинг/правка в канале | админ |
 | GitHub benchmark | https://github.com/batchone-dev/batchone-bench | Private: harness + результаты | создан |
+| Hugging Face | https://huggingface.co/BatchOne | Датасеты и модели проекта | создан, пустой |
 | Reddit | https://www.reddit.com/user/BatchOne_dev/ | r/LocalLLaMA и др. | создан, без постов |
 | Habr | https://habr.com/ru/users/BatchOne/ | RU-адаптации, Песочница | создан, read-only |
 | X/Twitter | https://x.com/BatchOne_dev | Английские заметки | создан, без постов |
@@ -33,6 +34,7 @@
 | Сервис | Доступ | Как | Ограничение |
 |---|---|---|---|
 | Сайт / репозиторий | да | git + GitHub token в `gh` | push в `main` |
+| Hugging Face | после write-токена | токен в `secret/huggingface.env` | загрузка датасетов |
 | Cloudflare | да | API-токен в `secret/cloudflare.env` | purge, DNS, Pages, Email Routing |
 | Telegram-канал | да | бот-админ | post/edit/delete |
 | Gmail | **да** | app password в `secret/google.env`, IMAP через VPN | не отправлять письма без подтверждения |
