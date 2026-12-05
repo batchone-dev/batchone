@@ -3,7 +3,16 @@
     <a class="site-title" href="{{ site.Home.RelPermalink }}">{{ site.Title }}</a>
     <nav class="site-nav" aria-label="Main">
       {{ range site.Menus.main }}
-        <a class="page-link" href="{{ .URL }}">{{ .Name }}</a>
+        {{ if eq .Identifier "showcase" }}
+          {{ $name := .Name }}
+          {{ with site.GetPage "showcase" }}
+            {{ if or site.BuildDrafts (not .Draft) }}
+              <a class="page-link" href="{{ .RelPermalink }}">{{ $name }}</a>
+            {{ end }}
+          {{ end }}
+        {{ else }}
+          <a class="page-link" href="{{ .URL }}">{{ .Name }}</a>
+        {{ end }}
       {{ end }}
       {{ partial "lang-switch.html" . }}
     </nav>

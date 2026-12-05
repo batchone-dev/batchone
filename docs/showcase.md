@@ -1,6 +1,6 @@
 # Showcase — draft
 
-Новый раздел `/ru/showcase/` (RU) и `/showcase/` (EN). Пока **draft: true**, в меню не добавлен и в обычную сборку не попадает.
+Новый раздел `/ru/showcase/` (RU) и `/showcase/` (EN). Пока **draft: true**: в обычную сборку не попадает. В меню добавлен между Hardware и About, но в normal build ссылка скрыта; в `--buildDrafts` кликается.
 
 ## Что уже есть
 

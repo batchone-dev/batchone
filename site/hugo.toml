@@ -50,6 +50,11 @@ timeZone = "Europe/Berlin"
         url = "/hardware/"
         weight = 40
       [[languages.en.menus.main]]
+        name = "Showcase"
+        identifier = "showcase"
+        url = "/showcase/"
+        weight = 45
+      [[languages.en.menus.main]]
         name = "About"
         url = "/about/"
         weight = 50
@@ -81,6 +86,11 @@ timeZone = "Europe/Berlin"
         name = "Железо"
         url = "/ru/hardware/"
         weight = 40
+      [[languages.ru.menus.main]]
+        name = "Showcase"
+        identifier = "showcase"
+        url = "/ru/showcase/"
+        weight = 45
       [[languages.ru.menus.main]]
         name = "О проекте"
         url = "/ru/about/"
