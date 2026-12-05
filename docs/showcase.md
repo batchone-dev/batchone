@@ -24,15 +24,19 @@
 
 ## Статус генерации
 
-- **P1 Fluid Ink** — в драфте стоит готовый `navier/index.html`; свежая генерация Qwen4 дала чёрный canvas.
-- **P2 The Last Lighthouse** — генерация дала чёрный canvas; результата в драфте нет.
-- **P3 Alchemy Sandbox** — генерация работает, но выглядит слишком просто; пока не подключена.
-- **P4 Orbital Garden** — хороший результат, подключён.
-- **P5 Clockwork Orrery** — хороший результат, подключён.
+- **P1 Fluid Ink** — в драфте стоит готовый `navier/index.html`; свежая one-shot генерация Qwen4 дала чёрный canvas.
+- **P2 The Last Lighthouse** — one-shot был чёрным; агентский цикл починил сцену и подключил результат.
+- **P3 Alchemy Sandbox** — one-shot работает, но выглядит слишком просто; пока не подключена.
+- **P4 Orbital Garden** — хороший one-shot результат, подключён.
+- **P5 Clockwork Orrery** — хороший one-shot результат, подключён.
 
-Сырые ответы и reasoning лежат в `temp/showcase-generated/` (в git не входят).
+Сырые ответы и reasoning лежат в `temp/showcase-generated/`; артефакты агентского прохода — в `temp/showcase-agent/` (в git не входят).
 
 Важно при проверке: headless-вкладка должна быть `Page.bringToFront` / видимой, иначе `requestAnimationFrame` не идёт и canvas выглядит пустым.
+
+## Что показал агентский пилот
+
+Lighthouse one-shot был пустым: состояние `running: true` заставляло `start()` выйти до `requestAnimationFrame`. Агент воспроизвёл ошибку, исправил запуск, затем поправил масштаб тумана и проверил canvas через `getImageData`, DPR 2 и mobile. Это подтверждает: для Showcase нужен цикл «сгенерировал → открыл видимую вкладку → проверил пиксели → поправил».
 
 ## Как добавить результат
 
