@@ -142,6 +142,7 @@ models:
     results:
       fluid: "/showcase/builds/fluid/qwen4-35b-a3b.html"
       lighthouse: "/showcase/builds/lighthouse/qwen4-35b-a3b.html"
+      sand: "/showcase/builds/sand/qwen4-35b-a3b.html"
       orbit: "/showcase/builds/orbit/qwen4-35b-a3b.html"
       clock: "/showcase/builds/clock/qwen4-35b-a3b.html"
   - id: qwen38-27b

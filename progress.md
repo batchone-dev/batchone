@@ -14,7 +14,7 @@
 - Looped-модели: Qwen3.8 и DeepSeek V4.1 (RU + EN).
 - Qwen4-35B-A3B на V100: llama.cpp и Strata (RU + EN).
 - HF dataset `BatchOne/v100-inference-bench`: 51 benchmark-замер + 1 269 request-строк Strata, 26 raw JSON, CC BY 4.0.
-- Showcase: draft-раздел `/ru/showcase/` и `/showcase/`, 5 промптов; подключены fluid (navier), lighthouse (agent loop), orbit, clock; sand ждёт доработки; в прод не отправлен.
+- Showcase: draft-раздел `/ru/showcase/` и `/showcase/`, 5 промптов; подключены fluid, lighthouse, sand (v4), orbit, clock; sand-агент упёрся в iteration budget, clock ещё в агентском проходе; в прод не отправлен.
 - Разделы Blog, Guides, Tests и Hardware заполнены.
 - SkyrimNet, MiniMax H3 и тестовая таблица опубликованы 2 декабря 2026 (RU + EN).
 

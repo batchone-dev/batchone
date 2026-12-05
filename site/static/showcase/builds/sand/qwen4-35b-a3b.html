@@ -1,0 +1,1280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Alchemy Sandbox — Plate III · The Transmutation Bench</title>
+<style>
+:root{
+  --desk:#e0d2b2;
+  --paper:#f4ecd6;
+  --plate:#f6eed9;
+  --ink:#3b3427;
+  --line:#6a6049;
+  --faint:#7a7159;
+  --accent:#a84a24;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;
+  overflow:hidden;
+  background:var(--desk);
+  background-image:repeating-linear-gradient(0deg,rgba(59,52,39,.03) 0px,rgba(59,52,39,.03) 1px,transparent 1px,transparent 4px);
+  color:var(--ink);
+  font-family:"Courier New",Courier,ui-monospace,Menlo,monospace;
+}
+.sheet{
+  width:min(1600px,calc(100vw - 8px));
+  margin:4px auto;
+  padding:5px 12px 5px;
+  background:var(--paper);
+  border:1px solid var(--line);
+  box-shadow:0 0 0 4px rgba(59,52,39,.06),4px 6px 0 rgba(59,52,39,.10);
+  height:calc(100vh - 8px);
+  max-height:calc(100vh - 8px);
+  overflow:hidden;
+  display:flex;flex-direction:column;gap:5px;
+}
+.masthead{
+  display:flex;justify-content:space-between;align-items:flex-end;gap:12px;
+  border-bottom:4px double var(--line);
+  padding-bottom:4px;flex:0 0 auto;
+}
+.over{margin:0 0 1px;font-size:9px;letter-spacing:.34em;color:var(--accent);text-transform:uppercase}
+h1{
+  margin:0;font-size:22px;line-height:1.05;font-weight:700;
+  letter-spacing:.30em;text-transform:uppercase;
+  text-shadow:0 1px 0 rgba(255,255,255,.55);
+}
+.sub{margin:2px 0 0;font-size:10px;letter-spacing:.16em;color:var(--faint);text-transform:uppercase}
+.stamp{
+  transform:rotate(-3deg);
+  border:2px solid var(--accent);color:var(--accent);
+  font-size:9px;letter-spacing:.22em;line-height:1.7;text-align:center;
+  padding:5px 9px;opacity:.78;user-select:none;white-space:nowrap;flex:0 0 auto;
+}
+main{flex:1 1 auto;display:flex;gap:10px;min-height:0}
+.bench{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+.plate{
+  flex:1;min-height:0;position:relative;
+  display:flex;align-items:center;justify-content:center;
+  background:var(--plate);
+  border:1px solid var(--ink);
+  box-shadow:inset 0 0 0 1px rgba(59,52,39,.12),3px 3px 0 rgba(59,52,39,.10);
+  overflow:hidden;padding:3px;
+}
+canvas{display:block;image-rendering:pixelated;cursor:crosshair;touch-action:none;user-select:none;-webkit-user-select:none}
+.note{
+  position:absolute;pointer-events:none;user-select:none;z-index:2;
+  width:19px;height:19px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:10px;line-height:1;letter-spacing:0;text-transform:uppercase;color:var(--ink);
+  background:rgba(244,236,214,.92);border:1px solid rgba(59,52,39,.75);
+  box-shadow:0 0 0 2px rgba(244,236,214,.55);
+}
+.note b{font-weight:700;color:var(--accent)}
+.note-a{left:9.6%;top:56%}
+.note-b{left:22.4%;top:48.5%}
+.note-c{left:77.8%;top:61.5%}
+.caption{
+  display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;
+  font-size:10px;letter-spacing:.08em;color:var(--faint);
+  padding-top:3px;text-transform:uppercase;flex:0 0 auto;
+}
+.caption .fig{color:var(--ink);letter-spacing:.10em}
+.caption .fig em{font-style:normal;color:var(--accent)}
+.card{
+  width:290px;flex:0 0 290px;
+  border:1px solid var(--line);background:var(--paper);
+  padding:8px 10px;display:flex;flex-direction:column;gap:8px;overflow:auto;
+}
+.card h2{
+  margin:0 0 5px;font-size:9.5px;letter-spacing:.24em;text-transform:uppercase;
+  border-bottom:1px solid var(--line);padding-bottom:3px;font-weight:700;
+  font-variant:small-caps;
+}
+.palette{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.pal{
+  display:flex;align-items:center;gap:6px;
+  font:inherit;font-size:10.5px;letter-spacing:.08em;color:var(--ink);
+  background:transparent;border:1px solid var(--line);padding:4px 6px;cursor:pointer;text-align:left;
+}
+.pal:hover{background:rgba(59,52,39,.07)}
+.pal .sw{width:11px;height:11px;border:1px solid var(--ink);flex:0 0 11px}
+.pal kbd{margin-left:auto}
+.pal[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.pal[aria-pressed="true"] .sw{border-color:var(--paper)}
+.pal[aria-pressed="true"] kbd{border-color:var(--paper);background:transparent;color:var(--paper)}
+kbd{font:inherit;font-size:9px;border:1px solid var(--line);border-bottom-width:2px;padding:0 3px;border-radius:2px;background:rgba(255,255,255,.4)}
+.ctl{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:10.5px;letter-spacing:.06em}
+.ctl label{width:52px;text-transform:uppercase;color:var(--faint);font-size:9px;letter-spacing:.16em}
+.ctl output{width:26px;text-align:right}
+input[type=range]{flex:1;accent-color:var(--accent);height:20px}
+.seg{display:flex;gap:3px;flex:1}
+.seg button{flex:1;font:inherit;font-size:9px;letter-spacing:.03em;padding:4px 1px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.seg button:hover{background:rgba(59,52,39,.07)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.transport{display:flex;gap:4px;margin-top:8px}
+.transport button{flex:1;font:inherit;font-size:10px;letter-spacing:.14em;padding:5px 2px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;text-transform:uppercase}
+.transport button:hover{background:var(--ink);color:var(--paper)}
+.rules ol{margin:0;padding-left:15px;font-size:10.4px;line-height:1.45}
+.rules li{margin:4px 0}
+.tip{margin:8px 0 0;font-size:9.5px;color:var(--accent);letter-spacing:.03em;border-top:1px dashed var(--line);padding-top:5px;line-height:1.5}
+footer{margin-top:auto;border-top:1px solid var(--line);padding-top:5px;font-size:8.5px;letter-spacing:.07em;color:var(--faint);line-height:1.7;text-transform:uppercase}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+@media (max-width:860px){
+  body{overflow:auto}
+  .sheet{height:auto;min-height:calc(100vh - 12px);max-height:none;overflow:visible}
+  main{flex-direction:column}
+  .card{width:auto;flex:0 0 auto}
+  .bench{min-height:52vh}
+  h1{font-size:17px;letter-spacing:.2em}
+  .stamp{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none !important;animation:none !important}
+}
+</style>
+</head>
+<body>
+<div class="sheet">
+  <header class="masthead">
+    <div>
+      <p class="over">plate III · bench series</p>
+      <h1>Alchemy Sandbox</h1>
+      <p class="sub">field card nº 03 · six materials · one reaction table</p>
+    </div>
+    <div class="stamp" aria-hidden="true">OBSERVE<br>REPEAT<br>RECORD</div>
+  </header>
+  <main>
+    <section class="bench" aria-label="experiment plate">
+      <div class="plate" id="plate">
+        <canvas id="cv" width="10" height="10"></canvas>
+        <span class="note note-a" aria-hidden="true" title="furnace &amp; alembic"><b>a</b></span>
+        <span class="note note-b" aria-hidden="true" title="condensation"><b>b</b></span>
+        <span class="note note-c" aria-hidden="true" title="acid plinth"><b>c</b></span>
+      </div>
+      <div class="caption">
+        <span class="fig">fig. I — <em>the transmutation bench</em>, drawn from life · a furnace · b condensation · c acid plinth</span>
+        <span id="status" aria-live="polite">running</span>
+      </div>
+    </section>
+    <aside class="card" aria-label="field card controls">
+      <section>
+        <h2>№ 1 — materials</h2>
+        <div class="palette" id="palette" role="group" aria-label="materials">
+          <button class="pal" data-m="1" aria-pressed="true" title="key 1"><span class="sw" style="background:#d7a23c"></span>SAND<kbd>1</kbd></button>
+          <button class="pal" data-m="2" aria-pressed="false" title="key 2"><span class="sw" style="background:#457297"></span>WATER<kbd>2</kbd></button>
+          <button class="pal" data-m="3" aria-pressed="false" title="key 3"><span class="sw" style="background:#9c9381"></span>STONE<kbd>3</kbd></button>
+          <button class="pal" data-m="4" aria-pressed="false" title="key 4"><span class="sw" style="background:#d86b2b"></span>FIRE<kbd>4</kbd></button>
+          <button class="pal" data-m="5" aria-pressed="false" title="key 5"><span class="sw" style="background:#8aac42"></span>ACID<kbd>5</kbd></button>
+          <button class="pal" data-m="6" aria-pressed="false" title="key 6"><span class="sw" style="background:#c3bcae"></span>STEAM<kbd>6</kbd></button>
+        </div>
+      </section>
+      <section>
+        <h2>№ 2 — instruments</h2>
+        <div class="ctl">
+          <label for="brush">brush</label>
+          <input type="range" id="brush" min="1" max="24" value="5">
+          <output id="brushVal">5</output>
+        </div>
+        <div class="ctl">
+          <label id="gravLab">gravity</label>
+          <div class="seg" id="gravSeg" role="group" aria-labelledby="gravLab">
+            <button data-g="0" aria-pressed="true">FULL ↓</button>
+            <button data-g="1" aria-pressed="false">LOW</button>
+            <button data-g="2" aria-pressed="false">ZERO ○</button>
+            <button data-g="3" aria-pressed="false">UP ↑</button>
+          </div>
+        </div>
+        <div class="transport">
+          <button id="pauseBtn" title="space">pause</button>
+          <button id="stepBtn" title="period key">step</button>
+          <button id="clearBtn" title="c">clear</button>
+        </div>
+      </section>
+      <section class="rules">
+        <h2>№ 3 — reaction table</h2>
+        <ol>
+          <li><b>Water douses fire.</b> Where flame meets water the fire is quenched, and the water is raised as steam.</li>
+          <li><b>Fire boils water</b> — steam is what remains of a hot argument.</li>
+          <li><b>Steam climbs and wanders;</b> spent steam condenses to droplets, faster under a cold roof.</li>
+          <li><b>Acid eats stone</b> and sand, slowly, and is spent as it works.</li>
+          <li><b>Sand sinks</b> through liquids; dying fire tosses sparks and smoke; stone only stands.</li>
+        </ol>
+        <p class="tip">bench note — roof a pool with stone, seed it with steam, and wait for rain; or pour acid along a wall to open a door.</p>
+      </section>
+      <footer>
+        space pause · . step · c clear · [ ] brush · 1–6 material · g gravity<br>
+        card nº 03 · pressed for the bench · no reagents were harmed
+      </footer>
+    </aside>
+  </main>
+</div>
+<noscript><p style="text-align:center">This laboratory requires JavaScript.</p></noscript>
+<script>
+(function(){
+"use strict";
+
+/* ---------- materials & constants ---------- */
+var EMPTY=0,SAND=1,WATER=2,STONE=3,FIRE=4,ACID=5,STEAM=6,SPARK=7;
+var DENS=new Uint8Array(8);
+DENS[EMPTY]=0;DENS[STEAM]=1;DENS[SPARK]=1;DENS[FIRE]=1;
+DENS[WATER]=3;DENS[ACID]=3;DENS[SAND]=5;DENS[STONE]=9;
+
+function C(r,g,b){return ((255<<24)|(b<<16)|(g<<8)|r)>>>0;}
+function ih(n){n=Math.imul(n^0x9e3779b9,0x85ebca6b);n^=n>>>13;n=Math.imul(n,0xc2b2ae35);n^=n>>>16;return n>>>0;}
+
+/* paper ground */
+var PAP=C(0xf6,0xee,0xd9),PAP_RULE=C(0xe6,0xdb,0xbb),PAP_DOT=C(0xdc,0xd0,0xae);
+/* contact-shadow paper tones */
+var SH_D=C(0xcf,0xc1,0xa0),SH_M=C(0xdc,0xd0,0xb0),SH_L=C(0xe8,0xdf,0xc4);
+/* soot & hatch */
+var SOOT=C(0x66,0x5a,0x4c),SOOT2=C(0x75,0x68,0x58),SOOT_M=C(0x93,0x86,0x72),HATCH=C(0xc4,0xb6,0x97);
+/* sand */
+var SAND_HI=C(0xe8,0xbc,0x62),SAND_A=C(0xd7,0xa2,0x3c),SAND_B=C(0xc6,0x93,0x2e),SAND_C=C(0xb5,0x84,0x2a),SAND_D=C(0xa2,0x74,0x24);
+/* water */
+var WTR_HI=C(0xbf,0xd8,0xe6),WTR_LT=C(0x93,0xb8,0xd1),WTR_MID=C(0x63,0x93,0xb8),WTR_A=C(0x45,0x72,0x97),WTR_B=C(0x39,0x61,0x82),WTR_DP=C(0x2d,0x4e,0x6b);
+/* stone */
+var ST_1=C(0xc0,0xb7,0xa5),ST_2=C(0xad,0xa4,0x92),ST_3=C(0x9c,0x93,0x81),ST_4=C(0x8b,0x82,0x70),ST_5=C(0x7a,0x71,0x5f),ST_6=C(0x66,0x5d,0x4c);
+var JOINTC=C(0x7c,0x72,0x5e);
+var PALE_A=C(0xd9,0xd1,0xbf),PALE_B=C(0xc8,0xc0,0xad);
+var SOOT_ST=C(0x63,0x58,0x4a),SOOT_ST2=C(0x6f,0x63,0x53);
+/* ember-warm stone */
+var EM_1=C(0xcf,0x9a,0x52),EM_2=C(0xbb,0x7a,0x3c),EM_3=C(0xa2,0x5f,0x30);
+/* acid-stained stone */
+var GN_1=C(0x93,0xa2,0x60),GN_2=C(0x7c,0x8c,0x4e);
+/* acid */
+var AC_RIM=C(0xd0,0xea,0x88),AC_L=C(0xa0,0xc4,0x56),AC_A=C(0x8a,0xac,0x42),AC_B=C(0x78,0x99,0x33),AC_D=C(0x62,0x80,0x26);
+/* fire */
+var FI_W=C(0xfd,0xf0,0xb8),FI_Y=C(0xf8,0xd9,0x6e),FI_A=C(0xef,0xb6,0x3f),FI_O=C(0xd8,0x6b,0x2b),FI_R=C(0xa8,0x3e,0x22);
+/* steam */
+var SM_PALE=C(0xec,0xe7,0xda),SM_L=C(0xda,0xd4,0xc4),SM_A=C(0xc3,0xbc,0xac),SM_B=C(0xaf,0xa8,0x98),SM_C=C(0x9b,0x94,0x82),SM_D=C(0x89,0x82,0x70);
+/* sparks */
+var SP_W=C(0xfd,0xf0,0xb8),SP_A=C(0xf4,0xc9,0x5d),SP_B=C(0xe0,0x9a,0x34),SP_C=C(0xc9,0x76,0x2a);
+
+var GRAVS=[
+  {gd:1,skip:0,name:"full"},
+  {gd:1,skip:0.45,name:"low"},
+  {gd:0,skip:0,name:"zero"},
+  {gd:-1,skip:0,name:"up"}
+];
+
+function $(id){return document.getElementById(id);}
+var plate=$("plate"),cv=$("cv"),ctx=cv.getContext("2d",{alpha:false});
+var statusEl=$("status"),brushIn=$("brush"),brushOut=$("brushVal");
+var pauseBtn=$("pauseBtn"),stepBtn=$("stepBtn"),clearBtn=$("clearBtn");
+
+var CELL=2;
+var DPR=Math.min(2,Math.max(1,Math.ceil(window.devicePixelRatio||1)));
+var MAXW=700,MAXH=380,MAXCELLS=200000,SWAP_BUDGET=36000;
+
+var ocv=document.createElement("canvas");
+var octx=ocv.getContext("2d",{alpha:false});
+var img=null,u32=null;
+
+var W=0,H=0;
+var grid=null,life=null,shade=null,dir=null,stamp=null,bg=null,bt=null,tint=null,joint=null;
+var counts=new Uint32Array(8);
+var frame=0,budget=0,moves=0,active=0,booted=false;
+var paused=false,paintMat=SAND,brush=5,gravIdx=0,GRAV=GRAVS[0];
+var drawing=false,lastPt=null,hover=null,lastInput=performance.now();
+var reduceMotion=false;
+var drains=[];
+
+/* ---------- geometry helpers ---------- */
+function inB(x,y){return x>=0&&x<W&&y>=0&&y<H;}
+function stoneAt(x,y){if(inB(x,y))grid[y*W+x]=STONE;}
+function rectS(x0,y0,x1,y1){
+  var xa=Math.min(x0,x1),xb=Math.max(x0,x1),ya=Math.min(y0,y1),yb=Math.max(y0,y1);
+  for(var y=ya;y<=yb;y++)for(var x=xa;x<=xb;x++)stoneAt(x,y);
+}
+function ringStone(cx,cy,r){
+  var ro=(r+1)*(r+1),ri=(r-1)*(r-1);
+  for(var y=cy-r-1;y<=cy+r+1;y++)for(var x=cx-r-1;x<=cx+r+1;x++){
+    if(!inB(x,y))continue;
+    var dx=x-cx,dy=y-cy,d2=dx*dx+dy*dy;
+    if(d2<=ro&&d2>=ri)grid[y*W+x]=STONE;
+  }
+}
+function tubeCell(x,y){
+  if(!inB(x,y))return;
+  var i=y*W+x;
+  grid[i]=STONE;tint[i]=3;
+}
+function warmAround(x0,y0,x1,y1,rad){
+  for(var y=y0-rad;y<=y1+rad;y++)for(var x=x0-rad;x<=x1+rad;x++){
+    if(!inB(x,y))continue;
+    var i=y*W+x;
+    if(grid[i]===STONE){
+      var dx=Math.max(x0-x,0,x-x1),dy=Math.max(y0-y,0,y-y1);
+      if(dx*dx+dy*dy<=rad*rad)tint[i]=1;
+    }
+  }
+}
+function stainAround(x0,y0,x1,y1,rad){
+  for(var y=y0;y<=y1;y++)for(var x=x0-rad;x<=x1+rad;x++){
+    if(!inB(x,y))continue;
+    var i=y*W+x;
+    if(grid[i]===STONE){
+      var dx=Math.max(x0-x,0,x-x1),dy=Math.max(y0-y,0,y-y1);
+      if(dx*dx+dy*dy<=rad*rad)tint[i]=2;
+    }
+  }
+}
+function carvePits(x0,y0,x1,y1){
+  for(var y=y0;y<=y1;y++)for(var x=x0;x<=x1;x++){
+    if(!inB(x,y))continue;
+    var i=y*W+x;
+    if(grid[i]===STONE){
+      var h=((x*73856093)^(y*19349663)^((x*y)*83492791))>>>0;
+      if((h&31)===0)grid[i]=0;
+    }
+  }
+}
+function crackV(x,y,len){
+  for(var k=0;k<len;k++){
+    var yy=y+k;
+    if(inB(x,yy)&&grid[yy*W+x]===STONE)grid[yy*W+x]=0;
+  }
+}
+function chip(x,y){
+  if(inB(x,y)&&grid[y*W+x]===STONE)grid[y*W+x]=0;
+}
+function flask(cx,baseY,r,mat){
+  var cy=baseY-r-1;
+  ringStone(cx,cy,r);
+  var ri=(r-1)*(r-1);
+  for(var y=cy-r+1;y<=cy+r-1;y++)for(var x=cx-r+1;x<=cx+r-1;x++){
+    if(!inB(x,y))continue;
+    var dx=x-cx,dy=y-cy;
+    if(dx*dx+dy*dy<=ri&&y>=cy-1)grid[y*W+x]=mat;
+  }
+  var nTop=cy-r-4,nBot=cy-r+1;
+  for(var y2=nTop;y2<=nBot;y2++){stoneAt(cx-1,y2);stoneAt(cx+1,y2);}
+  for(var yy=cy-r-1;yy<=cy+r+1;yy++)for(var xx=cx-r-1;xx<=cx+r+1;xx++){
+    if(!inB(xx,yy))continue;var ii=yy*W+xx;
+    if(grid[ii]===STONE)tint[ii]=3;
+  }
+  for(var y3=nTop;y3<=nBot;y3++){
+    if(inB(cx-1,y3))tint[y3*W+cx-1]=3;
+    if(inB(cx+1,y3))tint[y3*W+cx+1]=3;
+  }
+}
+function pan(x0,x1,yTop,mat){
+  var x,y,ii;
+  for(y=yTop;y<=yTop+1;y++){
+    if(inB(x0,y)){grid[y*W+x0]=STONE;tint[y*W+x0]=3;}
+    if(inB(x1,y)){grid[y*W+x1]=STONE;tint[y*W+x1]=3;}
+  }
+  for(x=x0;x<=x1;x++)if(inB(x,yTop+2)){ii=(yTop+2)*W+x;grid[ii]=STONE;tint[ii]=3;}
+  for(y=yTop;y<=yTop+1;y++)for(x=x0+1;x<x1;x++){ii=y*W+x;if(inB(x,y)&&grid[ii]===0)grid[ii]=mat;}
+}
+
+/* ---------- grid lifecycle ---------- */
+function bakeSceneBg(){
+  var fx=function(f){return Math.round(f*W);};
+  var fy=function(f){return Math.round(f*H);};
+  var x,y,k;
+  /* soot behind the furnace cavity */
+  for(y=fy(0.685);y<=fy(0.85);y++)for(x=fx(0.060);x<=fx(0.180);x++){
+    k=y*W+x;
+    if(x>=0&&x<W&&y>=0&&y<H)bg[k]=(bt[k]&1)?SOOT:SOOT2;
+  }
+  /* soot up the flue and chimney */
+  for(y=fy(0.49);y<=fy(0.70);y++)for(x=fx(0.068);x<=fx(0.088);x++){
+    k=y*W+x;
+    if(x>=0&&x<W&&y>=0&&y<H)bg[k]=SOOT;
+  }
+  /* shadow under the shelf */
+  for(y=fy(0.325);y<=fy(0.345);y++)for(x=fx(0.035);x<=fx(0.205);x++){
+    k=y*W+x;
+    if(x>=0&&x<W&&y>=0&&y<H&&(bt[k]&3)!==0)bg[k]=SH_M;
+  }
+  /* engraver's hatch, right of the furnace */
+  for(y=fy(0.65);y<=fy(0.885);y++)for(x=fx(0.203);x<=fx(0.228);x++){
+    k=y*W+x;
+    if(x>=0&&x<W&&y>=0&&y<H&&((x+y)%6)===0)bg[k]=HATCH;
+  }
+  /* engraver's hatch, left of the acid altar */
+  for(y=fy(0.705);y<=fy(0.885);y++)for(x=fx(0.692);x<=fx(0.713);x++){
+    k=y*W+x;
+    if(x>=0&&x<W&&y>=0&&y<H&&((x+y)%6)===0)bg[k]=HATCH;
+  }
+}
+function buildJoints(){
+  joint=new Uint8Array(W*H);
+  var yy=0,ri=0;
+  while(yy<H){
+    var bh=2+(ih(ri*7+13)%3);
+    var off=ih(ri*11+5)%8;
+    var xx=-off;
+    while(xx<W){
+      var bw=4+(ih(ri*17+xx*13+29)%5);
+      var xe=xx+bw-1;
+      if(xe>=0&&xe<W){
+        var ya=Math.max(0,yy),yb=Math.min(H,yy+bh);
+        for(var y2=ya;y2<yb;y2++)joint[y2*W+xe]=1;
+      }
+      var ye=yy+bh-1;
+      if(ye<H){
+        var yr=ye*W,xs=Math.max(0,xx),xe2=Math.min(W-1,xx+bw-1);
+        for(var x3=xs;x3<=xe2;x3++)joint[yr+x3]=1;
+      }
+      xx+=bw;
+    }
+    yy+=bh;ri++;
+  }
+}
+function resize(){
+  var r=plate.getBoundingClientRect();
+  var availW=Math.floor(r.width-10),availH=Math.floor(r.height-10);
+  if(availW<80||availH<60)return;
+  var nw=Math.min(Math.floor(availW/CELL),MAXW);
+  var nh=Math.min(Math.floor(availH/CELL),MAXH);
+  if(nw*nh>MAXCELLS)nh=Math.floor(MAXCELLS/nw);
+  if(nw===W&&nh===H)return;
+
+  var g=new Uint8Array(nw*nh),l=new Uint16Array(nw*nh),s=new Uint8Array(nw*nh),
+      d=new Uint8Array(nw*nh),st=new Uint16Array(nw*nh),tn=new Uint8Array(nw*nh),i;
+  for(i=0;i<g.length;i++)s[i]=(Math.random()*256)|0;
+
+  if(grid){
+    var cw=Math.min(W,nw),ch=Math.min(H,nh),x,y,so,to;
+    for(y=0;y<ch;y++){
+      so=y*W;to=y*nw;
+      for(x=0;x<cw;x++){g[to+x]=grid[so+x];l[to+x]=life[so+x];d[to+x]=dir[so+x];tn[to+x]=tint[so+x];}
+    }
+  }
+  W=nw;H=nh;grid=g;life=l;shade=s;dir=d;stamp=st;tint=tn;
+
+  bg=new Uint32Array(W*H);bt=new Uint8Array(W*H);
+  for(var y2=0;y2<H;y2++){
+    for(var x2=0;x2<W;x2++){
+      var k=y2*W+x2;
+      if((x2&7)===0||(y2&7)===0)bg[k]=PAP_RULE;
+      else if(((x2*73+y2*151)^((x2*y2)&31))%89===0)bg[k]=PAP_DOT;
+      else bg[k]=PAP;
+      var bx=x2>>2,by=y2>>2;
+      var h=((bx*73856093)^(by*19349663)^((bx*by)*83492791))>>>0;
+      bt[k]=h&255;
+    }
+  }
+  bakeSceneBg();
+  buildJoints();
+
+  cv.width=W*CELL*DPR;cv.height=H*CELL*DPR;
+  cv.style.width=(W*CELL)+"px";cv.style.height=(H*CELL)+"px";
+  ocv.width=W;ocv.height=H;
+  img=octx.createImageData(W,H);
+  u32=new Uint32Array(img.data.buffer);
+  ctx.imageSmoothingEnabled=false;
+
+  if(!booted){seed();booted=true;}
+  if(paused)render();
+  updateStatus();
+}
+
+/* ---------- scene seeding: the transmutation bench ---------- */
+/* ============================================================
+   scene: the transmutation bench
+   left  - furnace, alembic, receiver, shelf flasks
+   centre- stone bench with basin, waterfall, mortar, balance
+   right - acid altar, hourglass
+   ============================================================ */
+function seed(){
+  var i,x,y,ii,k;
+  grid.fill(0);life.fill(0);tint.fill(0);drains.length=0;counts.fill(0);
+  var fx=function(f){return Math.round(f*W);};
+  var fy=function(f){return Math.round(f*H);};
+
+  /* ---------- LEFT: furnace ---------- */
+  var fL=fx(0.045),fR=fx(0.195),fT=fy(0.635),fB=fy(0.875),wall=4;
+  rectS(fL,fT,fL+wall-1,fB);
+  rectS(fR-wall+1,fT,fR,fB);
+  rectS(fL,fT,fR,fT+wall-1);
+  rectS(fL,fB-wall+1,fR,fB);
+  rectS(fL-2,fB+1,fR+2,fB+3);
+  var cL=fL+wall,cR=fR-wall,cT=fT+wall+2,cB=fB-wall;
+  for(y=cT;y<=cB;y++)for(x=cL;x<=cR;x++)grid[y*W+x]=0;
+  /* stone grate */
+  for(x=cL+3;x<=cR-3;x+=9)for(y=cB-2;y<=cB;y++)stoneAt(x,y);
+  /* coal bed */
+  for(y=cB-8;y<=cB-3;y++)for(x=cL+1;x<=cR-1;x++){
+    if(Math.random()<0.16)continue;
+    ii=y*W+x;
+    if(grid[ii]===0){grid[ii]=FIRE;life[ii]=18+((Math.random()*70)|0);}
+  }
+  /* sparse flame tongues */
+  for(y=cT+2;y<cB-9;y++)for(x=cL+1;x<=cR-1;x++){
+    if(Math.random()<0.016){ii=y*W+x;if(grid[ii]===0){grid[ii]=FIRE;life[ii]=70+((Math.random()*70)|0);}}
+  }
+  /* arched hearth mouth in the right wall */
+  var mT=fy(0.715),mB=fy(0.79);
+  for(y=mT;y<=mB;y++)for(x=fR-wall;x<=fR;x++)grid[y*W+x]=0;
+  for(x=fR-wall;x<=fR;x++){
+    var u=(x-(fR-wall/2))/(wall/2+0.001);
+    var lift=Math.round((1-u*u)*2);
+    for(y=mT-1-lift;y<mT;y++)if(inB(x,y))grid[y*W+x]=STONE;
+  }
+  /* chimney and flue */
+  var chL=fx(0.058),chR=fx(0.088),chT=fy(0.495);
+  rectS(chL,chT,chL+2,fT);
+  rectS(chR-2,chT,chR,fT);
+  rectS(chL-2,chT-2,chR+2,chT-1);
+  for(y=chT;y<=cT;y++)for(x=chL+3;x<=chR-3;x++)grid[y*W+x]=0;
+  /* wear */
+  crackV(fL+1,fT+8,4);crackV(fR-1,fB-11,3);chip(fL,fB-1);chip(fR,fT+1);chip(fL+2,fT);
+  warmAround(fR-wall-3,mT-3,fR+2,mB+3,5);
+
+  /* ---------- LEFT: alembic + swan neck + receiver ---------- */
+  var sr=Math.max(9,Math.round(fx(0.032)));
+  var scx=fx(0.135),sBase=fT-1;
+  flask(scx,sBase,sr,WATER);
+  warmAround(scx-sr-1,sBase-2,scx+sr+1,sBase+1,2);
+  var neckTop=sBase-(2*sr+1)-5;
+  var tY=neckTop-3;
+  var rcx=fx(0.258),rBase=fy(0.60),rr=Math.max(6,Math.round(fx(0.019)));
+  var rcy=rBase-rr-1,rNeckTop=rcy-rr-4;
+  for(y=tY;y<=neckTop;y++)tubeCell(scx,y);
+  for(x=scx;x<=rcx;x++)tubeCell(x,tY);
+  for(y=rNeckTop;y<=tY;y++)tubeCell(rcx,y);
+  flask(rcx,rBase,rr,WATER);
+  for(x=scx+5;x<rcx-3;x+=8){i=tY*W+x;if(inB(x,tY)&&grid[i]===EMPTY)grid[i]=WATER;}
+  /* a little steam in the neck */
+  for(k=0;k<5;k++){x=scx-1+((Math.random()*3)|0);y=neckTop-1-((Math.random()*4)|0);ii=y*W+x;if(inB(x,y)&&grid[ii]===0){grid[ii]=STEAM;life[ii]=260+((Math.random()*180)|0);}}
+
+  /* ---------- LEFT: shelf and two flasks ---------- */
+  var shY=fy(0.295);
+  rectS(fx(0.030),shY,fx(0.200),shY+2);
+  rectS(fx(0.034),shY+2,fx(0.044),shY+8);
+  rectS(fx(0.186),shY+2,fx(0.196),shY+8);
+  var fr=Math.max(5,Math.round(fx(0.017)));
+  flask(fx(0.075),shY,fr,SAND);
+  flask(fx(0.155),shY,fr,WATER);
+  chip(fx(0.030),shY);chip(fx(0.200),shY+1);
+
+  /* ---------- CENTRE: stone bench ---------- */
+  var bL=fx(0.315),bR=fx(0.615),bT=fy(0.665);
+  rectS(bL,bT,bR,bT+3);
+  rectS(fx(0.330),bT+4,fx(0.345),fy(0.895));
+  rectS(fx(0.585),bT+4,fx(0.600),fy(0.895));
+  rectS(fx(0.322),fy(0.888),fx(0.353),fy(0.895));
+  rectS(fx(0.572),fy(0.888),fx(0.608),fy(0.895));
+  rectS(fx(0.345),fy(0.835),fx(0.585),fy(0.842));
+  crackV(fx(0.400),bT+1,2);crackV(fx(0.560),bT+2,2);chip(fx(0.615),bT+3);
+  /* raised basin on the bench */
+  var bsL=fx(0.385),bsR=fx(0.505),bsT=fy(0.615),bsB=bT+1;
+  rectS(bsL,bsT,bsL+1,bsB);
+  rectS(bsR-1,bsT,bsR,bsB);
+  rectS(bsL,bsB-1,bsR,bsB);
+  for(y=bsT+1;y<=bsB-2;y++)for(x=bsL+2;x<=bsR-2;x++)grid[y*W+x]=0;
+  for(y=bsT+3;y<=bsB-2;y++)for(x=bsL+2;x<=bsR-2;x++){ii=y*W+x;if(grid[ii]===0)grid[ii]=WATER;}
+  /* overflow notch on the left lip */
+  for(y=bsT+3;y<=bsT+4;y++)if(inB(bsL,y))grid[y*W+bsL]=0;
+  for(x=bsL-4;x<bsL;x++)stoneAt(x,bsT+5);
+  for(y=bsT+5;y<fy(0.80);y++){ii=y*W+(bsL-4);if(inB(bsL-4,y)&&grid[ii]===0)grid[ii]=WATER;}
+  /* lower trough */
+  var trL=fx(0.350),trR=fx(0.420),trT=fy(0.795),trB=fy(0.825);
+  rectS(trL,trT,trL+1,trB);
+  rectS(trR-1,trT,trR,trB);
+  rectS(trL,trB-1,trR,trB);
+  for(y=trT+2;y<=trB-2;y++)for(x=trL+2;x<=trR-2;x++){ii=y*W+x;if(grid[ii]===0)grid[ii]=WATER;}
+  drains.push({x0:trL+2,x1:trR-2,y0:trB-1,y1:trB});
+  /* mortar and pestle */
+  var moL=fx(0.535),moR=fx(0.565),moT=fy(0.645);
+  rectS(moL,moT,moL+1,bT);
+  rectS(moR-1,moT,moR,bT);
+  rectS(moL,bT-1,moR,bT);
+  for(y=moT+1;y<=bT-2;y++)for(x=moL+2;x<=moR-2;x++){ii=y*W+x;if(grid[ii]===0)grid[ii]=SAND;}
+  for(k=0;k<8;k++){x=moL-3+k;y=moT-3-k;if(inB(x,y)&&grid[y*W+x]===0){grid[y*W+x]=STONE;tint[y*W+x]=3;}}
+
+  /* ---------- CENTRE: hanging balance ---------- */
+  var bmx=fx(0.470);
+  for(y=0;y<=fy(0.158);y++)if((y%3)!==0&&inB(bmx,y)){grid[y*W+bmx]=STONE;tint[y*W+bmx]=3;}
+  var blx=fx(0.414),brx=fx(0.536);
+  for(x=blx;x<=brx;x++){
+    var bu=(x-blx)/(brx-blx);
+    var by=Math.round(fy(0.176)-bu*fy(0.009));
+    if(inB(x,by)){grid[by*W+x]=STONE;tint[by*W+x]=3;}
+  }
+  rectS(bmx-2,fy(0.168),bmx+2,fy(0.176));
+  var lcx=blx+2,rcx2=brx-2;
+  for(y=fy(0.176);y<=fy(0.258);y++)if((y%3)!==0&&inB(lcx,y)){grid[y*W+lcx]=STONE;tint[y*W+lcx]=3;}
+  for(y=fy(0.168);y<=fy(0.244);y++)if((y%3)!==0&&inB(rcx2,y)){grid[y*W+rcx2]=STONE;tint[y*W+rcx2]=3;}
+  pan(fx(0.392),fx(0.438),fy(0.260),SAND);
+  pan(fx(0.512),fx(0.558),fy(0.246),WATER);
+
+  /* ---------- RIGHT: acid altar ---------- */
+  rectS(fx(0.715),fy(0.850),fx(0.915),fy(0.885));
+  rectS(fx(0.735),fy(0.775),fx(0.895),fy(0.850));
+  rectS(fx(0.755),fy(0.705),fx(0.875),fy(0.775));
+  var pL=fx(0.765),pR=fx(0.865),pT=fy(0.675),pB=fy(0.705);
+  rectS(pL,pT,pL+1,pB);
+  rectS(pR-1,pT,pR,pB);
+  rectS(pL,pB-1,pR,pB);
+  for(y=pT+1;y<=pB-2;y++)for(x=pL+2;x<=pR-2;x++){ii=y*W+x;if(grid[ii]===0)grid[ii]=ACID;}
+  /* eaten channel down the front */
+  for(y=pB;y<=fy(0.775);y++)for(x=fx(0.805);x<=fx(0.815);x++)if(inB(x,y))grid[y*W+x]=0;
+  stainAround(fx(0.795),pT,fx(0.835),fy(0.775),4);
+  carvePits(fx(0.745),fy(0.780),fx(0.885),fy(0.845));
+  /* bent spout from the right edge */
+  var spY=fy(0.440);
+  for(x=fx(0.860);x<W;x++){
+    if(inB(x,spY)){grid[spY*W+x]=STONE;tint[spY*W+x]=3;}
+    if(inB(x,spY+1)){grid[(spY+1)*W+x]=STONE;tint[(spY+1)*W+x]=3;}
+  }
+  for(y=spY;y<=fy(0.600);y++)for(x=fx(0.860);x<=fx(0.860)+1;x++){if(inB(x,y)){grid[y*W+x]=STONE;tint[y*W+x]=3;}}
+  for(y=fy(0.600);y<=pT;y++){ii=y*W+fx(0.860);if(inB(fx(0.860),y)&&grid[ii]===0)grid[ii]=ACID;}
+  stainAround(fx(0.845),pT+1,fx(0.875),pT+3,2);
+
+  /* ---------- RIGHT: hourglass ---------- */
+  var hL=fx(0.750),hR=fx(0.845),hCx=fx(0.7975);
+  var hT=fy(0.135),hN=fy(0.275),hB=fy(0.415);
+  rectS(hL-2,hT-2,hR+2,hT);
+  rectS(hL-2,hB,hR+2,hB+2);
+  for(y=hT;y<=hN;y++){
+    var hu=(y-hT)/Math.max(1,hN-hT);
+    var lx=Math.round(hL+(hCx-2-hL)*hu);
+    var rx=Math.round(hR+(hCx+2-hR)*hu);
+    if(inB(lx,y)){grid[y*W+lx]=STONE;tint[y*W+lx]=3;}
+    if(inB(rx,y)){grid[y*W+rx]=STONE;tint[y*W+rx]=3;}
+  }
+  for(y=hN;y<=hB;y++){
+    var hl=(y-hN)/Math.max(1,hB-hN);
+    var lx2=Math.round((hCx-2)+(hL-(hCx-2))*hl);
+    var rx2=Math.round((hCx+2)+(hR-(hCx+2))*hl);
+    if(inB(lx2,y)){grid[y*W+lx2]=STONE;tint[y*W+lx2]=3;}
+    if(inB(rx2,y)){grid[y*W+rx2]=STONE;tint[y*W+rx2]=3;}
+  }
+  rectS(hCx-1,hN,hCx+1,hN+2);
+  /* upper sand: from 32% down to the neck */
+  var upStart=hT+Math.round((hN-hT)*0.32);
+  for(y=upStart;y<=hN-1;y++){
+    var su=(y-hT)/Math.max(1,hN-hT);
+    var sl=Math.round(hL+(hCx-2-hL)*su)+1;
+    var sr2=Math.round(hR+(hCx+2-hR)*su)-1;
+    for(x=sl;x<=sr2;x++){ii=y*W+x;if(inB(x,y)&&grid[ii]===0)grid[ii]=SAND;}
+  }
+  /* lower sand cone */
+  var coneTop=hB-Math.round((hB-hN)*0.34);
+  for(y=hB-2;y>=coneTop;y--){
+    var cf=(y-coneTop)/Math.max(1,(hB-2-coneTop));
+    var half=Math.max(1,Math.round((hR-hL)*0.32*cf));
+    for(x=hCx-half;x<=hCx+half;x++){ii=y*W+x;if(inB(x,y)&&grid[ii]===0)grid[ii]=SAND;}
+  }
+  for(y=hN+2;y<=hB-8;y++){ii=y*W+hCx;if(inB(hCx,y)&&grid[ii]===0)grid[ii]=SAND;}
+  drains.push({x0:hCx-2,x1:hCx+2,y0:hB-2,y1:hB-1});
+  rectS(hL+2,hB+2,hL+4,hB+6);
+  rectS(hR-4,hB+2,hR-2,hB+6);
+
+  /* ---------- scattered life ---------- */
+  for(k=0;k<8;k++){
+    x=fx(0.135)+((Math.random()*7)|0)-3;y=fy(0.52)-((Math.random()*8)|0);
+    ii=y*W+x;if(inB(x,y)&&grid[ii]===0){grid[ii]=Math.random()<0.5?SPARK:STEAM;life[ii]=30+((Math.random()*60)|0);}
+  }
+}
+
+/* ---------- movement primitives ---------- */
+function swap(i,j,sv){
+  if(budget<=0)return false;
+  var a=grid[i],b=grid[j];
+  grid[i]=b;grid[j]=a;
+  var la=life[i];life[i]=life[j];life[j]=la;
+  var da=dir[i];dir[i]=dir[j];dir[j]=da;
+  stamp[i]=sv;stamp[j]=sv;
+  budget--;moves++;
+  return true;
+}
+
+function uSand(i,x,y,sv,gd,skip){
+  if(inDrain(x,y)&&Math.random()<0.05){grid[i]=EMPTY;return;}
+  if(gd===0)return;
+  var ty=y+gd;if(ty<0||ty>=H)return;
+  var j=i+gd*W,t=grid[j],row=y*W;
+  if(t===0||DENS[t]<DENS[SAND]){
+    if(skip===0||Math.random()>=skip)swap(i,j,sv);
+    return;
+  }
+  var d=Math.random()<0.5?1:-1,s,dx,tx,k,u,side;
+  for(s=0;s<2;s++){
+    dx=s?-d:d;tx=x+dx;
+    if(tx<0||tx>=W)continue;
+    k=j+dx;u=grid[k];side=grid[row+tx];
+    if((u===0||DENS[u]<DENS[SAND])&&(side===0||DENS[side]<DENS[SAND])){
+      if(skip===0||Math.random()>=skip)swap(i,k,sv);
+      return;
+    }
+  }
+}
+
+function inDrain(x,y){
+  for(var k=0;k<drains.length;k++){
+    var d=drains[k];
+    if(x>=d.x0&&x<=d.x1&&y>=d.y0&&y<=d.y1)return true;
+  }
+  return false;
+}
+
+function acidTouch(ni,ai){
+  var t=grid[ni];
+  if(t===STONE){
+    if(Math.random()<0.014){
+      grid[ni]=EMPTY;spendAcid(ai);
+      if(Math.random()<0.35&&ni-W>=0&&grid[ni-W]===0){grid[ni-W]=STEAM;life[ni-W]=40+((Math.random()*50)|0);}
+      if(Math.random()<0.3){
+        var nb=[ni-1,ni+1,ni-W,ni+W],bn;
+        for(var q=0;q<4;q++){
+          bn=nb[q];
+          if(bn>=0&&bn<grid.length&&grid[bn]===STONE){tint[bn]=2;break;}
+        }
+      }
+      return true;
+    }
+  }else if(t===SAND){
+    if(Math.random()<0.05){grid[ni]=EMPTY;spendAcid(ai);return true;}
+  }
+  return false;
+}
+function spendAcid(ai){
+  var r=Math.random();
+  if(r<0.42)grid[ai]=WATER;
+  else if(r<0.6)grid[ai]=EMPTY;
+}
+
+function uLiquid(i,x,y,sv,gd,skip,acid){
+  var row=y*W;
+  if(inDrain(x,y)&&Math.random()<0.06){grid[i]=EMPTY;return;}
+  if(acid){
+    if(y>0&&acidTouch(i-W,i))return;
+    if(y<H-1&&acidTouch(i+W,i))return;
+    if(x>0&&acidTouch(i-1,i))return;
+    if(x<W-1&&acidTouch(i+1,i))return;
+    if(grid[i]===EMPTY)return;
+  }
+  if(gd===0)return;
+  var dens=DENS[acid?ACID:WATER];
+  var ty=y+gd;
+  if(ty>=0&&ty<H){
+    var j=i+gd*W,t=grid[j];
+    if(t===0||DENS[t]<dens){
+      if(skip===0||Math.random()>=skip){swap(i,j,sv);return;}
+    }
+    var d=Math.random()<0.5?1:-1,s,dx,tx,k,u,side;
+    for(s=0;s<2;s++){
+      dx=s?-d:d;tx=x+dx;
+      if(tx<0||tx>=W)continue;
+      k=j+dx;u=grid[k];side=grid[row+tx];
+      if((u===0||DENS[u]<dens)&&(side===0||DENS[side]<dens)){
+        if(skip===0||Math.random()>=skip){swap(i,k,sv);return;}
+      }
+    }
+  }
+  var pref=dir[i]?1:-1;
+  for(var s2=0;s2<2;s2++){
+    var dx2=s2?-pref:pref,tx2=x+dx2;
+    if(tx2<0||tx2>=W)continue;
+    var k2=row+tx2;
+    if(grid[k2]!==0)continue;
+    if(s2===1&&Math.random()<0.5)continue;
+    var dest=k2,tx3=tx2+dx2;
+    if(tx3>=0&&tx3<W&&grid[row+tx3]===0&&Math.random()<0.65)dest=row+tx3;
+    dir[i]=dx2>0?1:0;
+    swap(i,dest,sv);
+    return;
+  }
+  dir[i]^=1;
+}
+
+function fireVs(fi,n){
+  var t=grid[n];
+  if(t===WATER){
+    if(Math.random()<0.3){grid[n]=STEAM;life[n]=220+((Math.random()*240)|0);}
+    if(Math.random()<0.5){grid[fi]=EMPTY;return true;}
+  }else if(t===ACID&&Math.random()<0.3){grid[fi]=EMPTY;return true;}
+  return false;
+}
+
+function uFire(i,x,y,sv,gd){
+  if(y>0&&fireVs(i,i-W))return;
+  if(y<H-1&&fireVs(i,i+W))return;
+  if(x>0&&fireVs(i,i-1))return;
+  if(x<W-1&&fireVs(i,i+1))return;
+  var L=life[i]-1;
+  if(L<=0){
+    var r=Math.random();
+    if(r<0.16){grid[i]=STEAM;life[i]=140+((Math.random()*180)|0);return;}
+    if(r<0.24){grid[i]=SPARK;life[i]=16+((Math.random()*34)|0);return;}
+    grid[i]=EMPTY;return;
+  }
+  life[i]=L;
+  var bd=-gd,row=y*W;
+  if(bd!==0){
+    if(Math.random()<0.55){
+      var ty=y+bd;
+      if(ty>=0&&ty<H){
+        var j=i+bd*W,t=grid[j];
+        if(t===0||DENS[t]<DENS[FIRE]){swap(i,j,sv);return;}
+        var d=Math.random()<0.5?1:-1,s,dx,tx,k,u;
+        for(s=0;s<2;s++){
+          dx=s?-d:d;tx=x+dx;
+          if(tx<0||tx>=W)continue;
+          k=j+dx;u=grid[k];
+          if(u===0||DENS[u]<DENS[FIRE]){swap(i,k,sv);return;}
+        }
+      }
+    }
+  }else if(Math.random()<0.3){
+    var tx0=x+((Math.random()*3)|0)-1,ty0=y+((Math.random()*3)|0)-1;
+    if(tx0>=0&&tx0<W&&ty0>=0&&ty0<H&&grid[ty0*W+tx0]===0){swap(i,ty0*W+tx0,sv);return;}
+  }
+  if(Math.random()<0.15){
+    var tx=x+(Math.random()<0.5?-1:1);
+    if(tx>=0&&tx<W&&grid[row+tx]===0)swap(i,row+tx,sv);
+  }
+}
+
+function uSteam(i,x,y,sv,gd){
+  var L=life[i]-1;
+  if(L<=0){
+    if(Math.random()<0.72){grid[i]=WATER;life[i]=0;}
+    else grid[i]=EMPTY;
+    return;
+  }
+  life[i]=L;
+  var row=y*W,bd=-gd;
+  if(bd!==0){
+    if(Math.random()<0.55){
+      var ty=y+bd;
+      if(ty>=0&&ty<H){
+        var j=i+bd*W,t=grid[j];
+        if(t===0||DENS[t]<DENS[STEAM]){swap(i,j,sv);return;}
+        if(t===STONE&&Math.random()<0.006){grid[i]=WATER;life[i]=0;return;}
+        var d=Math.random()<0.5?1:-1,s,dx,tx,k,u;
+        for(s=0;s<2;s++){
+          dx=s?-d:d;tx=x+dx;
+          if(tx<0||tx>=W)continue;
+          k=j+dx;u=grid[k];
+          if((u===0||DENS[u]<DENS[STEAM])&&Math.random()<0.6){swap(i,k,sv);return;}
+        }
+      }
+    }
+  }else if(Math.random()<0.1){
+    var tx0=x+((Math.random()*3)|0)-1,ty0=y+((Math.random()*3)|0)-1;
+    if(tx0>=0&&tx0<W&&ty0>=0&&ty0<H&&grid[ty0*W+tx0]===0){swap(i,ty0*W+tx0,sv);return;}
+  }
+  if(Math.random()<0.28){
+    var tx=x+(Math.random()<0.5?-1:1);
+    if(tx>=0&&tx<W&&grid[row+tx]===0)swap(i,row+tx,sv);
+  }
+}
+
+function uSpark(i,x,y,sv,gd){
+  var L=life[i]-1;
+  if(L<=0){grid[i]=EMPTY;return;}
+  life[i]=L;
+  var bd=-gd,r=Math.random();
+  if(bd!==0){
+    if(r<0.7){
+      var dx=r<0.2?0:(Math.random()<0.5?-1:1);
+      var tx=x+dx,ty=y+bd;
+      if(tx>=0&&tx<W&&ty>=0&&ty<H){
+        var k=ty*W+tx,t=grid[k];
+        if(t===0||DENS[t]<DENS[SPARK]){swap(i,k,sv);return;}
+      }
+    }
+  }else if(r<0.25){
+    var tx0=x+((Math.random()*3)|0)-1,ty0=y+((Math.random()*3)|0)-1;
+    if(tx0>=0&&tx0<W&&ty0>=0&&ty0<H&&grid[ty0*W+tx0]===0){swap(i,ty0*W+tx0,sv);return;}
+  }
+  if(Math.random()<0.25){
+    var tx=x+(Math.random()<0.5?-1:1);
+    if(tx>=0&&tx<W&&grid[y*W+tx]===0)swap(i,y*W+tx,sv);
+  }
+}
+
+function tickCell(i,x,y,sv,gd,skip){
+  switch(grid[i]){
+    case SAND:uSand(i,x,y,sv,gd,skip);break;
+    case WATER:uLiquid(i,x,y,sv,gd,skip,false);break;
+    case ACID:uLiquid(i,x,y,sv,gd,skip,true);break;
+    case FIRE:uFire(i,x,y,sv,gd);break;
+    case STEAM:uSteam(i,x,y,sv,gd);break;
+    case SPARK:uSpark(i,x,y,sv,gd);break;
+  }
+}
+
+function step(){
+  frame++;
+  var sv=frame&0xffff;
+  budget=SWAP_BUDGET;moves=0;
+  var gd=GRAV.gd,skip=GRAV.skip;
+  var ltr=(frame&1)===0;
+  for(var y=H-1;y>=0;y--){
+    var row=y*W,x,i,m;
+    if(ltr){
+      for(x=0;x<W;x++){i=row+x;m=grid[i];if(m!==0&&stamp[i]!==sv)tickCell(i,x,y,sv,gd,skip);}
+    }else{
+      for(x=W-1;x>=0;x--){i=row+x;m=grid[i];if(m!==0&&stamp[i]!==sv)tickCell(i,x,y,sv,gd,skip);}
+    }
+  }
+}
+
+/* ---------- bounded scene emitters ---------- */
+function setIf(i,m,lf){if(i>=0&&i<grid.length&&grid[i]===EMPTY){grid[i]=m;if(lf)life[i]=lf;return true;}return false;}
+function ambient(){
+  if(reduceMotion)return;
+  var f=frame,i,x,y,k;
+  var fx=function(f2){return Math.round(f2*W);},fy=function(f2){return Math.round(f2*H);};
+
+  /* furnace: keep a live bed of coals inside the firebox */
+  if((f%3)===0){
+    for(k=0;k<4;k++){
+      x=fx(0.070)+((Math.random()*Math.max(1,fx(0.170)-fx(0.070)))|0);
+      y=fy(0.790)+((Math.random()*Math.max(1,fy(0.845)-fy(0.790)))|0);
+      if(!inB(x,y))continue;
+      i=y*W+x;
+      if(grid[i]===EMPTY||grid[i]===STEAM||grid[i]===SPARK){grid[i]=FIRE;life[i]=20+((Math.random()*70)|0);}
+      else if(grid[i]===FIRE&&life[i]<10)life[i]=30+((Math.random()*70)|0);
+    }
+  }
+  /* sparks and smoke at the hearth mouth */
+  if((f%7)===0){
+    x=fx(0.190)+((Math.random()*4)|0);
+    y=fy(0.700)+((Math.random()*Math.max(1,fy(0.100)))|0);
+    if(Math.random()<0.45){if(counts[STEAM]<950)setIf(y*W+x,STEAM,120+((Math.random()*120)|0));}
+    else setIf(y*W+x,SPARK,22+((Math.random()*34)|0));
+  }
+  /* steam from the alembic neck */
+  if((f%3)===0&&counts[STEAM]<950){
+    x=fx(0.132)+((Math.random()*7)|0)-3;
+    y=fy(0.525)-((Math.random()*5)|0);
+    setIf(y*W+x,STEAM,260+((Math.random()*180)|0));
+  }
+  /* steam from the chimney */
+  if((f%11)===0&&counts[STEAM]<950){
+    x=fx(0.070)+((Math.random()*5)|0)-2;
+    y=fy(0.487)-((Math.random()*4)|0);
+    setIf(y*W+x,STEAM,220+((Math.random()*180)|0));
+  }
+  /* steam from the basin */
+  if((f%7)===0&&counts[STEAM]<950){
+    x=fx(0.390)+((Math.random()*Math.max(1,fx(0.500)-fx(0.390)))|0);
+    y=fy(0.625);
+    setIf(y*W+x,STEAM,200+((Math.random()*160)|0));
+  }
+  /* basin top-up */
+  if((f%29)===0&&counts[WATER]<18000){
+    x=fx(0.390)+((Math.random()*Math.max(1,fx(0.500)-fx(0.390)))|0);
+    y=fy(0.632);
+    setIf(y*W+x,WATER,0);
+  }
+  /* waterfall spray and lower trough */
+  if((f%9)===0&&counts[WATER]<18000){
+    x=fx(0.377)+((Math.random()*3)|0)-1;
+    y=fy(0.790);
+    setIf(y*W+x,WATER,0);
+  }
+  if((f%17)===0&&counts[WATER]<18000){
+    x=fx(0.352)+((Math.random()*Math.max(1,fx(0.418)-fx(0.352)))|0);
+    y=fy(0.797);
+    setIf(y*W+x,WATER,0);
+  }
+  /* acid drip from the spout */
+  if((f%34)===0&&counts[ACID]<900){
+    x=fx(0.860);y=fy(0.605);
+    setIf(y*W+x,ACID,0);
+  }
+  /* acid bubbles */
+  if((f%17)===0&&counts[STEAM]<950){
+    x=fx(0.770)+((Math.random()*Math.max(1,fx(0.860)-fx(0.770)))|0);
+    y=fy(0.668);
+    if(Math.random()<0.5)setIf(y*W+x,STEAM,50+((Math.random()*80)|0));
+  }
+  /* hourglass stream and top-up */
+  if((f%9)===0&&counts[SAND]<7000){
+    x=fx(0.7975);y=fy(0.282);
+    setIf(y*W+x,SAND,0);
+  }
+  if((f%75)===0&&counts[SAND]<7000){
+    x=fx(0.765)+((Math.random()*Math.max(1,fx(0.830)-fx(0.765)))|0);
+    y=fy(0.155);
+    setIf(y*W+x,SAND,0);
+  }
+  /* occasional idle wisp */
+  if(moves<50&&performance.now()-lastInput>3200&&(f%45)===0){
+    if(Math.random()<0.5){
+      x=fx(0.100)+((Math.random()*Math.max(1,fx(0.180)-fx(0.100)))|0);
+      y=fy(0.500)-((Math.random()*Math.max(1,fy(0.040)))|0);
+      setIf(y*W+x,STEAM,200+((Math.random()*160)|0));
+    }else{
+      x=fx(0.400)+((Math.random()*Math.max(1,fx(0.600)-fx(0.400)))|0);
+      y=fy(0.630);
+      setIf(y*W+x,SPARK,24+((Math.random()*30)|0));
+    }
+  }
+}
+
+/* ---------- rendering ---------- */
+function render(){
+  if(!u32)return;
+  var n=W*H,data=u32,count=0,fr=frame,i,m,s,b,xx,wv,t,below,tv,x,y,sh,b1;
+  counts.fill(0);
+  i=0;
+  for(y=0;y<H;y++){
+    var row=y*W;
+    for(x=0;x<W;x++,i++){
+      m=grid[i];
+      if(m===0){
+        sh=0;
+        if(y<H-1){
+          b1=grid[i+W];
+          if(b1===STONE)sh=1;
+          else if(b1===0){
+            if(x<W-1&&grid[i+W+1]===STONE)sh=1;
+            else if(y<H-2&&grid[i+2*W]===STONE)sh=2;
+            else if(y<H-3&&grid[i+3*W]===STONE)sh=3;
+          }
+        }
+        data[i]=sh===1?SH_D:(sh===2?SH_M:(sh===3?SH_L:bg[i]));
+        continue;
+      }
+      count++;counts[m]++;
+      s=shade[i];
+      switch(m){
+        case SAND:
+          if(i>=W&&grid[i-W]===0)data[i]=SAND_HI;
+          else data[i]=s<64?SAND_A:(s<128?SAND_B:(s<192?SAND_C:SAND_D));
+          break;
+        case WATER:
+          if(i>=W&&grid[i-W]===0){
+            wv=x*0.5+fr*0.15;
+            t=Math.sin(wv)+Math.sin(wv*0.37+1.3);
+            data[i]=t>0.9?WTR_HI:(t>0.2?WTR_LT:WTR_MID);
+          }else{
+            below=(i<n-W)?grid[i+W]:0;
+            if(below===WATER)data[i]=(s&1)?WTR_DP:WTR_B;
+            else data[i]=(s&1)?WTR_A:WTR_MID;
+          }
+          break;
+        case STONE:
+          b=bt[i];tv=tint[i];
+          if(tv===1)data[i]=(b&1)?EM_1:((b&2)?EM_2:EM_3);
+          else if(tv===2)data[i]=(b&1)?GN_1:GN_2;
+          else if(tv===3)data[i]=(b&1)?PALE_A:PALE_B;
+          else if(tv===4)data[i]=(b&1)?SOOT_ST:SOOT_ST2;
+          else if(joint[i])data[i]=JOINTC;
+          else{
+            b=(b>>2)&7;
+            if(b<2)data[i]=ST_1;
+            else if(b<4)data[i]=ST_2;
+            else if(b<6)data[i]=ST_3;
+            else data[i]=ST_4;
+          }
+          break;
+        case ACID:
+          if(i>=W&&grid[i-W]===0)data[i]=AC_RIM;
+          else data[i]=(s&1)?AC_A:((s&2)?AC_B:AC_L);
+          break;
+        case FIRE:
+          s=life[i];
+          data[i]=s>120?FI_W:(s>80?FI_Y:(s>45?FI_A:(s>20?FI_O:FI_R)));
+          break;
+        case STEAM:
+          s=life[i];
+          data[i]=s>280?SM_PALE:(s>200?SM_L:(s>120?SM_A:(s>60?SM_B:(s>25?SM_C:SM_D))));
+          break;
+        case SPARK:
+          s=life[i];
+          data[i]=s>28?SP_W:(s>16?SP_A:(s>6?SP_B:SP_C));
+          break;
+      }
+    }
+  }
+  active=count;
+  octx.putImageData(img,0,0);
+  ctx.drawImage(ocv,0,0,cv.width,cv.height);
+  drawOverlay();
+}
+
+function drawOverlay(){
+  if(!hover)return;
+  var sx=cv.width/W;
+  ctx.strokeStyle="rgba(59,52,39,0.5)";
+  ctx.lineWidth=Math.max(1,DPR);
+  ctx.setLineDash([3*DPR,3*DPR]);
+  ctx.beginPath();
+  ctx.arc((hover[0]+0.5)*sx,(hover[1]+0.5)*sx,(brush+0.5)*sx,0,6.2832);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+/* ---------- painting ---------- */
+function paint(gx,gy){
+  var r=brush,r2=r*r,dy,y,row,dx,x,i,m;
+  for(dy=-r;dy<=r;dy++){
+    y=gy+dy;if(y<0||y>=H)continue;
+    row=y*W;
+    for(dx=-r;dx<=r;dx++){
+      x=gx+dx;if(x<0||x>=W)continue;
+      if(dx*dx+dy*dy>r2)continue;
+      i=row+x;m=paintMat;
+      if(m===SAND){if(Math.random()<0.15)continue;}
+      else if(m===ACID){if(Math.random()<0.08)continue;}
+      else if(m===FIRE){if(Math.random()<0.25)continue;life[i]=45+((Math.random()*70)|0);}
+      else if(m===STEAM){life[i]=280+((Math.random()*200)|0);}
+      grid[i]=m;
+    }
+  }
+}
+
+function toGrid(e){
+  var r=cv.getBoundingClientRect();
+  if(r.width<=0||r.height<=0)return[0,0];
+  return[Math.floor((e.clientX-r.left)/r.width*W),Math.floor((e.clientY-r.top)/r.height*H)];
+}
+function paintAt(e){
+  var p=toGrid(e),gx=p[0],gy=p[1];
+  lastInput=performance.now();
+  if(lastPt){
+    var dx=gx-lastPt[0],dy=gy-lastPt[1];
+    var steps=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))/Math.max(1,brush*0.6)));
+    for(var s=1;s<=steps;s++)paint(Math.round(lastPt[0]+dx*s/steps),Math.round(lastPt[1]+dy*s/steps));
+  }else paint(gx,gy);
+  lastPt=[gx,gy];
+  if(paused)render();
+}
+
+cv.addEventListener("pointerdown",function(e){
+  e.preventDefault();
+  try{cv.setPointerCapture(e.pointerId);}catch(err){}
+  drawing=true;lastPt=null;hover=toGrid(e);paintAt(e);
+});
+cv.addEventListener("pointermove",function(e){
+  hover=toGrid(e);
+  if(drawing)paintAt(e);
+  else if(paused)render();
+  lastInput=performance.now();
+});
+function endPaint(){drawing=false;lastPt=null;}
+cv.addEventListener("pointerup",endPaint);
+cv.addEventListener("pointercancel",endPaint);
+cv.addEventListener("pointerleave",function(){if(!drawing){hover=null;if(paused)render();}});
+
+/* ---------- loop control ---------- */
+var raf=0;
+function tick(){
+  raf=requestAnimationFrame(tick);
+  step();
+  ambient();
+  render();
+  if((frame&15)===0)updateStatus();
+}
+function start(){if(!raf)raf=requestAnimationFrame(tick);}
+function stop(){if(raf){cancelAnimationFrame(raf);raf=0;}}
+
+document.addEventListener("visibilitychange",function(){
+  if(document.hidden)stop();
+  else if(!paused)start();
+});
+
+/* ---------- UI ---------- */
+function syncPauseBtn(){pauseBtn.textContent=paused?"run":"pause";}
+function updateStatus(){
+  statusEl.textContent=(paused?"paused":"running")+" · "+active.toLocaleString("en-US")+" grains · g:"+GRAV.name;
+}
+function togglePause(){
+  paused=!paused;
+  if(paused)stop();else start();
+  syncPauseBtn();updateStatus();
+  if(paused)render();
+}
+function stepOnce(){
+  if(!paused){paused=true;stop();syncPauseBtn();}
+  step();render();updateStatus();
+}
+function clearAll(){
+  grid.fill(0);life.fill(0);active=0;
+  updateStatus();render();
+}
+function setBrush(v){
+  brush=Math.max(1,Math.min(24,v|0));
+  brushIn.value=String(brush);
+  brushOut.textContent=String(brush);
+  if(paused)render();
+}
+function selectMat(m){
+  paintMat=m;
+  var btns=document.querySelectorAll(".pal");
+  for(var i=0;i<btns.length;i++)btns[i].setAttribute("aria-pressed",String(+btns[i].getAttribute("data-m")===m));
+}
+function applyGrav(g){
+  gravIdx=g;GRAV=GRAVS[g];
+  var btns=document.querySelectorAll("#gravSeg button");
+  for(var i=0;i<btns.length;i++)btns[i].setAttribute("aria-pressed",String(+btns[i].getAttribute("data-g")===g));
+  updateStatus();
+}
+
+pauseBtn.addEventListener("click",function(){togglePause();pauseBtn.blur();});
+stepBtn.addEventListener("click",function(){stepOnce();stepBtn.blur();});
+clearBtn.addEventListener("click",function(){clearAll();clearBtn.blur();});
+brushIn.addEventListener("input",function(){setBrush(+brushIn.value);});
+var palBtns=document.querySelectorAll(".pal");
+for(var pb=0;pb<palBtns.length;pb++)(function(b){
+  b.addEventListener("click",function(){selectMat(+b.getAttribute("data-m"));b.blur();});
+})(palBtns[pb]);
+var gravBtns=document.querySelectorAll("#gravSeg button");
+for(var gb=0;gb<gravBtns.length;gb++)(function(b){
+  b.addEventListener("click",function(){applyGrav(+b.getAttribute("data-g"));b.blur();});
+})(gravBtns[gb]);
+
+window.addEventListener("keydown",function(e){
+  var tag=e.target?e.target.tagName:"";
+  if(tag==="INPUT"||tag==="TEXTAREA"||tag==="SELECT")return;
+  switch(e.key){
+    case " ":e.preventDefault();togglePause();break;
+    case ".":stepOnce();break;
+    case "c":case "C":clearAll();break;
+    case "[":case "-":setBrush(brush-1);break;
+    case "]":case "=":case "+":setBrush(brush+1);break;
+    case "g":case "G":applyGrav((gravIdx+1)%GRAVS.length);break;
+    case "1":case "2":case "3":case "4":case "5":case "6":selectMat(+e.key);break;
+  }
+});
+
+/* ---------- reduced motion ---------- */
+var mq=window.matchMedia?window.matchMedia("(prefers-reduced-motion: reduce)"):null;
+function syncRM(){
+  reduceMotion=mq?mq.matches:false;
+  if(reduceMotion&&!paused){paused=true;stop();syncPauseBtn();updateStatus();}
+}
+if(mq){
+  if(mq.addEventListener)mq.addEventListener("change",syncRM);
+  else if(mq.addListener)mq.addListener(syncRM);
+}
+
+/* ---------- responsive ---------- */
+var roPending=false;
+if(window.ResizeObserver){
+  new ResizeObserver(function(){
+    if(roPending)return;roPending=true;
+    requestAnimationFrame(function(){roPending=false;resize();});
+  }).observe(plate);
+}
+window.addEventListener("resize",resize);
+
+/* ---------- init ---------- */
+resize();
+selectMat(SAND);
+applyGrav(0);
+setBrush(5);
+if(mq&&mq.matches){reduceMotion=true;paused=true;}
+syncPauseBtn();
+updateStatus();
+render();
+if(!paused)start();
+})();
+</script>
+</body>
+</html>

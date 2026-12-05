@@ -21,7 +21,7 @@
 - Qwen4-статья с real sessions и таблица тестов с `MTP 4` опубликованы 5 декабря 2026.
 - Шаблон теста: `docs/test-template.md`, вне Hugo.
 - Старый `drafts/` — архив.
-- Showcase: draft в `site/content/{ru,en}/showcase/`, данные в `site/data/showcase.yaml`; в меню между Hardware и About, в normal build ссылка скрыта, в прод не входит. Подключены fluid/lighthouse/orbit/clock; lighthouse починен агентским циклом; sand/fluid-gen ещё требуют прохода.
+- Showcase: draft в `site/content/{ru,en}/showcase/`, данные в `site/data/showcase.yaml`; в меню между Hardware и About, в normal build ссылка скрыта, в прод не входит. Подключены fluid/lighthouse/sand/orbit/clock; fluid/lighthouse/orbit — агентские результаты; sand v4 подключён без финальной верификации; clock agent re-run в работе.
 
 ## Площадки
 

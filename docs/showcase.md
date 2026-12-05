@@ -24,11 +24,11 @@
 
 ## Статус генерации
 
-- **P1 Fluid Ink** — в драфте стоит готовый `navier/index.html`; свежая one-shot генерация Qwen4 дала чёрный canvas.
+- **P1 Fluid Ink** — агентский проход завершён, результат подключён (one-shot был чёрным).
 - **P2 The Last Lighthouse** — one-shot был чёрным; агентский цикл починил сцену и подключил результат.
-- **P3 Alchemy Sandbox** — one-shot работает, но выглядит слишком просто; пока не подключена.
+- **P3 Alchemy Sandbox** — агент сделал v4 «Transmutation Bench», но вышел за iteration budget до финальной верификации; v4 подключён.
 - **P4 Orbital Garden** — хороший one-shot результат, подключён.
-- **P5 Clockwork Orrery** — хороший one-shot результат, подключён.
+- **P5 Clockwork Orrery** — сейчас идёт повторный агентский проход; пока стоит one-shot результат.
 
 Сырые ответы и reasoning лежат в `temp/showcase-generated/`; артефакты агентского прохода — в `temp/showcase-agent/` (в git не входят).
 
