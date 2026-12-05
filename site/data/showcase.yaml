@@ -141,6 +141,8 @@ models:
     detail: "Strata · UD-Q4_K_XL · 16 GB V100"
     results:
       fluid: "/showcase/builds/fluid/qwen4-35b-a3b.html"
+      orbit: "/showcase/builds/orbit/qwen4-35b-a3b.html"
+      clock: "/showcase/builds/clock/qwen4-35b-a3b.html"
   - id: qwen38-27b
     label: "Qwen3.8 27B"
     detail: "llama.cpp · IQ3_S"

@@ -22,6 +22,18 @@
 
 Общий контракт: один self-contained HTML, без внешних библиотек/картинок/сети, интерактивность, responsive, high-DPI, `prefers-reduced-motion`, frame budget 16 ms, только HTML на выходе.
 
+## Статус генерации
+
+- **P1 Fluid Ink** — в драфте стоит готовый `navier/index.html`; свежая генерация Qwen4 дала чёрный canvas.
+- **P2 The Last Lighthouse** — генерация дала чёрный canvas; результата в драфте нет.
+- **P3 Alchemy Sandbox** — генерация работает, но выглядит слишком просто; пока не подключена.
+- **P4 Orbital Garden** — хороший результат, подключён.
+- **P5 Clockwork Orrery** — хороший результат, подключён.
+
+Сырые ответы и reasoning лежат в `temp/showcase-generated/` (в git не входят).
+
+Важно при проверке: headless-вкладка должна быть `Page.bringToFront` / видимой, иначе `requestAnimationFrame` не идёт и canvas выглядит пустым.
+
 ## Как добавить результат
 
 1. Сгенерировать HTML по промпту.
