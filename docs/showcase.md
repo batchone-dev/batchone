@@ -28,7 +28,7 @@
 - **P2 The Last Lighthouse** — one-shot был чёрным; агентский цикл починил сцену и подключил результат.
 - **P3 Alchemy Sandbox** — агент сделал v4 «Transmutation Bench», но вышел за iteration budget до финальной верификации; v4 подключён.
 - **P4 Orbital Garden** — хороший one-shot результат, подключён.
-- **P5 Clockwork Orrery** — сейчас идёт повторный агентский проход; пока стоит one-shot результат.
+- **P5 Clockwork Orrery** — свежий проход настоящего Qwen4-агента (`--provider strata`) завершён и подключён.
 
 Сырые ответы и reasoning лежат в `temp/showcase-generated/`; артефакты агентского прохода — в `temp/showcase-agent/` (в git не входят).
 
