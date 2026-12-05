@@ -21,6 +21,7 @@
 - Qwen4-статья с real sessions и таблица тестов с `MTP 4` опубликованы 5 декабря 2026.
 - Шаблон теста: `docs/test-template.md`, вне Hugo.
 - Старый `drafts/` — архив.
+- Showcase: draft в `site/content/{ru,en}/showcase/`, данные в `site/data/showcase.yaml`; в меню не добавлен, в прод не входит.
 
 ## Площадки
 

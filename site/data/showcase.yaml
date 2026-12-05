@@ -1,0 +1,155 @@
+# Showcase content: prompts and generated results.
+# The page is draft-only until the final models and results are ready.
+
+prompts:
+  - id: fluid
+    code: P1
+    label_en: "Fluid Ink"
+    label_ru: "Жидкие чернила"
+    tag_en: "Navier–Stokes · dye · vortices"
+    tag_ru: "Навье–Стокс · краска · вихри"
+    prompt: |
+      Create a single self-contained HTML experience called "Fluid Ink".
+
+      It is a real-time Navier–Stokes fluid simulation, not a decorative background. The canvas should feel like ink dropped into water: a stable velocity field, vorticity confinement, advected dye, soft bloom and a restrained palette that shifts with the pointer.
+
+      Interaction:
+      - drag or swipe anywhere to inject velocity and dye;
+      - Space pauses, C clears, R reseeds the palette;
+      - a compact control panel exposes viscosity, vorticity, bloom and brush size;
+      - pointer movement should affect the scene even before the first drag.
+
+      Visual direction: editorial, cinematic, near-black background, one warm accent and one cool accent. Fine grain, subtle trails, no neon rainbow. The UI should look like a scientific instrument, not a game HUD.
+
+      Output contract:
+      - one complete HTML document, inline CSS and JavaScript, no external URLs, images, fonts, libraries or network requests;
+      - full-viewport canvas; handle resize, devicePixelRatio, touch and reduced motion;
+      - use typed arrays and a fixed simulation budget; keep the frame loop under 16 ms on a mid-range GPU;
+      - pause the simulation when the document is hidden;
+      - include a short keyboard legend and a visible pause/reset control;
+      - return only the HTML file, starting with <!doctype html>. No markdown fences, no explanation.
+
+  - id: lighthouse
+    code: P2
+    label_en: "The Last Lighthouse"
+    label_ru: "Последний маяк"
+    tag_en: "atmosphere · light · sea"
+    tag_ru: "атмосфера · свет · море"
+    prompt: |
+      Create a single self-contained HTML experience called "The Last Lighthouse".
+
+      A weathered lighthouse stands on a basalt spur at blue hour. The sea moves below it, fog drifts through the rocks, stars appear, and a volumetric beam sweeps across the water. The scene should feel quiet, cold and cinematic rather than like a game level.
+
+      Interaction:
+      - moving the pointer slowly aims the lighthouse beam and changes the fog density;
+      - wheel or +/- zooms;
+      - click/tap sends a flare through the scene and briefly reveals the horizon;
+      - a small time control moves from blue hour to deep night;
+      - the beam should have a visible volumetric falloff, not a flat yellow polygon.
+
+      Visual direction: muted slate, sea green, warm sodium light, tiny stars, layered parallax, soft film grain. Use procedural shapes only; no photographs or external textures. A restrained title and one line of UI copy are enough.
+
+      Output contract:
+      - one complete HTML document with inline CSS and JavaScript; no external URLs, fonts, images or libraries;
+      - canvas 2D or WebGL; responsive full-viewport composition; high-DPI aware;
+      - keep the animation under 16 ms per frame; pause when hidden; respect prefers-reduced-motion;
+      - support touch and keyboard equivalents for the main interactions;
+      - return only the HTML file, starting with <!doctype html>. No markdown fences, no explanation.
+
+  - id: sand
+    code: P3
+    label_en: "Alchemy Sandbox"
+    label_ru: "Алхимическая песочница"
+    tag_en: "cellular automata · materials · play"
+    tag_ru: "клеточные автоматы · материалы · игра"
+    prompt: |
+      Create a single self-contained HTML experience called "Alchemy Sandbox".
+
+      It is a falling-sand cellular automaton with a small, readable set of materials: sand, water, stone, fire, acid and steam. Materials should interact in ways a player can discover: water puts out fire, acid dissolves stone slowly, fire boils water, steam rises and condenses. The grid should be large enough to build something, but still run at 60 fps.
+
+      Interaction:
+      - choose a material from a compact palette, then draw with the pointer;
+      - brush size and gravity controls;
+      - pause, step one frame, clear, and a "rule card" that explains interactions;
+      - the simulation should continue to look alive when idle (smoke, waves, sparks).
+
+      Visual direction: warm paper background, mineral colors, crisp 1–2 px cells, no gradients per particle. The interface should read like a printed lab card, not a dashboard.
+
+      Output contract:
+      - one complete HTML document with inline CSS and JavaScript; no external URLs, images, fonts or libraries;
+      - canvas 2D with a typed-array grid; responsive sizing to the available viewport;
+      - cap particle updates per frame and pause when hidden; respect reduced motion;
+      - keyboard shortcuts for pause, clear and brush size;
+      - return only the HTML file, starting with <!doctype html>. No markdown fences, no explanation.
+
+  - id: orbit
+    code: P4
+    label_en: "Orbital Garden"
+    label_ru: "Орбитальный сад"
+    tag_en: "gravity · trails · scale"
+    tag_ru: "гравитация · следы · масштаб"
+    prompt: |
+      Create a single self-contained HTML experience called "Orbital Garden".
+
+      A small gravitational system grows from a single star: planets, moons, an asteroid belt and occasional comets. Orbits should be physically plausible enough to feel coherent, but the priority is beauty: long exposure trails, bloom, subtle chromatic aberration and a sense of scale.
+
+      Interaction:
+      - drag to pan, wheel to zoom;
+      - click empty space to add a small mass, click a body to focus it;
+      - time speed control from pause to 8x;
+      - toggle labels and trails;
+      - a reset returns to the same seed, so the scene is reproducible.
+
+      Visual direction: deep indigo, warm star, desaturated planets, fine orbit lines, no cartoon icons. Use procedural circles and particles; no external images. Build a composition that looks good at both 1x and 4x zoom.
+
+      Output contract:
+      - one complete HTML document with inline CSS and JavaScript; no external URLs, fonts, images or libraries;
+      - canvas 2D or WebGL; high-DPI, responsive, pause when hidden;
+      - stable integration (semi-implicit Euler is fine) and a fixed simulation step; cap bodies and trail length;
+      - include keyboard controls and respect reduced motion;
+      - return only the HTML file, starting with <!doctype html>. No markdown fences, no explanation.
+
+  - id: clock
+    code: P5
+    label_en: "Clockwork Orrery"
+    label_ru: "Часовой планетарий"
+    tag_en: "mechanism · time · geometry"
+    tag_ru: "механизм · время · геометрия"
+    prompt: |
+      Create a single self-contained HTML experience called "Clockwork Orrery".
+
+      A tabletop mechanical orrery: brass rings, a central sun, planets on arms, a small moon, an escapement and visible gear teeth. It should look like a museum object that happens to be alive. The mechanism should move with the real time and be legible as a machine, not an abstract animation.
+
+      Interaction:
+      - drag to rotate the view; wheel to zoom;
+      - a cutaway toggle reveals the gear train and escapement;
+      - speed control from 1x to 120x, plus pause;
+      - hover a planet to reveal its name and orbital period;
+      - a reset returns the mechanism to the current time.
+
+      Visual direction: warm brass, graphite, ivory dial, deep green velvet background, thin engraved lines, soft shadows. Use SVG or canvas; no external images or 3D assets. Gears should look designed, with consistent teeth and sensible ratios.
+
+      Output contract:
+      - one complete HTML document with inline CSS and JavaScript; no external URLs, fonts, images or libraries;
+      - responsive, high-DPI, touch and keyboard support; pause when hidden; respect reduced motion;
+      - keep the rendering under 16 ms per frame; prefer SVG/canvas over a heavy 3D engine;
+      - return only the HTML file, starting with <!doctype html>. No markdown fences, no explanation.
+
+models:
+  - id: qwen4-35b-a3b
+    label: "Qwen4 35B-A3B"
+    detail: "Strata · UD-Q4_K_XL · 16 GB V100"
+    results:
+      fluid: "/showcase/builds/fluid/qwen4-35b-a3b.html"
+  - id: qwen38-27b
+    label: "Qwen3.8 27B"
+    detail: "llama.cpp · IQ3_S"
+    results: {}
+  - id: qwen38-flash-next
+    label: "Qwen3.8-Flash-Next"
+    detail: "Strata · GSQ-RCO"
+    results: {}
+  - id: qwen36-35b-a3b
+    label: "Qwen3.6 35B-A3B"
+    detail: "llama.cpp · UD-Q4_K_XL"
+    results: {}

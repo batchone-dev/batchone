@@ -1,0 +1,45 @@
+{{ define "main" }}
+{{ $lang := site.Language.Lang }}
+<header class="list-header showcase-header">
+  <h1>{{ .Title }}</h1>
+  {{ with .Content }}<div class="section-intro">{{ . }}</div>{{ end }}
+</header>
+
+<div class="showcase-app">
+  <div class="showcase-controls">
+    <div class="showcase-control-group">
+      <span class="showcase-control-label">Prompt</span>
+      <div class="showcase-buttons" role="group" aria-label="Prompt">
+        {{ range hugo.Data.showcase.prompts }}
+        <button type="button" class="showcase-button" data-prompt="{{ .id }}" title="{{ if eq $lang "ru" }}{{ .tag_ru }}{{ else }}{{ .tag_en }}{{ end }}">
+          <span class="showcase-key">{{ .code }}</span>
+          <span>{{ if eq $lang "ru" }}{{ .label_ru }}{{ else }}{{ .label_en }}{{ end }}</span>
+        </button>
+        {{ end }}
+      </div>
+    </div>
+    <div class="showcase-control-group">
+      <span class="showcase-control-label">Model</span>
+      <div class="showcase-buttons" role="group" aria-label="Model">
+        {{ range hugo.Data.showcase.models }}
+        <button type="button" class="showcase-button showcase-model" data-model="{{ .id }}" title="{{ .detail }}">{{ .label }}</button>
+        {{ end }}
+      </div>
+    </div>
+  </div>
+
+  <div class="showcase-stage">
+    <iframe id="showcase-frame" class="showcase-frame" title="Showcase result" sandbox="allow-scripts allow-pointer-lock" loading="lazy"></iframe>
+    <div id="showcase-empty" class="showcase-empty" hidden>
+      <p data-empty-en="This prompt has not been generated for this model yet."
+         data-empty-ru="Этот промпт для этой модели ещё не сгенерирован."></p>
+    </div>
+  </div>
+
+  <p class="showcase-meta" id="showcase-meta"></p>
+  <p class="showcase-note">Draft · one sample result is wired; the other prompts are ready to generate</p>
+</div>
+
+<script type="application/json" id="showcase-data">{{ hugo.Data.showcase | jsonify }}</script>
+<script src="{{ "js/showcase.js" | relURL }}" defer></script>
+{{ end }}

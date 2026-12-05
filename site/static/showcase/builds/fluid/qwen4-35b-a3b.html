@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Navier–Stokes — живая жидкость ( Jos Stam )</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #000; }
+  canvas { display: block; touch-action: none; cursor: crosshair; }
+  #ui {
+    position: fixed; top: 12px; left: 12px; z-index: 10;
+    background: rgba(13,15,20,.78); color: #cfd3da;
+    border: 1px solid rgba(255,255,255,.09); border-radius: 12px;
+    font: 12px/1.5 system-ui, sans-serif; backdrop-filter: blur(8px);
+    user-select: none; min-width: 210px;
+  }
+  #uiHead { display: flex; justify-content: space-between; align-items: center;
+    padding: 7px 10px; cursor: pointer; font-weight: 600; color: #e8ebf0; }
+  #uiHead button { background: none; border: none; color: #9aa1ad; cursor: pointer; font-size: 12px; }
+  #uiBody { padding: 2px 10px 10px; }
+  #ui.closed #uiBody { display: none; }
+  #ui label { display: flex; align-items: center; gap: 6px; margin: 6px 0; white-space: nowrap; }
+  #ui label span { flex: 0 0 86px; }
+  #ui input[type=range] { flex: 1; accent-color: #5b8cff; }
+  #ui b { flex: 0 0 40px; text-align: right; font-weight: 500; color: #9aa1ad; }
+  #ui .btns { display: flex; gap: 8px; margin-top: 8px; }
+  #ui .btns button {
+    flex: 1; background: rgba(255,255,255,.07); color: #cfd3da;
+    border: 1px solid rgba(255,255,255,.12); border-radius: 8px;
+    padding: 5px 0; cursor: pointer; font: inherit;
+  }
+  #ui .btns button:hover { background: rgba(255,255,255,.14); }
+  #stats { margin-top: 8px; color: #6d7480; font-variant-numeric: tabular-nums; }
+  #hint {
+    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+    color: rgba(255,255,255,.45); font: 12px system-ui, sans-serif;
+    pointer-events: none; text-align: center; z-index: 10;
+    transition: opacity 1s; text-shadow: 0 1px 3px #000;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="ui">
+  <div id="uiHead"><span>Жидкость — настройки</span><button id="collapseBtn">▾</button></div>
+  <div id="uiBody">
+    <label><span>Вихри</span><input type="range" id="vort" min="0" max="10" step="0.1" value="3"><b id="vortV">3.0</b></label>
+    <label><span>Вязкость</span><input type="range" id="visc" min="0" max="0.3" step="0.005" value="0.02"><b id="viscV">0.020</b></label>
+    <label><span>Кисть</span><input type="range" id="brush" min="2" max="10" step="1" value="4"><b id="brushV">4</b></label>
+    <label><span>Сохран. краски</span><input type="range" id="fade" min="980" max="999" step="1" value="996"><b id="fadeV">.996</b></label>
+    <label style="flex-direction:row"><input type="checkbox" id="bloom" checked><span style="flex:0 0 auto">Свечение (bloom)</span></label>
+    <div class="btns"><button id="pauseBtn">Пауза</button><button id="clearBtn">Очистить</button></div>
+    <div id="stats">—</div>
+  </div>
+</div>
+
+<div id="hint">Зажми кнопку мыши и веди — инжектируешь краску и скорость.<br>Пробел — пауза, C — очистить.</div>
+
+<script>
+"use strict";
+/*__SIM_CORE_START__*/
+// ============================================================================
+// Ядро симуляции: «стабильная жидкость» Jos Stam + vorticity confinement.
+// Чистые функции над типизированными массивами, БЕЗ обращения к DOM —
+// ядро извлекается из этого файла и гоняется в node-тесте (temp/test_core.js).
+//
+// Сетка с запасом (padded): внутренность 1..W, 1..H, граница — копия соседей
+// (условия Неймана / free-slip). Отражающие границы НЕ используются: они
+// ломают совместность дивергенции и проекции давления (поле разгоняется).
+// Единицы: h = 1, dt = 1 кадр, скорость в клетках/кадр.
+// ============================================================================
+
+function createSim(W, H) {
+  const stride = W + 2;
+  const size = stride * (H + 2);
+  const f = () => new Float32Array(size);
+  return {
+    W, H, stride, size,
+    u: f(), v: f(),          // скорость
+    u0: f(), v0: f(),        // буферы под адвекцию/диффузию
+    p: f(), div: f(),        // давление и дивергенция (проекция)
+    curl: f(),               // завихрённость
+    r: f(), g: f(), b: f(),  // краска (RGB-плотность)
+    r0: f(), g0: f(), b0: f(),
+    visc: 0.02,              // кинематическая вязкость
+    vort: 3,                 // сила vorticity confinement
+    fade: 0.996,             // затухание краски за кадр
+    dyeBlur: 0.025,          // лёгкое сглаживание краски
+    jacobi: (W * H > 45000) ? 12 : 16, // итераций Пуассона на проекцию
+    maxSpeed: 0.85,          // клэмп скорости (CFL < 1 клетки/кадр)
+    time: 0,
+  };
+}
+
+// Граница: копия соседней внутренней ячейки (углы — среднее). Для всех полей.
+function set_bnd(s, x) {
+  const W = s.W, H = s.H, stride = s.stride;
+  for (let i = 1; i <= W; i++) {
+    x[i] = x[i + stride];
+    x[i + (H + 1) * stride] = x[i + H * stride];
+  }
+  for (let j = 1; j <= H; j++) {
+    const row = j * stride;
+    x[row] = x[row + 1];
+    x[row + W + 1] = x[row + W];
+  }
+  x[0] = 0.5 * (x[1] + x[stride]);
+  x[(H + 1) * stride] = 0.5 * (x[1 + (H + 1) * stride] + x[H * stride]);
+  x[W + 1] = 0.5 * (x[W] + x[W + 1 + stride]);
+  x[W + 1 + (H + 1) * stride] = 0.5 * (x[W + (H + 1) * stride] + x[W + 1 + H * stride]);
+}
+
+// Дивергенция (разностная форма, коэф. 0.5) + Пуассон (Якоби, Нейман) +
+// вычитание градиента. Знак в Якоби КРИТИЧЕН: неподвижная точка итераций
+// 4p = Σсоседей − div  <=>  Δp = +div; с обратным знаком поправка не гасит,
+// а накачивает дивергенцию (численно: энергия ×39 за 5 проекций вместо ×0.6).
+// Отражающие границы не используются: ломают совместность D и G.
+function project(s) {
+  const W = s.W, H = s.H, stride = s.stride;
+  const u = s.u, v = s.v, p = s.p, div = s.div;
+  p.fill(0);
+  for (let j = 1; j <= H; j++) {
+    const row = j * stride;
+    for (let i = 1; i <= W; i++) {
+      const k = row + i;
+      div[k] = 0.5 * ((u[k + 1] - u[k - 1]) + (v[k + stride] - v[k - stride]));
+    }
+  }
+  set_bnd(s, div);
+  for (let it = 0; it < s.jacobi; it++) {
+    for (let j = 1; j <= H; j++) {
+      const row = j * stride;
+      for (let i = 1; i <= W; i++) {
+        const k = row + i;
+        p[k] = (p[k - 1] + p[k + 1] + p[k - stride] + p[k + stride] - div[k]) * 0.25;
+      }
+    }
+    set_bnd(s, p); // Нейман на границе
+  }
+  for (let j = 1; j <= H; j++) {
+    const row = j * stride;
+    for (let i = 1; i <= W; i++) {
+      const k = row + i;
+      u[k] -= 0.5 * (p[k + 1] - p[k - 1]);
+      v[k] -= 0.5 * (p[k + stride] - p[k - stride]);
+    }
+  }
+  set_bnd(s, u); set_bnd(s, v);
+}
+
+// Полулагранжева адвекция с билинейной интерполяцией.
+// d — приёмник, d0 — источник, (u, v) — поле скоростей.
+function advect(s, d, d0, u, v, dt) {
+  const W = s.W, H = s.H, stride = s.stride;
+  const xmax = W + 0.5, ymax = H + 0.5;
+  for (let j = 1; j <= H; j++) {
+    const row = j * stride;
+    for (let i = 1; i <= W; i++) {
+      const k = row + i;
+      let x = i - dt * u[k];
+      let y = j - dt * v[k];
+      if (x < 0.5) x = 0.5; else if (x > xmax) x = xmax;
+      if (y < 0.5) y = 0.5; else if (y > ymax) y = ymax;
+      const i0 = x | 0, j0 = y | 0;
+      const i1 = i0 + 1, j1 = j0 + 1;
+      const s1 = x - i0, t1 = y - j0, s0 = 1 - s1, t0 = 1 - t1;
+      const r0 = j0 * stride, r1 = j1 * stride;
+      d[k] = s0 * (t0 * d0[i0 + r0] + t1 * d0[i0 + r1]) +
+             s1 * (t0 * d0[i1 + r0] + t1 * d0[i1 + r1]);
+    }
+  }
+  set_bnd(s, d);
+}
+
+// Явная диффузия (Гauss–Seidel), a = visc при h = dt = 1.
+function diffuse(s, x, x0, a, iters) {
+  if (a <= 0) { x.set(x0); return; }
+  const W = s.W, H = s.H, stride = s.stride;
+  const den = 1 + 4 * a;
+  for (let it = 0; it < iters; it++) {
+    for (let j = 1; j <= H; j++) {
+      const row = j * stride;
+      for (let i = 1; i <= W; i++) {
+        const k = row + i;
+        x[k] = (x0[k] + a * (x[k - 1] + x[k + 1] + x[k - stride] + x[k + stride])) / den;
+      }
+    }
+    set_bnd(s, x);
+  }
+}
+
+// Vorticity confinement: ω = curl(v); N = ∇|ω| / |∇|ω||;
+// F = eps * (N × ω)  =>  fx = eps*Ny*ω, fy = -eps*Nx*ω.
+// Классическая формула рассчитана на силу, умноженную на dt; здесь dt = 1 кадр,
+// поэтому берём практический коэффициент eps = 0.2 * s.vort и жёсткий клэмп
+// силы — иначе завихрённости разгоняют поле.
+function vorticityConfinement(s) {
+  if (s.vort <= 0) return;
+  const W = s.W, H = s.H, stride = s.stride;
+  const u = s.u, v = s.v, curl = s.curl;
+  for (let j = 1; j <= H; j++) {
+    const row = j * stride;
+    for (let i = 1; i <= W; i++) {
+      const k = row + i;
+      curl[k] = 0.5 * ((v[k + 1] - v[k - 1]) - (u[k + stride] - u[k - stride]));
+    }
+  }
+  set_bnd(s, curl);
+  const eps = 0.2 * s.vort, FMAX = 0.08;
+  for (let j = 2; j < H; j++) { // без приграничного кольца — иначе артефакты у стен
+    const row = j * stride;
+    for (let i = 2; i < W; i++) {
+      const k = row + i;
+      const dx = 0.5 * (Math.abs(curl[k + 1]) - Math.abs(curl[k - 1]));
+      const dy = 0.5 * (Math.abs(curl[k + stride]) - Math.abs(curl[k - stride]));
+      const len = Math.sqrt(dx * dx + dy * dy) + 1e-6;
+      let fx = eps * (dy / len) * curl[k];
+      let fy = eps * (-dx / len) * curl[k];
+      if (fx > FMAX) fx = FMAX; else if (fx < -FMAX) fx = -FMAX;
+      if (fy > FMAX) fy = FMAX; else if (fy < -FMAX) fy = -FMAX;
+      u[k] += fx;
+      v[k] += fy;
+    }
+  }
+}
+
+// Жёсткий потолок скорости: держит CFL < 1 клетки/кадр.
+function clampVel(s) {
+  const W = s.W, H = s.H, stride = s.stride, u = s.u, v = s.v;
+  const ms = s.maxSpeed, ms2 = ms * ms;
+  for (let j = 1; j <= H; j++) {
+    const row = j * stride;
+    for (let i = 1; i <= W; i++) {
+      const k = row + i;
+      const uu = u[k], vv = v[k];
+      const m2 = uu * uu + vv * vv;
+      if (m2 > ms2) {
+        const f = ms / Math.sqrt(m2);
+        u[k] = uu * f; v[k] = vv * f;
+      }
+    }
+  }
+}
+
+// Сплэт: гауссово пятно скорости (fx, fy) и краски (cr, cg, cb) в точке (gx, gy).
+function splat(s, gx, gy, fx, fy, cr, cg, cb, radius, amt) {
+  const W = s.W, H = s.H, stride = s.stride;
+  const R = Math.max(1, radius), R2 = R * R;
+  const i0 = Math.max(1, Math.floor(gx - R - 1)), i1 = Math.min(W, Math.ceil(gx + R + 1));
+  const j0 = Math.max(1, Math.floor(gy - R - 1)), j1 = Math.min(H, Math.ceil(gy + R + 1));
+  for (let j = j0; j <= j1; j++) {
+    const row = j * stride;
+    for (let i = i0; i <= i1; i++) {
+      const k = row + i;
+      const dx = i - gx, dy = j - gy;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > R2) continue;
+      const w = Math.exp(-3 * d2 / R2);
+      s.u[k] += fx * w;
+      s.v[k] += fy * w;
+      s.r[k] += cr * amt * w;
+      s.g[k] += cg * amt * w;
+      s.b[k] += cb * amt * w;
+    }
+  }
+}
+
+// Затухание + лёгкое размытие краски ( против «ступеньек» на грубой сетке ).
+function fadeBlurDye(s) {
+  const W = s.W, H = s.H, stride = s.stride, f = s.fade, w = s.dyeBlur;
+  const chans = [[s.r, s.r0], [s.g, s.g0], [s.b, s.b0]];
+  for (const [x, x0] of chans) {
+    for (let k = 0; k < s.size; k++) x[k] *= f;
+    if (w > 0) {
+      x0.set(x);
+      for (let j = 1; j <= H; j++) {
+        const row = j * stride;
+        for (let i = 1; i <= W; i++) {
+          const k = row + i;
+          const avg = 0.25 * (x0[k - 1] + x0[k + 1] + x0[k - stride] + x0[k + stride]);
+          x[k] = x0[k] + w * (avg - x0[k]);
+        }
+      }
+      set_bnd(s, x);
+    }
+  }
+}
+
+// Один кадр: силы уже налиты в u, v вызывающим кодом (splat / мышь).
+// Клэмп скорости СТОИТ перед адвекцией (гарантия CFL для бэктрейса) и
+// повторяется после второй проекции (invariant на границе кадра).
+function stepSim(s) {
+  vorticityConfinement(s);                       // 1. завихрённости
+  if (s.visc > 0) {                              // 2. вязкая диффузия
+    s.u0.set(s.u); s.v0.set(s.v);
+    diffuse(s, s.u, s.u0, s.visc, 6);
+    diffuse(s, s.v, s.v0, s.visc, 6);
+  }
+  project(s);                                    // 3. проекция перед адвекцией
+  clampVel(s);                                   // 4. CFL-клэмп перед бэктрейсом
+  s.u0.set(s.u); s.v0.set(s.v);
+  advect(s, s.u, s.u0, s.u0, s.v0, 1);           // 5. адвекция скорости самой собой
+  advect(s, s.v, s.v0, s.u0, s.v0, 1);
+  project(s);                                    // 6. проекция после адвекции
+  clampVel(s);
+  s.r0.set(s.r); s.g0.set(s.g); s.b0.set(s.b);   // 7. краска
+  advect(s, s.r, s.r0, s.u, s.v, 1);
+  advect(s, s.g, s.g0, s.u, s.v, 1);
+  advect(s, s.b, s.b0, s.u, s.v, 1);
+  fadeBlurDye(s);
+  s.time++;
+}
+
+function maxSpeedOf(s) {
+  let m = 0;
+  const W = s.W, H = s.H, stride = s.stride;
+  for (let j = 1; j <= H; j++) {
+    const row = j * stride;
+    for (let i = 1; i <= W; i++) {
+      const k = row + i;
+      const m2 = s.u[k] * s.u[k] + s.v[k] * s.v[k];
+      if (m2 > m) m = m2;
+    }
+  }
+  return Math.sqrt(m);
+}
+
+function energyOf(s) {
+  let e = 0;
+  const W = s.W, H = s.H, stride = s.stride;
+  for (let j = 1; j <= H; j++) {
+    const row = j * stride;
+    for (let i = 1; i <= W; i++) {
+      const k = row + i;
+      e += s.u[k] * s.u[k] + s.v[k] * s.v[k];
+    }
+  }
+  return e;
+}
+
+function countNonFinite(s) {
+  let n = 0;
+  for (let k = 0; k < s.size; k++) {
+    if (!isFinite(s.u[k]) || !isFinite(s.v[k]) ||
+        !isFinite(s.r[k]) || !isFinite(s.g[k]) || !isFinite(s.b[k])) n++;
+  }
+  return n;
+}
+
+function resetFields(s) {
+  s.u.fill(0); s.v.fill(0); s.u0.fill(0); s.v0.fill(0);
+  s.p.fill(0); s.div.fill(0); s.curl.fill(0);
+  s.r.fill(0); s.g.fill(0); s.b.fill(0);
+  s.r0.fill(0); s.g0.fill(0); s.b0.fill(0);
+}
+
+// ---------------------------------------------------------------------------
+// Встроенный самотест (без DOM): вызывается из node или консоли браузера.
+// A) 5 применений проекции к одному полю не должны наращивать энергию.
+// B) 1500 кадров при МАХ завихрённости + непрерывных сплэтах: нет NaN,
+//    скорость под клэмпом, энергия ограничена.
+// ---------------------------------------------------------------------------
+function selfTest() {
+  const out = {};
+  let seed = 987654321;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+
+  // A: устойчивость проекции
+  const s = createSim(64, 48);
+  for (let k = 0; k < s.size; k++) { s.u[k] = rnd() - 0.5; s.v[k] = rnd() - 0.5; }
+  const Es = [energyOf(s)];
+  for (let t = 0; t < 5; t++) { project(s); Es.push(energyOf(s)); }
+  out.projEnergy = Es.map(e => +e.toFixed(4));
+  out.projGain = Es[5] / Es[0];
+
+  // B: длинный прогон
+  const s2 = createSim(96, 64);
+  s2.vort = 10; s2.visc = 0.02; s2.fade = 0.99;
+  for (let f = 0; f < 1500; f++) {
+    const gx = 48 + 30 * Math.sin(f * 0.05);
+    const gy = 32 + 20 * Math.cos(f * 0.043);
+    splat(s2, gx, gy,
+      1.5 * Math.cos(f * 0.05 + 1), -1.5 * Math.sin(f * 0.043),
+      0.5, 0.2, 0.8, 4, 0.3);
+    stepSim(s2);
+  }
+  out.maxSpeed = +maxSpeedOf(s2).toFixed(4);
+  out.energyEnd = +energyOf(s2).toFixed(2);
+  out.nonFinite = countNonFinite(s2);
+  let dyeMax = 0;
+  for (let k = 0; k < s2.size; k++) if (s2.r[k] > dyeMax) dyeMax = s2.r[k];
+  out.dyeMax = +dyeMax.toFixed(2);
+
+  out.pass = out.projGain < 1.02 && out.nonFinite === 0 &&
+             out.maxSpeed <= s2.maxSpeed + 1e-3 && out.energyEnd < 1e7;
+  return out;
+}
+/*__SIM_CORE_END__*/
+</script>
+
+<script>
+"use strict";
+// ============================================================================
+// Приложение: DOM, ввод мыши/сенсора, рендер, UI. Ядро — выше (чистое).
+// ============================================================================
+
+window.__errs = [];
+window.addEventListener("error", (e) => window.__errs.push(String(e.message)));
+
+const CELL = 7;            // размер клетки в CSS-пикселях
+const FORCE_GAIN = 0.25;   // мышиные пиксели -> скорость
+const DYE_AMT = 0.35;      // краска на один сэмпл сплэта
+const EXPOSURE = 2.2;      // тонмаппинг краски в цвет
+
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
+const off = document.createElement("canvas");
+const offCtx = off.getContext("2d");
+
+let sim = null;
+let img = null;            // ImageData разрешения сетки
+let cssW = 0, cssH = 0;
+let dpr = Math.min(window.devicePixelRatio || 1, 2);
+let paused = false;
+let fps = 60;
+let stepCount = 0;
+
+// ---- UI --------------------------------------------------------------------
+const $ = (id) => document.getElementById(id);
+const uiVort = $("vort"), uiVisc = $("visc"), uiBrush = $("brush"),
+      uiFade = $("fade"), uiBloom = $("bloom");
+
+function syncUI() {
+  $("vortV").textContent = (+uiVort.value).toFixed(1);
+  $("viscV").textContent = (+uiVisc.value).toFixed(3);
+  $("brushV").textContent = uiBrush.value;
+  $("fadeV").textContent = (uiFade.value / 1000).toFixed(3);
+  if (sim) {
+    sim.vort = +uiVort.value;
+    sim.visc = +uiVisc.value;
+    sim.fade = +uiFade.value / 1000;
+  }
+}
+[uiVort, uiVisc, uiFade].forEach(el => el.addEventListener("input", syncUI));
+uiBloom.addEventListener("change", () => {});
+$("collapseBtn").addEventListener("click", (e) => { e.stopPropagation(); $("ui").classList.toggle("closed"); });
+$("uiHead").addEventListener("click", () => $("ui").classList.toggle("closed"));
+$("pauseBtn").addEventListener("click", togglePause);
+$("clearBtn").addEventListener("click", clearAll);
+
+function togglePause() {
+  paused = !paused;
+  $("pauseBtn").textContent = paused ? "Продолжить" : "Пауза";
+}
+function clearAll() { if (sim) resetFields(sim); }
+
+window.addEventListener("keydown", (e) => {
+  if (e.code === "Space") { e.preventDefault(); togglePause(); }
+  else if (e.code === "KeyC") clearAll();
+});
+
+// ---- Размер и сетка ---------------------------------------------------------
+function buildSim() {
+  cssW = window.innerWidth;
+  cssH = window.innerHeight;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+  canvas.style.width = cssW + "px";
+  canvas.style.height = cssH + "px";
+
+  let W = Math.round(cssW / CELL), H = Math.round(cssH / CELL);
+  const MAXC = 60000;
+  if (W * H > MAXC) {
+    const k = Math.sqrt(MAXC / (W * H));
+    W = Math.round(W * k); H = Math.round(H * k);
+  }
+  W = Math.max(64, Math.min(W, 340));
+  H = Math.max(64, Math.min(H, 340));
+
+  sim = createSim(W, H);
+  syncUI();
+  off.width = W; off.height = H;
+  img = offCtx.createImageData(W, H);
+  const d = img.data;
+  for (let i = 3; i < d.length; i += 4) d[i] = 255;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+}
+
+let resizeTimer = 0;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(buildSim, 200);
+});
+
+// ---- Ввод (указатели: мышь + тач, мультитач) --------------------------------
+const pointers = new Map(); // id -> {x, y, hueOff}
+let hintHidden = false;
+
+function cellPx() { return cssW / sim.W; }
+
+function hsl2rgb(h) { // h в [0,1), фикс. S/L
+  const f = (n) => {
+    const k = (n + h * 12) % 12;
+    return 0.5 - 0.5 * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+  };
+  return [f(0), f(8), f(4)];
+}
+
+function injectAt(px, py, nx, ny) {
+  // из CSS-пикселей в координаты сетки; сплэты вдоль отрезка (быстрый драг
+  // не должен превращаться в пунктир)
+  const cp = cellPx();
+  const R = +uiBrush.value;
+  const dx = nx - px, dy = ny - py;
+  const distCss = Math.hypot(dx, dy);
+  const steps = Math.max(1, Math.min(10, Math.ceil(distCss / (R * cp * 0.6))));
+  const hue = ((injectAt._hue || 0) + sim.time * 0.004) % 1;
+  const [cr, cg, cb] = hsl2rgb(hue);
+  for (let t = 1; t <= steps; t++) {
+    const f = t / steps;
+    const gx = (px + dx * f) / cp + 0.5;
+    const gy = (py + dy * f) / cp + 0.5;
+    splat(sim, gx, gy,
+      dx * FORCE_GAIN / steps / cp, dy * FORCE_GAIN / steps / cp,
+      cr, cg, cb, R, DYE_AMT);
+  }
+}
+
+canvas.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, hueOff: Math.random() });
+  injectAt._hue = Math.random();
+  const cp = cellPx();
+  const hue = injectAt._hue;
+  const [cr, cg, cb] = hsl2rgb(hue);
+  splat(sim, e.clientX / cp + 0.5, e.clientY / cp + 0.5, 0, 0, cr, cg, cb, +uiBrush.value, 0.5);
+  if (!hintHidden) { hintHidden = true; $("hint").style.opacity = "0"; }
+});
+
+canvas.addEventListener("pointermove", (e) => {
+  const p = pointers.get(e.pointerId);
+  if (!p) return;
+  e.preventDefault();
+  injectAt._hue = p.hueOff;
+  injectAt(p.x, p.y, e.clientX, e.clientY);
+  p.x = e.clientX; p.y = e.clientY;
+});
+
+function endPointer(e) { pointers.delete(e.pointerId); }
+canvas.addEventListener("pointerup", endPointer);
+canvas.addEventListener("pointercancel", endPointer);
+canvas.addEventListener("pointerleave", endPointer);
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+// ---- Рендер ------------------------------------------------------------------
+function tone(d) { // мягкий тонмаппинг, без жёсткого клиппинга
+  const x = d * EXPOSURE;
+  return (x / (1 + x)) * 255;
+}
+
+function render() {
+  const W = sim.W, H = sim.H, stride = sim.stride;
+  const r = sim.r, g = sim.g, b = sim.b;
+  const data = img.data;
+  let p = 0, sum = 0, cnt = 0, mx = 0;
+  for (let j = 1; j <= H; j++) {
+    const row = j * stride;
+    for (let i = 1; i <= W; i++) {
+      const k = row + i;
+      const rr = tone(r[k]), gg = tone(g[k]), bb = tone(b[k]);
+      data[p] = rr; data[p + 1] = gg; data[p + 2] = bb;
+      p += 4;
+      if ((i & 7) === 0) { // прореженная статистика для отладки
+        const l = (rr + gg + bb) / 3;
+        sum += l; cnt++;
+        if (l > mx) mx = l;
+      }
+    }
+  }
+  window.__lastRender = { mean: sum / Math.max(1, cnt), max: mx, t: performance.now() };
+
+  offCtx.putImageData(img, 0, 0);
+  const cw = canvas.width, ch = canvas.height;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
+  ctx.filter = "none";
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, cw, ch);
+  ctx.drawImage(off, 0, 0, cw, ch);
+  if (uiBloom.checked) {
+    ctx.filter = "blur(" + ((cw / W) * 1.3).toFixed(1) + "px)";
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.55;
+    ctx.drawImage(off, 0, 0, cw, ch);
+    ctx.filter = "none";
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ---- Главный цикл (фикс. шаг 60 Гц, рендер на каждом rAF) --------------------
+let last = performance.now(), acc = 0;
+const STEP = 1 / 60;
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  let dt = (now - last) / 1000;
+  last = now;
+  if (dt > 0.25) dt = 0.25;
+  fps += (1 / Math.max(dt, 1e-4) - fps) * 0.05;
+
+  if (!paused && sim) {
+    acc += dt;
+    let n = 0;
+    while (acc >= STEP && n < 3) {
+      stepSim(sim);
+      stepCount++;
+      if (stepCount % 240 === 0 && countNonFinite(sim) > 0) resetFields(sim); // страж
+      acc -= STEP;
+      n++;
+    }
+    if (n === 3) acc = 0; // не копим долг после фризов
+  }
+  if (sim) render();
+  $("stats").textContent = sim ? (sim.W + "×" + sim.H + " · " + Math.round(fps) + " fps") : "—";
+}
+
+document.addEventListener("visibilitychange", () => { last = performance.now(); acc = 0; });
+
+// ---- Отладочные крючки (см. навык canvas-fluid-sim) ---------------------------
+window.__navier = {
+  get sim() { return sim; },
+  createSim, stepSim, splat, project, selfTest, resetFields, render,
+};
+window.__simDebug = () => ({
+  fps: Math.round(fps),
+  grid: sim ? [sim.W, sim.H] : null,
+  maxSpeed: sim ? +maxSpeedOf(sim).toFixed(4) : null,
+  energy: sim ? +energyOf(sim).toFixed(3) : null,
+  nonFinite: sim ? countNonFinite(sim) : null,
+  pointers: pointers.size,
+  paused,
+  lastRender: window.__lastRender || null,
+});
+window.__simSelfTest = () => selfTest();
+
+// ---- Старт ---------------------------------------------------------------------
+buildSim();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

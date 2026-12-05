@@ -1,0 +1,17 @@
+{{ define "main" }}
+{{ $lang := site.Language.Lang }}
+<header class="list-header">
+  <h1>{{ .Title }}</h1>
+  {{ with .Content }}<div class="section-intro">{{ . }}</div>{{ end }}
+</header>
+<p class="showcase-back"><a href="{{ "/showcase/" | relLangURL }}">← Showcase</a></p>
+<div class="showcase-prompt-list">
+  {{ range hugo.Data.showcase.prompts }}
+  <article class="showcase-prompt-item">
+    <h2><span class="showcase-key">{{ .code }}</span> {{ if eq $lang "ru" }}{{ .label_ru }}{{ else }}{{ .label_en }}{{ end }}</h2>
+    <p class="showcase-prompt-tag">{{ if eq $lang "ru" }}{{ .tag_ru }}{{ else }}{{ .tag_en }}{{ end }}</p>
+    <pre class="showcase-prompt-full">{{ .prompt }}</pre>
+  </article>
+  {{ end }}
+</div>
+{{ end }}
