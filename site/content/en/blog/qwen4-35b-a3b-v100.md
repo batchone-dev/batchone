@@ -1,6 +1,7 @@
 ---
 title: "Qwen4-35B-A3B on a V100: llama.cpp and Strata"
 date: 2026-12-04
+lastmod: 2026-12-05
 description: "First Qwen4-35B-A3B UD-Q4_K_XL measurements on a 16 GB V100: prefill and decode to 260K with MTP and engram. Not final."
 tags: ["qwen4", "v100", "local-llm", "strata", "llama-cpp"]
 draft: false
@@ -46,6 +47,21 @@ Values are tokens per second. Prefill is the cold prefix; decode is at the same 
 - **100 tok/s.** The code target is met: Strata holds about 102 tok/s even at 260K. Prose is 62–70 tok/s, which is a different conversation.
 - **MTP.** At 32K acceptance is almost identical: 59.8% in code for llama.cpp and 59.3% for Strata; in prose 27.4% and 22.1%. The speed gap is not an MTP story; it is prefill and expert handling.
 
+## Real sessions
+
+Beyond `bench.py`, we let the model work. Four main sessions, each with 100+ requests, are real tasks, code and games rather than a synthetic prefix:
+
+| Session | Start | Build | Requests | Max context | Decode median | Decode max |
+|---|---:|---|---:|---:|---:|---:|
+| `serve-user` | 04.12 15:38 | `strata_qwen4` | 368 | 254,640 | 86.7 | 160.2 |
+| `perf-1m-kvres256` | 04.12 18:30 | `strata_qwen4_perf` | 182 | 521,408 | 96.1 | 155.7 |
+| `perf2-1m` | 04.12 23:56 | `strata_qwen4_perf2` | 534 | 786,073 | 91.1 | 148.4 |
+| `perf3-1024` | 05.12 04:16 | `strata_qwen4_perf3` | 180 | 560,261 | 95.8 | 155.3 |
+
+These are builds from **open, unmerged PRs**. The builds and versions differ, so the rows are not strictly comparable: `perf2-1m` ran at 786K rather than 250–520K, and its 91.1 is a different regime. The overall shift is still visible: at a similar context, median decode rose from 86.7 at lunch to 95.8 by the night build, while maxima stayed around 148–160 tok/s.
+
+One more run, `perf-512k`, was a five-request smoke test and is not in this table. The raw request rows and summaries are in the [HF dataset](https://huggingface.co/datasets/BatchOne/v100-inference-bench).
+
 ## Why Strata is faster
 
 Qwen4 is not an ordinary transformer: three of every four layers run Gated DeltaNet, and the fourth uses Qwen Sparse Attention with a 512-block indexer. In llama.cpp this architecture runs through the generic CUDA path with CPU-offloaded experts; Strata has dedicated kernels, `q4_lite` and an automatic expert cache. That is also why prefill stays flat: linear attention does not pay for context growth the way full attention does.
@@ -57,14 +73,15 @@ The 16 GB V100 is still the limit: 36 GB of weights do not fit in VRAM, so exper
 - Strata 0.1.73 and PR 7774 are not final; the numbers may move.
 - llama.cpp is Unsloth b12966, CUDA12 legacy, not the freshest nightly.
 - One repeat, no min/avg/max spread; the table needs at least three.
-- Strata's 260K run came after a failed 262K attempt; the 1M context was not tested.
+- Strata's 260K run came after a failed 262K attempt; real sessions reached 786K, but on a 1M config with `--kv-resident 262144`, not a clean 1M window.
 - The comparison is not perfectly fair: KV and MTP settings differ. But both run the same quant on the same card.
 
 ## What comes next
 
-Wait for the final Strata build, repeat each measurement three times, add 512K and 1M, check quality on long context and MTP acceptance at 260K. Then the numbers go into the main test table, followed by a separate piece on where llama.cpp is still usable and where a specialised engine is the only option.
+Wait for the merged/open-PR final Strata build, repeat each measurement three times, add 512K and 1M, and check quality on long context. Then the numbers go into the main test table, followed by a separate piece on where llama.cpp is still usable and where a specialised engine is the only option.
 
 ## Links
 
 - Qwen4-35B-A3B: https://huggingface.co/Qwen/Qwen4-35B-A3B
 - Unsloth GGUF: https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF
+- Request-level data: https://huggingface.co/datasets/BatchOne/v100-inference-bench
