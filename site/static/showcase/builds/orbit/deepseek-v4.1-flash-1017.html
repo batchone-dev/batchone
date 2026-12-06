@@ -1,0 +1,2904 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#04050c">
+<meta name="description" content="Orbital Garden — a procedural gravitational system: one warm star, worlds, moons, a dust belt and passing comets, rendered as a long-exposure study.">
+<title>Orbital Garden</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --bg:#04050c;
+    --ink:#e7e9f6;
+    --ink-soft:rgba(226,230,246,.72);
+    --dim:rgba(199,206,234,.44);
+    --faint:rgba(170,180,220,.22);
+    --line:rgba(163,174,225,.14);
+    --warm:#f1c193;
+    --warm-bright:#ffd8ac;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --mono: "SFMono-Regular", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--sans);
+    overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+  #stage{
+    position:fixed;
+    inset:0;
+    display:block;
+    width:100%;
+    height:100%;
+    touch-action:none;
+    cursor:crosshair;
+    outline:none;
+  }
+  .hud{
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  /* ---------- identity ---------- */
+  .brand{
+    position:absolute;
+    top:clamp(20px,3.4vh,36px);
+    left:clamp(18px,3vw,40px);
+    animation:uiFade 1.6s ease .2s both;
+  }
+  .title-row{display:flex;align-items:center;gap:11px}
+  .mark{
+    width:5px;height:5px;border-radius:50%;
+    background:var(--warm);
+    box-shadow:0 0 10px 2px rgba(241,193,147,.5);
+    flex:none;
+  }
+  h1{
+    margin:0;
+    font:500 11px/1 var(--sans);
+    letter-spacing:.46em;
+    text-transform:uppercase;
+    color:rgba(238,240,250,.94);
+    white-space:nowrap;
+  }
+  .meta{
+    margin-top:11px;
+    font:10px/1.8 var(--mono);
+    letter-spacing:.17em;
+    text-transform:uppercase;
+    color:rgba(199,206,234,.52);
+    white-space:nowrap;
+  }
+  .meta.dim{color:rgba(190,198,230,.37);margin-top:1px}
+  /* ---------- hints ---------- */
+  .hints{
+    position:absolute;
+    top:clamp(20px,3.4vh,36px);
+    right:clamp(18px,3vw,40px);
+    text-align:right;
+    font:9px/2.15 var(--mono);
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    color:rgba(190,198,228,.42);
+    animation:uiFade 1.8s ease .4s both;
+  }
+  .hints .row span{
+    color:rgba(232,235,249,.7);
+    margin-right:9px;
+  }
+  .hints .keys{
+    margin-top:12px;
+    padding-top:11px;
+    border-top:1px solid rgba(163,174,225,.1);
+    color:rgba(190,198,228,.36);
+    font-size:8.5px;
+    letter-spacing:.12em;
+  }
+  kbd{
+    font:inherit;
+    color:rgba(234,237,250,.72);
+    border:1px solid rgba(180,190,235,.18);
+    border-radius:2px;
+    padding:1px 4px;
+    margin:0 3px 0 8px;
+    letter-spacing:.08em;
+  }
+  kbd:first-child{margin-left:0}
+  /* ---------- selection readout ---------- */
+  .readout{
+    position:absolute;
+    right:clamp(18px,3vw,40px);
+    bottom:clamp(100px,13vh,124px);
+    left:auto;
+    top:auto;
+    width:222px;
+    opacity:0;
+    visibility:hidden;
+    transform:translateY(7px);
+    transition:opacity .55s ease, transform .55s cubic-bezier(.2,.7,.2,1), visibility .55s;
+    font:9.5px/1.7 var(--mono);
+    letter-spacing:.13em;
+    text-transform:uppercase;
+    color:rgba(209,216,240,.66);
+    text-shadow:0 1px 8px rgba(2,4,10,.7);
+    background:linear-gradient(180deg, rgba(10,12,25,.72), rgba(5,7,15,.82));
+    border:1px solid rgba(162,174,225,.13);
+    border-radius:2px;
+    padding:13px 15px 11px;
+    box-shadow:0 18px 48px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.03);
+    backdrop-filter:blur(12px) saturate(110%);
+    -webkit-backdrop-filter:blur(12px) saturate(110%);
+  }
+  .readout.on{opacity:1;visibility:visible;transform:none}
+  .readout .kicker{
+    font-size:8.5px;
+    letter-spacing:.24em;
+    color:rgba(241,193,147,.62);
+    margin-bottom:7px;
+  }
+  .readout .name{
+    font:400 17px/1.2 var(--sans);
+    letter-spacing:.26em;
+    color:rgba(240,242,252,.94);
+    margin-bottom:11px;
+  }
+  .readout .rows{border-top:1px solid var(--line)}
+  .readout .row{
+    display:flex;
+    justify-content:space-between;
+    gap:14px;
+    padding:5px 0;
+    border-bottom:1px solid rgba(163,174,225,.075);
+  }
+  .readout .row b{
+    font-weight:400;
+    color:rgba(222,227,245,.7);
+    letter-spacing:.08em;
+    font-variant-numeric:tabular-nums;
+  }
+  .readout .hint{
+    margin-top:11px;
+    font-size:8px;
+    letter-spacing:.2em;
+    color:rgba(180,188,222,.26);
+  }
+  /* ---------- scale ---------- */
+  .scale{
+    position:absolute;
+    left:clamp(18px,3vw,40px);
+    bottom:clamp(96px,13vh,126px);
+    width:156px;
+    font:9px/1.6 var(--mono);
+    letter-spacing:.18em;
+    text-transform:uppercase;
+    color:rgba(190,198,228,.4);
+    animation:uiFade 2s ease .7s both;
+  }
+  .scale .head{
+    display:flex;
+    justify-content:space-between;
+    gap:10px;
+    margin-bottom:8px;
+  }
+  .scale .head b{
+    font-weight:400;
+    color:rgba(228,232,247,.62);
+    font-variant-numeric:tabular-nums;
+  }
+  .scale .bar{
+    position:relative;
+    height:8px;
+    border-bottom:1px solid rgba(196,205,240,.37);
+    width:148px;
+  }
+  .scale .bar::before,.scale .bar::after{
+    content:"";
+    position:absolute;
+    bottom:-2px;
+    width:1px;
+    height:5px;
+    background:rgba(196,205,240,.44);
+  }
+  .scale .bar::before{left:0}
+  .scale .bar::after{right:0}
+  .scale .bar i{
+    position:absolute;
+    left:0;bottom:-4px;height:3px;
+    width:100%;
+    background:linear-gradient(90deg, rgba(241,193,147,.6), rgba(241,193,147,0));
+    transform-origin:left center;
+    transition:width .18s linear;
+  }
+  .scale .label{
+    margin-top:7px;
+    font-size:8.5px;
+    letter-spacing:.2em;
+    color:rgba(210,216,240,.46);
+    font-variant-numeric:tabular-nums;
+  }
+  /* ---------- dock ---------- */
+  .dock{
+    position:absolute;
+    left:50%;
+    bottom:calc(22px + env(safe-area-inset-bottom, 0px));
+    transform:translateX(-50%);
+    display:flex;
+    align-items:center;
+    padding:0 8px;
+    min-height:56px;
+    background:linear-gradient(180deg, rgba(13,15,29,.62), rgba(7,8,17,.78));
+    border:1px solid rgba(172,182,232,.13);
+    border-radius:3px;
+    box-shadow:0 18px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.035);
+    backdrop-filter:blur(18px) saturate(115%);
+    -webkit-backdrop-filter:blur(18px) saturate(115%);
+    pointer-events:auto;
+    animation:uiFade 1.8s ease .45s both;
+  }
+  .dock button{
+    appearance:none;
+    border:0;
+    background:none;
+    color:rgba(218,223,243,.56);
+    font:500 9px/1 var(--sans);
+    letter-spacing:.22em;
+    text-transform:uppercase;
+    padding:12px 13px;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    transition:color .25s ease;
+    white-space:nowrap;
+  }
+  .dock button::before{
+    content:"";
+    width:4px;height:4px;
+    border-radius:50%;
+    background:var(--warm);
+    box-shadow:0 0 8px rgba(241,193,147,.7);
+    margin-right:8px;
+    opacity:0;
+    transform:scale(.4);
+    transition:opacity .25s ease, transform .25s ease;
+    flex:none;
+  }
+  .dock button[aria-pressed="true"]{color:rgba(247,230,210,.92)}
+  .dock button[aria-pressed="true"]::before{opacity:1;transform:scale(1)}
+  .dock button:hover{color:rgba(244,246,255,.95)}
+  .dock button:active{color:var(--warm)}
+  .dock button:focus-visible,
+  input[type="range"]:focus-visible{
+    outline:1px solid rgba(241,193,147,.65);
+    outline-offset:3px;
+  }
+  .sep{
+    width:1px;
+    height:22px;
+    background:rgba(172,182,232,.1);
+    margin:0 5px;
+    flex:none;
+  }
+  .speed{
+    position:relative;
+    width:204px;
+    padding:0 8px 7px;
+    flex:none;
+  }
+  .speed .head{
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    font:9px/1 var(--mono);
+    letter-spacing:.2em;
+    text-transform:uppercase;
+    color:rgba(196,203,231,.43);
+    margin-bottom:9px;
+  }
+  .speed .head b{
+    font-weight:400;
+    color:rgba(241,193,147,.86);
+    font-size:9.5px;
+    letter-spacing:.1em;
+    font-variant-numeric:tabular-nums;
+  }
+  input[type="range"]{
+    -webkit-appearance:none;
+    appearance:none;
+    display:block;
+    width:100%;
+    height:12px;
+    margin:0;
+    padding:0;
+    background:transparent;
+    cursor:pointer;
+  }
+  input[type="range"]::-webkit-slider-runnable-track{
+    height:2px;
+    border-radius:1px;
+    background:linear-gradient(to right,
+      rgba(241,193,147,.85) 0%,
+      rgba(241,193,147,.85) var(--fill,12.5%),
+      rgba(188,198,235,.22) var(--fill,12.5%),
+      rgba(188,198,235,.22) 100%);
+  }
+  input[type="range"]::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    appearance:none;
+    width:9px;height:9px;
+    margin-top:-3.5px;
+    border-radius:50%;
+    background:#f7d7b2;
+    border:0;
+    box-shadow:0 0 0 2px rgba(7,8,17,.9), 0 0 12px rgba(241,193,147,.55);
+  }
+  input[type="range"]::-moz-range-track{
+    height:2px;
+    border-radius:1px;
+    background:rgba(188,198,235,.22);
+  }
+  input[type="range"]::-moz-range-progress{
+    height:2px;
+    border-radius:1px;
+    background:rgba(241,193,147,.85);
+  }
+  input[type="range"]::-moz-range-thumb{
+    width:9px;height:9px;
+    border-radius:50%;
+    background:#f7d7b2;
+    border:0;
+    box-shadow:0 0 0 2px rgba(7,8,17,.9), 0 0 12px rgba(241,193,147,.55);
+  }
+  .ticks{
+    position:absolute;
+    left:8px;
+    right:8px;
+    bottom:0;
+    height:8px;
+    pointer-events:none;
+    font:7.5px/1 var(--mono);
+    letter-spacing:.1em;
+    color:rgba(196,205,238,.34);
+  }
+  .ticks span{position:absolute;top:0;transform:translateX(-50%)}
+  .ticks span:first-child{transform:none}
+  .ticks span:last-child{transform:translateX(-100%)}
+  /* ---------- responsive ---------- */
+  @media (max-width: 980px){
+    .hints{display:none}
+  }
+  @media (max-width: 760px){
+    .brand{top:16px;left:16px}
+    h1{font-size:10px;letter-spacing:.36em}
+    .meta{font-size:9px;letter-spacing:.13em}
+    .readout{left:16px;right:auto;top:82px;bottom:auto;width:198px;padding:10px 12px 8px}
+    .readout .name{font-size:14px;margin-bottom:8px}
+    .readout .row{padding:4px 0;font-size:9px}
+    .readout .hint{display:none}
+    .scale{display:none}
+    .touch-hint{
+      display:block;
+      position:absolute;
+      left:16px;right:16px;
+      bottom:calc(118px + env(safe-area-inset-bottom, 0px));
+      text-align:center;
+      font:8px/1.6 var(--mono);
+      letter-spacing:.12em;
+      text-transform:uppercase;
+      color:rgba(190,198,228,.28);
+      pointer-events:none;
+    }
+    .dock{
+      left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom, 0px));
+      transform:none;
+      flex-wrap:wrap;
+      justify-content:center;
+      padding:6px 6px 5px;
+      border-radius:5px;
+    }
+    .sep{display:none}
+    .dock button{padding:9px 8px;font-size:8px;letter-spacing:.16em}
+    .dock button::before{display:none}
+    .speed{
+      order:9;
+      width:100%;
+      padding:0 10px 10px;
+      margin-top:2px;
+    }
+    .speed .head{margin-bottom:8px}
+    .ticks{position:static;display:flex;justify-content:space-between;margin-top:5px;height:auto}
+    .ticks span{position:static;transform:none}
+  }
+  @media (max-height: 560px) and (min-width: 761px){
+    .hints{display:none}
+    .scale{display:none}
+    .brand .meta.dim{display:none}
+    .dock{bottom:12px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{
+      animation-duration:.001ms !important;
+      animation-delay:0ms !important;
+      transition-duration:.001ms !important;
+    }
+  }
+  @keyframes uiFade{
+    from{opacity:0}
+    to{opacity:1}
+  }
+  .sr{
+    position:absolute;
+    width:1px;height:1px;
+    padding:0;margin:-1px;
+    overflow:hidden;
+    clip:rect(0,0,0,0);
+    white-space:nowrap;
+    border:0;
+  }
+  .touch-hint{display:none}
+  @media (max-width:760px){
+    .touch-hint{display:block}
+  }
+</style>
+</head>
+<body>
+<canvas id="stage" role="img" aria-label="A procedurally generated gravitational system: a warm central star, five planets with moons, a fine asteroid belt and occasional comets, rendered with long-exposure trails and bloom in deep indigo."></canvas>
+<main class="hud" aria-label="Orbital Garden interface">
+  <header class="brand">
+    <div class="title-row"><span class="mark" aria-hidden="true"></span><h1>Orbital Garden</h1></div>
+    <div class="meta" id="meta1">SEED 0x7A3F91 · SYSTEM AURELIA</div>
+    <div class="meta dim" id="meta2">T+ 00:00 · RATE 1.0× · 5 WORLDS · 4 MOONS</div>
+  </header>
+
+  <aside class="hints" aria-label="Controls">
+    <div class="row"><span>DRAG</span>PAN</div>
+    <div class="row"><span>SCROLL</span>ZOOM</div>
+    <div class="row"><span>CLICK SPACE</span>SEED A MASS</div>
+    <div class="row"><span>CLICK BODY</span>FOCUS</div>
+    <div class="keys">
+      <kbd>SPACE</kbd>PAUSE <kbd>L</kbd>LABELS <kbd>T</kbd>TRAILS<br>
+      <kbd>R</kbd>RESET <kbd>ESC</kbd>RELEASE <kbd>+ −</kbd>ZOOM
+    </div>
+  </aside>
+
+  <section class="readout" id="readout" aria-live="polite" aria-atomic="true">
+    <div class="kicker" id="roKicker">FOCUSED · WORLD</div>
+    <div class="name" id="roName">VESPER</div>
+    <div class="rows" id="roRows"></div>
+    <div class="hint">ESC TO RELEASE · DRAG TO PAN</div>
+  </section>
+
+  <div class="scale" aria-hidden="true">
+    <div class="head"><span>SCALE</span><b id="zoomLabel">×1.00</b></div>
+    <div class="bar"><i id="scaleFill"></i></div>
+    <div class="label" id="scaleLabel">100 u</div>
+  </div>
+
+  <div class="touch-hint" aria-hidden="true">DRAG TO PAN · TAP EMPTY TO SEED · TAP BODY TO FOCUS</div>
+
+  <div class="dock" role="group" aria-label="Simulation controls">
+    <button id="pauseBtn" type="button" aria-pressed="false" aria-label="Pause or resume simulation">PAUSE</button>
+    <div class="sep" aria-hidden="true"></div>
+    <div class="speed">
+      <div class="head"><span>RATE</span><b id="speedLabel">1.0×</b></div>
+      <input id="speed" type="range" min="0" max="80" step="1" value="10" aria-label="Simulation speed, from paused to eight times">
+      <div class="ticks" aria-hidden="true">
+        <span style="left:0">0</span>
+        <span style="left:12.5%">1</span>
+        <span style="left:25%">2</span>
+        <span style="left:50%">4</span>
+        <span style="left:100%">8</span>
+      </div>
+    </div>
+    <div class="sep" aria-hidden="true"></div>
+    <button id="labelsBtn" type="button" aria-pressed="true" aria-label="Toggle body labels">LABELS</button>
+    <button id="trailsBtn" type="button" aria-pressed="true" aria-label="Toggle long-exposure trails">TRAILS</button>
+    <div class="sep" aria-hidden="true"></div>
+    <button id="resetBtn" type="button" aria-label="Reset to the same seed">RESET</button>
+  </div>
+</main>
+<noscript><p style="position:fixed;inset:auto 20px 20px;color:#ddd;font:14px sans-serif">Orbital Garden needs JavaScript to render its stars.</p></noscript>
+<script>
+(function(){
+  "use strict";
+
+  /* ======================================================================
+     ORBITAL GARDEN
+     A seeded gravitational study. Canvas 2D, fixed-step velocity Verlet,
+     procedural sprites, long-exposure trails, bloom + chroma.
+     ====================================================================== */
+
+  var TAU = Math.PI * 2;
+  var MU = 174000;              // gravitational parameter of the star
+  var DT = 1 / 120;             // fixed simulation step
+  var SOFT2 = 20;               // softening squared
+  var TILT = 0.56;              // orbital plane foreshortening
+  var SIN_T = Math.sqrt(1 - TILT * TILT);
+  var MAX_MASSES = 36;
+  var MAX_COMETS = 3;
+  var TRAIL_STEP = 1 / 22;
+  var SEED0 = 0x7A3F91;
+  var WARM_SECONDS = 6.0;
+  var DEBUG = "";
+  try { DEBUG = new URLSearchParams(location.search).get("debug") || ""; } catch(e) {}
+
+  var clamp = function(v, lo, hi){ return v < lo ? lo : (v > hi ? hi : v); };
+  var lerp = function(a, b, t){ return a + (b - a) * t; };
+  var dist2 = function(x, y){ return x * x + y * y; };
+
+  function mulberry32(a){
+    return function(){
+      a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function hexRgb(hex){
+    var n = parseInt(hex.slice(1), 16);
+    return { r:(n >> 16) & 255, g:(n >> 8) & 255, b:n & 255 };
+  }
+  function rgb(c, a){
+    return "rgba(" + (c.r | 0) + "," + (c.g | 0) + "," + (c.b | 0) + "," + (a === undefined ? 1 : a) + ")";
+  }
+  function shade(c, f){
+    return { r:clamp(c.r * f, 0, 255), g:clamp(c.g * f, 0, 255), b:clamp(c.b * f, 0, 255) };
+  }
+  function blend(a, b, t){
+    return { r:lerp(a.r, b.r, t), g:lerp(a.g, b.g, t), b:lerp(a.b, b.b, t) };
+  }
+  function niceNumber(v){
+    if(!isFinite(v) || v <= 0) return 1;
+    var exp = Math.floor(Math.log10(v));
+    var f = v / Math.pow(10, exp);
+    var n = f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10;
+    return n * Math.pow(10, exp);
+  }
+
+  /* ---------------------------------------------------------------------
+     DOM
+     --------------------------------------------------------------------- */
+  var canvas = document.getElementById("stage");
+  var ctx = canvas.getContext("2d", { alpha:false });
+  var dock = document.querySelector(".dock");
+  var pauseBtn = document.getElementById("pauseBtn");
+  var speedInput = document.getElementById("speed");
+  var speedLabel = document.getElementById("speedLabel");
+  var labelsBtn = document.getElementById("labelsBtn");
+  var trailsBtn = document.getElementById("trailsBtn");
+  var resetBtn = document.getElementById("resetBtn");
+  var readout = document.getElementById("readout");
+  var roKicker = document.getElementById("roKicker");
+  var roName = document.getElementById("roName");
+  var roRows = document.getElementById("roRows");
+  var meta1 = document.getElementById("meta1");
+  var meta2 = document.getElementById("meta2");
+  var zoomLabel = document.getElementById("zoomLabel");
+  var scaleFill = document.getElementById("scaleFill");
+  var scaleLabel = document.getElementById("scaleLabel");
+
+  window.__ogErrors = [];
+  window.addEventListener("error", function(e){
+    window.__ogErrors.push(String(e.message || e.error || "error"));
+  });
+
+  var motionQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+  var reduced = !!(motionQuery && motionQuery.matches);
+
+  var state = {
+    seed: SEED0,
+    speed: reduced ? 0 : 1,
+    lastSpeed: 1,
+    labels: true,
+    trails: true,
+    selected: null,
+    focused: null,
+    hover: null,
+    simTime: 0,
+    ambient: 0,
+    reveal: 0,
+    startedAt: 0
+  };
+
+  var view = { w: 800, h: 600, dpr: 1, base: 1, cx: 0.5, cy: 0.46 };
+  var cam = { x: 0, y: 0, z: 1, tz: 1 };
+
+  var rng = mulberry32(SEED0);
+  var star = null;
+  var planets = [];
+  var moons = [];
+  var comets = [];
+  var masses = [];
+  var asteroids = [];
+  var dustRing = [];
+  var skyStars = [];
+  var skyBright = [];
+  var pulses = [];
+  var simTime = 0;
+
+  var trailAcc = 0;
+  var acc = 0;
+  var nextCometAt = 0;
+  var warming = false;
+  var rafId = 0;
+  var lastFrame = 0;
+  var lastHud = 0;
+
+  /* ---------------------------------------------------------------------
+     Sprites and palette
+     --------------------------------------------------------------------- */
+  function radialSprite(size, stops){
+    var c = document.createElement("canvas");
+    c.width = c.height = size;
+    var g = c.getContext("2d");
+    var grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    for(var i = 0; i < stops.length; i++) grad.addColorStop(stops[i][0], stops[i][1]);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, size, size);
+    return c;
+  }
+
+  var starGlowSprite = radialSprite(512, [
+    [0, "rgba(255,253,247,1)"],
+    [0.05, "rgba(255,246,228,0.95)"],
+    [0.11, "rgba(255,229,186,0.66)"],
+    [0.22, "rgba(255,198,135,0.28)"],
+    [0.40, "rgba(246,158,104,0.09)"],
+    [0.64, "rgba(190,128,160,0.028)"],
+    [1, "rgba(120,80,140,0)"]
+  ]);
+
+  var starHaloSprite = radialSprite(512, [
+    [0, "rgba(255,238,203,0.62)"],
+    [0.07, "rgba(255,216,163,0.42)"],
+    [0.2, "rgba(255,183,119,0.18)"],
+    [0.42, "rgba(242,136,92,0.055)"],
+    [0.7, "rgba(160,96,128,0.014)"],
+    [1, "rgba(80,50,110,0)"]
+  ]);
+
+  var warmGlowSprite = radialSprite(256, [
+    [0, "rgba(255,248,232,0.95)"],
+    [0.18, "rgba(255,220,176,0.5)"],
+    [0.45, "rgba(240,176,128,0.14)"],
+    [0.75, "rgba(180,130,170,0.035)"],
+    [1, "rgba(80,50,100,0)"]
+  ]);
+
+  var coolGlowSprite = radialSprite(256, [
+    [0, "rgba(248,252,255,1)"],
+    [0.15, "rgba(206,224,255,0.55)"],
+    [0.42, "rgba(150,178,255,0.15)"],
+    [0.75, "rgba(110,120,220,0.03)"],
+    [1, "rgba(60,60,150,0)"]
+  ]);
+
+  var starColor = { r:255, g:206, b:152 };
+  var starLight = { r:255, g:236, b:212 };
+
+  /* ---------------------------------------------------------------------
+     Star surface texture (procedural, cached)
+     --------------------------------------------------------------------- */
+  var starSurface = (function(){
+    var R = mulberry32(0x51A7);
+    var c = document.createElement("canvas");
+    c.width = c.height = 512;
+    var g = c.getContext("2d");
+    g.clearRect(0, 0, 512, 512);
+    for(var i = 0; i < 96; i++){
+      var a = R() * TAU;
+      var rad = Math.sqrt(R()) * 200;
+      var x = 256 + Math.cos(a) * rad;
+      var y = 256 + Math.sin(a) * rad;
+      var rr = 8 + R() * 34;
+      var warm = R() > 0.35;
+      var grad = g.createRadialGradient(x, y, 0, x, y, rr);
+      if(warm){
+        grad.addColorStop(0, "rgba(255,246,220," + (0.16 + R() * 0.22) + ")");
+        grad.addColorStop(1, "rgba(255,220,170,0)");
+      } else {
+        grad.addColorStop(0, "rgba(90,32,18," + (0.12 + R() * 0.16) + ")");
+        grad.addColorStop(1, "rgba(90,32,18,0)");
+      }
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(x, y, rr, 0, TAU);
+      g.fill();
+    }
+    return c;
+  })();
+
+  var nebulaSprite = (function(){
+    var R = mulberry32(0xBEEF01);
+    var W = 900, H = 900;
+    var c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    var g = c.getContext("2d");
+    g.clearRect(0, 0, W, H);
+    var palette = [
+      [82, 56, 138],
+      [40, 62, 112],
+      [122, 60, 96],
+      [30, 88, 106],
+      [96, 78, 150]
+    ];
+    for(var i = 0; i < 16; i++){
+      var x = R() * W, y = R() * H;
+      var rr = 130 + R() * 300;
+      var p = palette[(R() * palette.length) | 0];
+      var a = 0.018 + R() * 0.045;
+      var grad = g.createRadialGradient(x, y, 0, x, y, rr);
+      grad.addColorStop(0, "rgba(" + p[0] + "," + p[1] + "," + p[2] + "," + a + ")");
+      grad.addColorStop(0.55, "rgba(" + p[0] + "," + p[1] + "," + p[2] + "," + (a * 0.42) + ")");
+      grad.addColorStop(1, "rgba(" + p[0] + "," + p[1] + "," + p[2] + ",0)");
+      g.fillStyle = grad;
+      g.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+    }
+    // a faint diagonal dust lane
+    g.save();
+    g.translate(W * 0.52, H * 0.5);
+    g.rotate(-0.58);
+    var lane = g.createLinearGradient(0, -120, 0, 120);
+    lane.addColorStop(0, "rgba(130,120,190,0)");
+    lane.addColorStop(0.5, "rgba(150,140,200,0.05)");
+    lane.addColorStop(1, "rgba(130,120,190,0)");
+    g.fillStyle = lane;
+    g.fillRect(-600, -120, 1200, 240);
+    g.restore();
+    return c;
+  })();
+
+  var grainPattern = (function(){
+    var R = mulberry32(0x9E3779);
+    var c = document.createElement("canvas");
+    c.width = c.height = 128;
+    var g = c.getContext("2d");
+    var img = g.createImageData(128, 128);
+    for(var i = 0; i < img.data.length; i += 4){
+      var v = 110 + R() * 110;
+      img.data[i] = v;
+      img.data[i + 1] = v;
+      img.data[i + 2] = v;
+      img.data[i + 3] = 9 + R() * 14;
+    }
+    g.putImageData(img, 0, 0);
+    return ctx.createPattern(c, "repeat");
+  })();
+
+  var bloom = { a:null, ac:null, b:null, bc:null, r:null, rc:null, bl:null, blc:null };
+
+  function initBloom(){
+    var bw = Math.max(2, Math.round(canvas.width / 3));
+    var bh = Math.max(2, Math.round(canvas.height / 3));
+    if(bloom.a && bloom.a.width === bw && bloom.a.height === bh) return;
+    bloom.a = document.createElement("canvas");
+    bloom.a.width = bw; bloom.a.height = bh;
+    bloom.ac = bloom.a.getContext("2d");
+    bloom.b = document.createElement("canvas");
+    bloom.b.width = bw; bloom.b.height = bh;
+    bloom.bc = bloom.b.getContext("2d");
+    bloom.r = document.createElement("canvas");
+    bloom.r.width = bw; bloom.r.height = bh;
+    bloom.rc = bloom.r.getContext("2d");
+    bloom.bl = document.createElement("canvas");
+    bloom.bl.width = bw; bloom.bl.height = bh;
+    bloom.blc = bloom.bl.getContext("2d");
+  }
+
+  /* ---------------------------------------------------------------------
+     Geometry / projection
+     --------------------------------------------------------------------- */
+  function project(x, y, h){
+    var s = view.base * cam.z;
+    return {
+      x: view.w * view.cx + (x - cam.x) * s,
+      y: view.h * view.cy + ((y - cam.y) * TILT - (h || 0) * SIN_T) * s,
+      s: s
+    };
+  }
+  function unproject(px, py){
+    var s = view.base * cam.z;
+    return {
+      x: (px - view.w * view.cx) / s + cam.x,
+      y: (py - view.h * view.cy) / (s * TILT) + cam.y
+    };
+  }
+  function kepler(a, e, f, omega){
+    var p = a * (1 - e * e);
+    var r = p / (1 + e * Math.cos(f));
+    var h = Math.sqrt(MU * a * (1 - e * e));
+    var vr = (MU / h) * e * Math.sin(f);
+    var vt = h / r;
+    var ang = f + omega;
+    var ca = Math.cos(ang), sa = Math.sin(ang);
+    return {
+      x: r * ca,
+      y: r * sa,
+      vx: vr * ca - vt * sa,
+      vy: vr * sa + vt * ca
+    };
+  }
+
+  function makeTrail(cap){
+    return { cap:cap, n:0, head:0, x:new Float32Array(cap), y:new Float32Array(cap) };
+  }
+  function trailPush(t, x, y){
+    t.x[t.head] = x;
+    t.y[t.head] = y;
+    t.head = (t.head + 1) % t.cap;
+    if(t.n < t.cap) t.n++;
+  }
+
+  /* ---------------------------------------------------------------------
+     Planet visuals prep
+     --------------------------------------------------------------------- */
+  function makePlanetGlow(col){
+    return radialSprite(256, [
+      [0, rgb(shade(col, 1.22), 0.38)],
+      [0.16, rgb(col, 0.22)],
+      [0.42, rgb(col, 0.075)],
+      [0.72, rgb(shade(col, 0.8), 0.02)],
+      [1, rgb(shade(col, 0.6), 0)]
+    ]);
+  }
+
+  var DEFS = [
+    {
+      name:"Ione", a:86, e:0.055, radius:4.7, mass:46, color:"#d19a8e", trail:"#ff9d82",
+      lambda:0.95, omega:2.15, bands:false, craters:true, atmo:null, ring:false,
+      moons:[]
+    },
+    {
+      name:"Vesper", a:132, e:0.04, radius:6.3, mass:68, color:"#7fa69e", trail:"#68dcc4",
+      lambda:2.28, omega:-0.72, bands:false, craters:true, atmo:"#8fc0c4", ring:false,
+      moons:[]
+    },
+    {
+      name:"Rime", a:184, e:0.032, radius:5.7, mass:52, color:"#9fb4d3", trail:"#87b9ff",
+      lambda:3.62, omega:1.16, bands:false, craters:true, atmo:"#a6c6e8", ring:false,
+      moons:[{ name:"Pell", a:10.2, period:5.4, r:1.15, color:"#c9c5d7", phase:1.1 }]
+    },
+    {
+      name:"Ophir", a:248, e:0.062, radius:9.8, mass:118, color:"#c0a172", trail:"#ffc17a",
+      lambda:4.95, omega:-1.62, bands:true, craters:false, atmo:null, ring:true,
+      ringColor:"#b29a7f",
+      moons:[
+        { name:"Lumen", a:15.0, period:7.6, r:1.25, color:"#d5cab9", phase:2.2 },
+        { name:"Wisp", a:23.0, period:14.2, r:0.95, color:"#aaa7b9", phase:5.1 }
+      ]
+    },
+    {
+      name:"Nacre", a:324, e:0.048, radius:7.9, mass:84, color:"#a58bb6", trail:"#c39bff",
+      lambda:5.95, omega:0.48, bands:true, craters:false, atmo:"#b9a0cf", ring:false,
+      moons:[{ name:"Kite", a:13.0, period:8.8, r:1.2, color:"#c7bed3", phase:0.4 }]
+    }
+  ];
+
+  /* ---------------------------------------------------------------------
+     Scene construction
+     --------------------------------------------------------------------- */
+  function buildScene(){
+    rng = mulberry32(state.seed >>> 0);
+    planets = [];
+    moons = [];
+    comets = [];
+    masses = [];
+    asteroids = [];
+    dustRing = [];
+    pulses = [];
+    simTime = 0;
+    trailAcc = 0;
+    acc = 0;
+    state.selected = null;
+    state.focused = null;
+    state.hover = null;
+    state.simTime = 0;
+    cam.x = 0; cam.y = 0; cam.z = 1; cam.tz = 1;
+
+    skyStars = [];
+    for(var i = 0; i < 280; i++){
+      skyStars.push({
+        u:rng(), v:rng(),
+        m:Math.pow(rng(), 2.4),
+        phase:rng() * TAU,
+        tw:0.35 + rng() * 1.4
+      });
+    }
+    skyBright = [];
+    for(var i2 = 0; i2 < 7; i2++){
+      skyBright.push({ u:rng(), v:rng(), m:0.4 + rng() * 0.6, phase:rng() * TAU });
+    }
+
+    for(var d = 0; d < DEFS.length; d++){
+      var def = DEFS[d];
+      var omega = def.omega + (rng() - 0.5) * 0.12;
+      var n = Math.sqrt(MU / Math.pow(def.a, 3));
+      var lambda = def.lambda + (rng() - 0.5) * 0.14;
+      var f0 = lambda - omega - n * WARM_SECONDS;
+      var st = kepler(def.a, def.e, f0, omega);
+      var col = hexRgb(def.color);
+      var planet = {
+        kind:"planet",
+        name:def.name,
+        x:st.x, y:st.y, vx:st.vx, vy:st.vy, ax:0, ay:0,
+        a:def.a, e:def.e, omega:omega,
+        mass:def.mass,
+        radius:def.radius,
+        color:def.color,
+        rgb:col,
+        glow:makePlanetGlow(col),
+        bands:def.bands,
+        craters:def.craters,
+        atmo:def.atmo ? hexRgb(def.atmo) : null,
+        ring:def.ring,
+        ringColor:def.ringColor ? hexRgb(def.ringColor) : null,
+        bandAngle:rng() * TAU,
+        spots:[],
+        trail:makeTrail(180),
+        trailColor:hexRgb(def.trail || def.color),
+        alive:true,
+        moons:[]
+      };
+      for(var sp = 0; sp < 7; sp++){
+        planet.spots.push({
+          a:rng() * TAU,
+          d:Math.sqrt(rng()) * 0.68,
+          r:0.08 + rng() * 0.17,
+          a2:0.04 + rng() * 0.12
+        });
+      }
+      planets.push(planet);
+      for(var md = 0; md < def.moons.length; md++){
+        var mdef = def.moons[md];
+        var moon = {
+          kind:"moon",
+          name:mdef.name,
+          parent:planet,
+          a:mdef.a,
+          period:mdef.period,
+          radius:mdef.r,
+          color:mdef.color,
+          rgb:hexRgb(mdef.color),
+          phase:mdef.phase + rng() * 0.25,
+          x:planet.x + mdef.a,
+          y:planet.y,
+          trail:makeTrail(90),
+          trailColor:hexRgb(mdef.color),
+          alive:true
+        };
+        planet.moons.push(moon);
+        moons.push(moon);
+      }
+    }
+
+    var cometDefs = [
+      { name:"Ash", a:258, e:0.79, omega:-0.92, lambda:2.62 },
+      { name:"Vale", a:362, e:0.87, omega:2.05, lambda:-0.55 }
+    ];
+    for(var cd = 0; cd < cometDefs.length; cd++){
+      var cdf = cometDefs[cd];
+      var cst = kepler(cdf.a, cdf.e, cdf.lambda - cdf.omega, cdf.omega);
+      comets.push({
+        kind:"comet",
+        name:cdf.name,
+        x:cst.x, y:cst.y, vx:cst.vx, vy:cst.vy, ax:0, ay:0,
+        a:cdf.a, e:cdf.e, omega:cdf.omega,
+        mass:0.8,
+        radius:1.1,
+        color:"#cfe0ff",
+        rgb:{r:207,g:224,b:255},
+        parts:[],
+        emit:0,
+        trail:makeTrail(90),
+        trailColor:{r:190,g:214,b:255},
+        alive:true
+      });
+    }
+
+    // main belt
+    for(var b = 0; b < 1180; b++){
+      var ba = 204 + Math.pow(rng(), 0.72) * 34;
+      if(ba > 215 && ba < 221 && rng() < 0.62) ba += 6.5;
+      var be = 0.012 + rng() * 0.05;
+      var bphase = rng() * TAU;
+      var bn = Math.sqrt(MU / Math.pow(ba, 3));
+      asteroids.push({
+        a:ba, e:be, phase:bphase, n:bn,
+        h:(rng() + rng() + rng() - 1.5) * 3.8,
+        size:0.4 + rng() * 0.9,
+        tone:rng(),
+        alpha:0.18 + rng() * 0.4
+      });
+    }
+    // a handful of larger planetesimals
+    for(var big = 0; big < 14; big++){
+      var bga = 207 + rng() * 29;
+      var bge = 0.02 + rng() * 0.045;
+      asteroids.push({
+        a:bga, e:bge, phase:rng() * TAU,
+        n:Math.sqrt(MU / Math.pow(bga, 3)),
+        h:(rng() + rng() - 1) * 3.2,
+        size:1.9 + rng() * 1.5,
+        tone:rng(),
+        alpha:0.42 + rng() * 0.25
+      });
+    }
+    // outer dust
+    for(var du = 0; du < 360; du++){
+      var da = 362 + rng() * 78;
+      var dn = Math.sqrt(MU / Math.pow(da, 3));
+      dustRing.push({
+        a:da, e:0.01 + rng() * 0.05, phase:rng() * TAU, n:dn,
+        h:(rng() + rng() - 1) * 7,
+        size:0.35 + rng() * 0.55,
+        alpha:0.055 + rng() * 0.12
+      });
+    }
+
+    star = {
+      kind:"star",
+      name:"SOLACE",
+      x:0, y:0, vx:0, vy:0, ax:0, ay:0,
+      radius:23,
+      mass:MU,
+      color:"#ffce96",
+      rgb:starColor,
+      alive:true
+    };
+
+    warming = true;
+    var nsteps = Math.round(WARM_SECONDS / DT);
+    for(var s2 = 0; s2 < nsteps; s2++){
+      physicsStep(DT);
+    }
+    warming = false;
+    nextCometAt = simTime + 26 + rng() * 22;
+
+    state.simTime = simTime;
+    updateMoons();
+    buildAllOrbitPaths();
+    syncControls();
+    updateReadout(true);
+  }
+
+  function buildAllOrbitPaths(){
+    var list = planets.concat(comets);
+    for(var i = 0; i < list.length; i++){
+      var b = list[i];
+      b.orbitFar = [];
+      b.orbitNear = [];
+      var a = b.a, e = b.e, om = b.omega;
+      var split1 = -om;
+      var split2 = Math.PI - om;
+      var samples = 56;
+      for(var s = 0; s <= samples; s++){
+        var f = split1 + (split2 - split1) * (s / samples);
+        b.orbitNear.push(orbitPoint(a, e, f, om));
+      }
+      for(var s2 = 0; s2 <= samples; s2++){
+        var f2 = split2 + (TAU - (split2 - split1)) * (s2 / samples) - TAU;
+        b.orbitFar.push(orbitPoint(a, e, f2, om));
+      }
+    }
+  }
+  function orbitPoint(a, e, f, omega){
+    var r = a * (1 - e * e) / (1 + e * Math.cos(f));
+    var ang = f + omega;
+    return { x:r * Math.cos(ang), y:r * Math.sin(ang) };
+  }
+
+  /* ---------------------------------------------------------------------
+     Physics
+     --------------------------------------------------------------------- */
+  function acceleration(b){
+    var ax = 0, ay = 0;
+    var r2 = b.x * b.x + b.y * b.y;
+    var denom = r2 + SOFT2;
+    var inv = MU / (denom * Math.sqrt(denom));
+    ax -= b.x * inv;
+    ay -= b.y * inv;
+    for(var i = 0; i < planets.length; i++){
+      var p = planets[i];
+      if(p === b) continue;
+      var dx = p.x - b.x, dy = p.y - b.y;
+      var d2 = dx * dx + dy * dy + SOFT2;
+      var d = Math.sqrt(d2);
+      var f = p.mass / (d2 * d);
+      ax += dx * f;
+      ay += dy * f;
+    }
+    return { x:ax, y:ay };
+  }
+
+  function physicsStep(dt){
+    simTime += dt;
+    state.simTime = simTime;
+
+    var dynamic = planets.concat(masses, comets);
+    var i, b, a;
+
+    for(i = 0; i < dynamic.length; i++){
+      b = dynamic[i];
+      a = acceleration(b);
+      b.ax = a.x; b.ay = a.y;
+    }
+    for(i = 0; i < dynamic.length; i++){
+      b = dynamic[i];
+      b.x += b.vx * dt + 0.5 * b.ax * dt * dt;
+      b.y += b.vy * dt + 0.5 * b.ay * dt * dt;
+    }
+    for(i = 0; i < dynamic.length; i++){
+      b = dynamic[i];
+      a = acceleration(b);
+      b.vx += 0.5 * (b.ax + a.x) * dt;
+      b.vy += 0.5 * (b.ay + a.y) * dt;
+      b.ax = a.x; b.ay = a.y;
+    }
+
+    trailAcc += dt;
+    while(trailAcc >= TRAIL_STEP){
+      trailAcc -= TRAIL_STEP;
+      for(i = 0; i < planets.length; i++){
+        trailPush(planets[i].trail, planets[i].x, planets[i].y);
+      }
+      for(i = 0; i < comets.length; i++){
+        trailPush(comets[i].trail, comets[i].x, comets[i].y);
+      }
+      for(i = 0; i < masses.length; i++){
+        trailPush(masses[i].trail, masses[i].x, masses[i].y);
+      }
+      updateMoons();
+      for(i = 0; i < moons.length; i++){
+        trailPush(moons[i].trail, moons[i].x, moons[i].y);
+      }
+    }
+    updateMoons();
+
+    updateCometParticles(dt);
+    cullThings();
+
+    if(!warming && simTime > nextCometAt && comets.length < MAX_COMETS){
+      spawnComet();
+      nextCometAt = simTime + 46 + rng() * 55;
+    }
+  }
+
+  function updateMoons(){
+    for(var i = 0; i < moons.length; i++){
+      var m = moons[i];
+      var ang = m.phase + TAU * simTime / m.period;
+      m.x = m.parent.x + Math.cos(ang) * m.a;
+      m.y = m.parent.y + Math.sin(ang) * m.a;
+    }
+  }
+
+  function cullThings(){
+    for(var i = comets.length - 1; i >= 0; i--){
+      var c = comets[i];
+      var r = Math.sqrt(dist2(c.x, c.y));
+      if(!isFinite(r) || r > 1800 || (r < 11 && speedOf(c) < 40)){
+        if(state.selected === c){ state.selected = null; updateReadout(true); }
+        if(state.focused === c) state.focused = null;
+        if(state.hover === c) state.hover = null;
+        comets.splice(i, 1);
+      }
+    }
+    for(var j = masses.length - 1; j >= 0; j--){
+      var m = masses[j];
+      var rm = Math.sqrt(dist2(m.x, m.y));
+      if(!isFinite(rm) || rm > 1700 || rm < 9){
+        if(state.selected === m){ state.selected = null; updateReadout(true); }
+        if(state.focused === m) state.focused = null;
+        if(state.hover === m) state.hover = null;
+        masses.splice(j, 1);
+      }
+    }
+  }
+  function speedOf(b){ return Math.sqrt(b.vx * b.vx + b.vy * b.vy); }
+
+  function spawnComet(){
+    var a = 240 + rng() * 210;
+    var e = 0.72 + rng() * 0.16;
+    var omega = rng() * TAU;
+    var f0;
+    for(var tries = 0; tries < 8; tries++){
+      f0 = rng() * TAU;
+      var rr = a * (1 - e * e) / (1 + e * Math.cos(f0));
+      if(rr > 170) break;
+    }
+    var st = kepler(a, e, f0, omega);
+    var names = ["Lorn", "Cinder", "Thule", "Sere", "Mica", "Aster"];
+    var name = names[(rng() * names.length) | 0];
+    for(var i = 0; i < comets.length; i++){
+      if(comets[i].name === name) name = name + " II";
+    }
+    comets.push({
+      kind:"comet",
+      name:name,
+      x:st.x, y:st.y, vx:st.vx, vy:st.vy, ax:0, ay:0,
+      a:a, e:e, omega:omega,
+      mass:0.8,
+      radius:1.0,
+      color:"#cfe0ff",
+      rgb:{r:207,g:224,b:255},
+      parts:[],
+      emit:0,
+      trail:makeTrail(90),
+      trailColor:{r:190,g:214,b:255},
+      alive:true
+    });
+    buildOneOrbitPath(comets[comets.length - 1]);
+  }
+  function buildOneOrbitPath(b){
+    b.orbitFar = [];
+    b.orbitNear = [];
+    var split1 = -b.omega;
+    var split2 = Math.PI - b.omega;
+    var samples = 48;
+    for(var s = 0; s <= samples; s++){
+      var f = split1 + (split2 - split1) * (s / samples);
+      b.orbitNear.push(orbitPoint(b.a, b.e, f, b.omega));
+    }
+    for(var s2 = 0; s2 <= samples; s2++){
+      var f2 = split2 + (TAU - (split2 - split1)) * (s2 / samples) - TAU;
+      b.orbitFar.push(orbitPoint(b.a, b.e, f2, b.omega));
+    }
+  }
+
+  function updateCometParticles(dt){
+    for(var ci = 0; ci < comets.length; ci++){
+      var c = comets[ci];
+      var parts = c.parts;
+      var r = Math.sqrt(dist2(c.x, c.y)) || 1;
+      for(var i = parts.length - 1; i >= 0; i--){
+        var p = parts[i];
+        p.life -= dt;
+        if(p.life <= 0){
+          parts.splice(i, 1);
+          continue;
+        }
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vx *= (1 - dt * 0.3);
+        p.vy *= (1 - dt * 0.3);
+      }
+      if(true){
+        var rate = clamp(5000 / Math.max(60, r), 4, 38);
+        c.emit += dt * rate;
+        while(c.emit >= 1){
+          c.emit -= 1;
+          if(parts.length < 320){
+            var ux = c.x / r, uy = c.y / r;
+            var spread = (rng() - 0.5) * 1.8;
+            var sp = 18 + rng() * 56;
+            var vx = c.vx * 0.1 + ux * sp - uy * spread * 14;
+            var vy = c.vy * 0.1 + uy * sp + ux * spread * 14;
+            var life = 1.35 + rng() * 1.85;
+            parts.push({
+              x:c.x + ux * (rng() - 0.5) * 1.5,
+              y:c.y + uy * (rng() - 0.5) * 1.5,
+              vx:vx, vy:vy,
+              life:life,
+              max:life,
+              size:0.22 + rng() * 0.72,
+              warm:rng() < 0.22
+            });
+          }
+        }
+      }
+    }
+  }
+
+  /* ---------------------------------------------------------------------
+     Interaction
+     --------------------------------------------------------------------- */
+  function hitTest(px, py){
+    var s = view.base * cam.z;
+    var best = null, bestScore = Infinity;
+    var list = [star].concat(planets, moons, comets, masses);
+    for(var i = 0; i < list.length; i++){
+      var b = list[i];
+      if(!b || !b.alive) continue;
+      var p = project(b.x, b.y);
+      var rad = Math.max(9, b.radius * s + 7);
+      var dx = px - p.x, dy = py - p.y;
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if(d < rad){
+        var score = d / rad;
+        if(score < bestScore){ bestScore = score; best = b; }
+      }
+    }
+    return best;
+  }
+
+  function selectBody(b){
+    state.selected = b;
+    state.focused = b;
+    state.hover = b;
+    if(b.kind === "star"){
+      cam.tz = Math.max(cam.z, 1.55);
+    } else {
+      cam.tz = Math.max(cam.z, 2.35);
+    }
+    if(!reduced) pulses.push({ x:b.x, y:b.y, t0:performance.now(), warm:true });
+    updateReadout(true);
+  }
+
+  function clearFocus(){
+    state.focused = null;
+    state.selected = null;
+    state.hover = null;
+    updateReadout(true);
+  }
+
+  function addMassAt(px, py){
+    var w = unproject(px, py);
+    var r = Math.sqrt(w.x * w.x + w.y * w.y);
+    if(r < 26){
+      var ang0 = Math.atan2(w.y, w.x) || 0;
+      w.x = Math.cos(ang0) * 26;
+      w.y = Math.sin(ang0) * 26;
+      r = 26;
+    }
+    if(r > 1200) return;
+    while(masses.length >= MAX_MASSES){
+      var old = masses.shift();
+      if(state.selected === old) state.selected = null;
+      if(state.focused === old) state.focused = null;
+    }
+    var n = rng();
+    var ang = Math.atan2(w.y, w.x);
+    var vc = Math.sqrt(MU / r);
+    var tang = 0.94 + n * 0.1;
+    var radial = (rng() - 0.5) * 0.035;
+    var vx = -Math.sin(ang) * vc * tang + Math.cos(ang) * vc * radial;
+    var vy = Math.cos(ang) * vc * tang + Math.sin(ang) * vc * radial;
+    var col = { r:214, g:193, b:171 };
+    var m = {
+      kind:"mass",
+      name:"Seed " + String(masses.length + 1).padStart(2, "0"),
+      x:w.x, y:w.y, vx:vx, vy:vy, ax:0, ay:0,
+      mass:4 + rng() * 7,
+      radius:1.35 + rng() * 0.85,
+      color:"#d6c1ac",
+      rgb:col,
+      trail:makeTrail(110),
+      trailColor:{ r:222, g:200, b:178 },
+      born:performance.now(),
+      alive:true
+    };
+    masses.push(m);
+    if(!reduced) pulses.push({ x:m.x, y:m.y, t0:performance.now(), warm:true });
+    state.selected = m;
+    state.focused = null;
+    updateReadout(true);
+  }
+
+  function elementsOf(b){
+    var r = Math.sqrt(dist2(b.x, b.y));
+    if(r < 0.001) return { a:Infinity, e:0, P:Infinity };
+    var v2 = b.vx * b.vx + b.vy * b.vy;
+    var a = 1 / (2 / r - v2 / MU);
+    var h = b.x * b.vy - b.y * b.vx;
+    var e = 0;
+    if(isFinite(a) && a > 0) e = Math.sqrt(Math.max(0, 1 - (h * h) / (MU * a)));
+    var P = (isFinite(a) && a > 0) ? TAU * Math.sqrt(a * a * a / MU) : Infinity;
+    return { a:a, e:e, P:P };
+  }
+
+  function fmtMass(v){
+    if(v >= 10000) return v.toExponential(2).replace("e+", "e");
+    if(v >= 100) return v.toFixed(0);
+    if(v >= 10) return v.toFixed(1);
+    return v.toFixed(2);
+  }
+  function fmtPeriod(p){
+    if(!isFinite(p) || p <= 0) return "—";
+    if(p >= 1000) return (p / 1000).toFixed(1) + " ks";
+    return p.toFixed(1) + " s";
+  }
+
+  function describe(b){
+    if(!b) return null;
+    var kicker = (state.focused === b ? "FOCUSED" : "SELECTED");
+    if(b.kind === "star"){
+      return {
+        kicker:kicker + " · PRIMARY",
+        name:b.name,
+        rows:[["MASS", fmtMass(b.mass) + " u"], ["RADIUS", b.radius.toFixed(1) + " u"], ["ROLE", "STAR"]]
+      };
+    }
+    if(b.kind === "moon"){
+      return {
+        kicker:kicker + " · MOON OF " + b.parent.name,
+        name:b.name,
+        rows:[
+          ["PARENT", b.parent.name.toUpperCase()],
+          ["ORBIT", b.a.toFixed(1) + " u"],
+          ["PERIOD", fmtPeriod(b.period)]
+        ]
+      };
+    }
+    var el = elementsOf(b);
+    var type = b.kind === "planet" ? "WORLD" : (b.kind === "comet" ? "COMET" : "SEED MASS");
+    return {
+      kicker:kicker + " · " + type,
+      name:b.name,
+      rows:[
+        ["MASS", fmtMass(b.mass)],
+        ["ORBIT", isFinite(el.a) && el.a > 0 ? el.a.toFixed(1) + " u" : "—"],
+        ["ECC", isFinite(el.e) ? el.e.toFixed(3) : "—"],
+        ["PERIOD", fmtPeriod(el.P)]
+      ]
+    };
+  }
+
+  var lastReadoutSig = "";
+
+  function updateReadout(force){
+    var info = describe(state.selected);
+    if(!info){
+      readout.classList.remove("on");
+      lastReadoutSig = "";
+      return;
+    }
+    var sig = info.kicker + "|" + info.name;
+    for(var i = 0; i < info.rows.length; i++) sig += "|" + info.rows[i][0] + "=" + info.rows[i][1];
+    if(!force && sig === lastReadoutSig){
+      readout.classList.add("on");
+      return;
+    }
+    lastReadoutSig = sig;
+    roKicker.textContent = info.kicker;
+    roName.textContent = info.name.toUpperCase();
+    var html = "";
+    for(var j = 0; j < info.rows.length; j++){
+      html += '<div class="row"><span>' + info.rows[j][0] + '</span><b>' + info.rows[j][1] + '</b></div>';
+    }
+    roRows.innerHTML = html;
+    readout.classList.add("on");
+  }
+
+  /* ---------------------------------------------------------------------
+     Rendering
+     --------------------------------------------------------------------- */
+  function drawBackground(){
+    var g = ctx.createRadialGradient(
+      view.w * 0.55, view.h * 0.43, Math.min(view.w, view.h) * 0.05,
+      view.w * 0.5, view.h * 0.5, Math.max(view.w, view.h) * 0.82
+    );
+    g.addColorStop(0, "#0b0d20");
+    g.addColorStop(0.38, "#080914");
+    g.addColorStop(0.72, "#05060e");
+    g.addColorStop(1, "#020309");
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, view.w, view.h);
+
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.55;
+    ctx.drawImage(nebulaSprite, -view.w * 0.02, -view.h * 0.03, view.w * 1.04, view.h * 1.06);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawSkyStars(){
+    var s = view.base * cam.z;
+    var ox = cam.x * s * 0.012;
+    var oy = cam.y * s * 0.012 * TILT;
+    var buckets = [[], [], [], []];
+    for(var i = 0; i < skyStars.length; i++){
+      var st = skyStars[i];
+      var x = st.u * view.w + ox;
+      var y = st.v * view.h + oy;
+      x = ((x % view.w) + view.w) % view.w;
+      y = ((y % view.h) + view.h) % view.h;
+      var tw = reduced ? 0 : Math.sin(state.ambient * st.tw + st.phase) * 0.06;
+      var a = 0.1 + st.m * 0.5 + tw;
+      var bi = a < 0.2 ? 0 : (a < 0.35 ? 1 : (a < 0.5 ? 2 : 3));
+      buckets[bi].push(x, y, 0.6 + st.m * 1.0);
+    }
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = "#c9d3f1";
+    var alphas = [0.14, 0.22, 0.34, 0.46];
+    for(var b = 0; b < 4; b++){
+      ctx.globalAlpha = alphas[b];
+      ctx.beginPath();
+      var arr = buckets[b];
+      for(var j = 0; j < arr.length; j += 3){
+        ctx.rect(arr[j], arr[j + 1], arr[j + 2], arr[j + 2]);
+      }
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // bright anchors
+    ctx.globalCompositeOperation = "lighter";
+    for(var k = 0; k < skyBright.length; k++){
+      var sb = skyBright[k];
+      var bx = ((sb.u * view.w + ox) % view.w + view.w) % view.w;
+      var by = ((sb.v * view.h + oy) % view.h + view.h) % view.h;
+      var ba = 0.12 + sb.m * 0.18;
+      if(!reduced) ba += Math.sin(state.ambient * 0.8 + sb.phase) * 0.025;
+      var rad = 2.2 + sb.m * 3.6;
+      ctx.globalAlpha = ba * 0.5;
+      ctx.drawImage(coolGlowSprite, bx - rad, by - rad, rad * 2, rad * 2);
+      ctx.globalAlpha = ba;
+      ctx.fillStyle = "#e7edff";
+      ctx.fillRect(bx - 0.5, by - 0.5, 1.1, 1.1);
+      ctx.globalAlpha = ba * 0.3;
+      ctx.fillRect(bx - rad * 1.4, by - 0.25, rad * 2.8, 0.5);
+      ctx.fillRect(bx - 0.25, by - rad * 1.4, 0.5, rad * 2.8);
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawStarHalo(){
+    if(DEBUG === "nostarhalo") return;
+    var p = project(0, 0);
+    var s = view.base * cam.z;
+    var pulse = reduced ? 1 : (1 + 0.012 * Math.sin(state.ambient * 0.8) + 0.007 * Math.sin(state.ambient * 2.1 + 1.4));
+    var r = 23 * 8.2 * s * pulse;
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.55 * state.reveal;
+    ctx.drawImage(starHaloSprite, p.x - r, p.y - r, r * 2, r * 2);
+    ctx.globalAlpha = 0.42 * state.reveal;
+    var r2 = 23 * 3.2 * s * pulse;
+    ctx.drawImage(starHaloSprite, p.x - r2, p.y - r2, r2 * 2, r2 * 2);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawPlaneLight(){
+    var sp = project(0, 0);
+    var s = view.base * cam.z;
+    ctx.save();
+    ctx.translate(sp.x, sp.y);
+    ctx.scale(1, TILT);
+    ctx.globalCompositeOperation = "lighter";
+    var g = ctx.createRadialGradient(0, 0, 26 * s, 0, 0, 430 * s);
+    g.addColorStop(0, "rgba(255,188,122,0.042)");
+    g.addColorStop(0.32, "rgba(225,159,120,0.021)");
+    g.addColorStop(0.66, "rgba(138,114,178,0.009)");
+    g.addColorStop(1, "rgba(80,60,120,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, 430 * s, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawBeltHaze(){
+    var sp = project(0, 0);
+    var s = view.base * cam.z;
+    if(s <= 0) return;
+    ctx.save();
+    ctx.translate(sp.x, sp.y);
+    ctx.scale(1, TILT);
+    ctx.globalCompositeOperation = "lighter";
+    var g = ctx.createRadialGradient(0, 0, 194 * s, 0, 0, 250 * s);
+    g.addColorStop(0, "rgba(140,148,186,0)");
+    g.addColorStop(0.26, "rgba(150,155,194,0.018)");
+    g.addColorStop(0.58, "rgba(168,170,202,0.038)");
+    g.addColorStop(0.84, "rgba(140,142,178,0.013)");
+    g.addColorStop(1, "rgba(120,124,160,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, 250 * s, 0, TAU);
+    ctx.fill();
+
+    var g2 = ctx.createRadialGradient(0, 0, 345 * s, 0, 0, 455 * s);
+    g2.addColorStop(0, "rgba(120,128,168,0)");
+    g2.addColorStop(0.42, "rgba(134,140,178,0.013)");
+    g2.addColorStop(0.72, "rgba(116,122,158,0.008)");
+    g2.addColorStop(1, "rgba(100,108,148,0)");
+    ctx.fillStyle = g2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 455 * s, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawOrbitPath(points, alpha, color, width, glow){
+    if(!points || points.length < 2) return;
+    var s = view.base * cam.z;
+    ctx.beginPath();
+    for(var i = 0; i < points.length; i++){
+      var q = project(points[i].x, points[i].y);
+      if(i === 0) ctx.moveTo(q.x, q.y);
+      else ctx.lineTo(q.x, q.y);
+    }
+    if(glow){
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = alpha * 0.22;
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = width;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  function drawOrbits(){
+    ctx.globalCompositeOperation = "source-over";
+    var list = planets.concat(comets);
+    if(DEBUG === "nocomets") list = planets;
+    if(DEBUG === "noplanets") list = comets;
+    for(var i = 0; i < list.length; i++){
+      var b = list[i];
+      var isComet = b.kind === "comet";
+      var nearCol = isComet ? "rgba(152,178,230,1)" : "rgba(166,177,222,1)";
+      var farCol = isComet ? "rgba(140,160,210,1)" : "rgba(150,160,205,1)";
+      drawOrbitPath(b.orbitFar, (isComet ? 0.028 : 0.07) * state.reveal, farCol, 0.7, false);
+      drawOrbitPath(b.orbitNear, (isComet ? 0.05 : 0.145) * state.reveal, nearCol, 0.78, true);
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawBelt(){
+    var s = view.base * cam.z;
+    var groups = [];
+    for(var g = 0; g < 36; g++) groups.push([]);
+    var i, ast, ang, r, x, y, h, p, depth, size, alpha, gx, gy;
+    for(i = 0; i < asteroids.length; i++){
+      ast = asteroids[i];
+      ang = ast.phase + ast.n * simTime;
+      r = ast.a * (1 - ast.e * Math.cos(ang));
+      x = Math.cos(ang) * r;
+      y = Math.sin(ang) * r;
+      h = ast.h;
+      p = project(x, y, h);
+      if(p.x < -20 || p.x > view.w + 20 || p.y < -20 || p.y > view.h + 20) continue;
+      depth = (Math.sin(ang) * ast.a) * SIN_T + h * TILT;
+      size = clamp(ast.size * s, 0.55, 2.8);
+      alpha = ast.alpha * (0.7 + clamp(depth / 220, 0, 1) * 0.5) * state.reveal;
+      var sizeBucket = size < 0.8 ? 0 : (size < 1.4 ? 1 : 2);
+      var depthBucket = depth > 0 ? 1 : 0;
+      var toneBucket = ast.tone > 0.55 ? 1 : 0;
+      gx = (sizeBucket * 2 + depthBucket) * 2 + toneBucket;
+      gy = alpha < 0.22 ? 0 : (alpha < 0.38 ? 1 : 2);
+      groups[gx * 3 + gy].push(p.x, p.y, size);
+    }
+    ctx.globalCompositeOperation = "lighter";
+    for(var g2 = 0; g2 < 36; g2++){
+      var arr = groups[g2];
+      if(!arr.length) continue;
+      var bucketSize = (Math.floor(g2 / 6) >> 1);
+      var tone = (g2 >> 1) % 2;
+      var alphaBucket = g2 % 3;
+      ctx.fillStyle = tone ? "#b1a9ba" : "#8f96b3";
+      ctx.globalAlpha = [0.14, 0.25, 0.45][alphaBucket] * state.reveal;
+      ctx.beginPath();
+      for(var j = 0; j < arr.length; j += 3){
+        var sz = arr[j + 2] * 0.5;
+        ctx.moveTo(arr[j] + sz, arr[j + 1]);
+        ctx.arc(arr[j], arr[j + 1], sz, 0, TAU);
+      }
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+
+    // outer dust
+    ctx.globalCompositeOperation = "lighter";
+    ctx.fillStyle = "#8f9dbb";
+    for(var d = 0; d < dustRing.length; d++){
+      var du = dustRing[d];
+      var da = du.phase + du.n * simTime;
+      var dr = du.a * (1 - du.e * Math.cos(da));
+      var dx = Math.cos(da) * dr;
+      var dy = Math.sin(da) * dr;
+      var dp = project(dx, dy, du.h);
+      if(dp.x < -10 || dp.x > view.w + 10 || dp.y < -10 || dp.y > view.h + 10) continue;
+      ctx.globalAlpha = du.alpha * state.reveal;
+      var ds = clamp(du.size * s, 0.5, 2.0) * 0.5;
+      ctx.beginPath();
+      ctx.arc(dp.x, dp.y, ds, 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawTrails(){
+    var s = view.base * cam.z;
+    var all = planets.concat(comets, masses, moons);
+    ctx.globalCompositeOperation = "lighter";
+    for(var i = 0; i < all.length; i++){
+      var b = all[i];
+      var t = b.trail;
+      if(!t || t.n < 2) continue;
+      var isMoon = b.kind === "moon";
+      var isComet = b.kind === "comet";
+      var col = b.trailColor || b.rgb;
+      var n = t.n;
+      var chunks = 7;
+      for(var ch = 0; ch < chunks; ch++){
+        var start = Math.floor(n * ch / chunks);
+        var end = Math.min(n - 1, Math.floor(n * (ch + 1) / chunks));
+        if(end <= start) continue;
+        var f = (ch + 1) / chunks;
+        var baseA = isMoon ? 0.2 : (isComet ? 0.44 : 0.48);
+        var alpha = baseA * (0.1 + 0.9 * Math.pow(f, 1.25));
+        if(isMoon) alpha *= 0.66;
+        ctx.beginPath();
+        for(var k = start; k <= end; k++){
+          var idx = (t.head - n + k + t.cap * 2) % t.cap;
+          var p = project(t.x[idx], t.y[idx]);
+          if(k === start) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.strokeStyle = rgb(col, 1);
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = isMoon ? 0.82 : (isComet ? 1.15 : 1.12);
+        ctx.stroke();
+        if(!isMoon){
+          ctx.globalAlpha = alpha * 0.18;
+          ctx.lineWidth = isComet ? 4.6 : 3.6;
+          ctx.stroke();
+        }
+        if(ch === chunks - 1){
+          ctx.globalAlpha = Math.min(0.72, alpha * 1.18);
+          ctx.lineWidth = 1.55;
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawStarGlow(now){
+    var p = project(0, 0);
+    var s = view.base * cam.z;
+    var pulse = reduced ? 1 : (1 + 0.01 * Math.sin(state.ambient * 0.7));
+    var R = 23 * s * pulse;
+    if(R < 0.5) return;
+    var rev = state.reveal;
+
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.4 * rev;
+    var halo = R * 3.6;
+    ctx.drawImage(starGlowSprite, p.x - halo, p.y - halo, halo * 2, halo * 2);
+
+    // anamorphic streak
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    var streak = ctx.createLinearGradient(-R * 9, 0, R * 9, 0);
+    streak.addColorStop(0, "rgba(255,170,120,0)");
+    streak.addColorStop(0.32, "rgba(255,184,132,0.02)");
+    streak.addColorStop(0.5, "rgba(255,224,188,0.11)");
+    streak.addColorStop(0.68, "rgba(255,184,132,0.02)");
+    streak.addColorStop(1, "rgba(255,170,120,0)");
+    ctx.fillStyle = streak;
+    ctx.fillRect(-R * 9, -R * 0.05, R * 18, R * 0.1);
+    ctx.restore();
+
+    // corona
+    var rays = 52;
+    ctx.lineCap = "round";
+    if(DEBUG !== "nocorona"){
+      for(var i = 0; i < rays; i++){
+        var a = (i / rays) * TAU + (reduced ? 0 : state.ambient * 0.013);
+        var wob = Math.sin(i * 12.9898 + 3.1) * 0.5 + 0.5;
+        var len = R * (1.13 + wob * 0.62 + 0.18 * Math.sin((reduced ? 0 : state.ambient) * 0.5 + i));
+        var alpha = 0.025 + wob * 0.06;
+        ctx.strokeStyle = "rgba(255,184,118," + alpha + ")";
+        ctx.lineWidth = 0.65 + wob * 0.8;
+        ctx.beginPath();
+        ctx.moveTo(p.x + Math.cos(a) * R * 1.035, p.y + Math.sin(a) * R * 1.035);
+        ctx.lineTo(p.x + Math.cos(a) * len, p.y + Math.sin(a) * len);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+
+    // soft bloom source (covered later by the crisp photosphere)
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.12 * rev;
+    var pr = R * 4.4;
+    ctx.drawImage(starGlowSprite, p.x - pr, p.y - pr, pr * 2, pr * 2);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawStarDisc(now){
+    var p = project(0, 0);
+    var s = view.base * cam.z;
+    var pulse = reduced ? 1 : (1 + 0.01 * Math.sin(state.ambient * 0.7));
+    var R = 23 * s * pulse;
+    if(R < 0.5) return;
+    var rev = state.reveal;
+
+    // local amber corona, drawn under the crisp disc
+    ctx.globalCompositeOperation = "lighter";
+    var lg = ctx.createRadialGradient(p.x, p.y, R * 0.88, p.x, p.y, R * 4.4);
+    lg.addColorStop(0, "rgba(255,198,132," + (0.3 * rev) + ")");
+    lg.addColorStop(0.32, "rgba(255,172,108," + (0.11 * rev) + ")");
+    lg.addColorStop(0.65, "rgba(240,140,100," + (0.03 * rev) + ")");
+    lg.addColorStop(1, "rgba(220,120,100,0)");
+    ctx.fillStyle = lg;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, R * 4.4, 0, TAU);
+    ctx.fill();
+    ctx.globalCompositeOperation = "source-over";
+
+    // disc
+    ctx.globalCompositeOperation = "source-over";
+    var discR = R * 1.14;
+    var g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, discR);
+    g.addColorStop(0, "rgba(255,248,228," + rev + ")");
+    g.addColorStop(0.18, "rgba(255,232,188," + rev + ")");
+    g.addColorStop(0.42, "rgba(255,210,148," + rev + ")");
+    g.addColorStop(0.64, "rgba(255,181,102," + rev + ")");
+    g.addColorStop(0.78, "rgba(252,170,94," + rev + ")");
+    g.addColorStop(0.88, "rgba(255,186,112," + rev + ")");
+    g.addColorStop(0.95, "rgba(255,168,96," + (0.72 * rev) + ")");
+    g.addColorStop(1, "rgba(255,150,80,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, discR, 0, TAU);
+    ctx.fill();
+
+    // hot core
+    ctx.globalCompositeOperation = "lighter";
+    var coreG = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R * 0.36);
+    coreG.addColorStop(0, "rgba(255,253,242," + (0.8 * rev) + ")");
+    coreG.addColorStop(0.5, "rgba(255,243,210," + (0.4 * rev) + ")");
+    coreG.addColorStop(1, "rgba(255,210,150,0)");
+    ctx.fillStyle = coreG;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, R * 0.36, 0, TAU);
+    ctx.fill();
+    ctx.globalCompositeOperation = "source-over";
+
+    // surface texture inside disc
+    if(R > 8){
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, R * 0.985, 0, TAU);
+      ctx.clip();
+      ctx.globalCompositeOperation = "overlay";
+      ctx.globalAlpha = 0.9 * rev;
+      var sr = R * 2.4;
+      ctx.translate(p.x, p.y);
+      if(!reduced) ctx.rotate(state.ambient * 0.006);
+      ctx.drawImage(starSurface, -sr / 2, -sr / 2, sr, sr);
+      ctx.globalAlpha = 1;
+      ctx.restore();
+    }
+  }
+
+  function drawRingBack(b, px, py, r){
+    if(!b.ring || r < 5) return;
+    var rr = r * 2.05;
+    var ry = rr * 0.24;
+    var rot = -0.42;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(rot);
+    ctx.strokeStyle = rgb(b.ringColor, 0.34);
+    ctx.lineWidth = Math.max(0.8, r * 0.13);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rr, ry, 0, Math.PI, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = rgb(shade(b.ringColor, 1.3), 0.18);
+    ctx.lineWidth = Math.max(0.6, r * 0.05);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rr * 0.82, ry * 0.82, 0, Math.PI, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+  function drawRingFront(b, px, py, r){
+    if(!b.ring || r < 5) return;
+    var rr = r * 2.05;
+    var ry = rr * 0.24;
+    var rot = -0.42;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(rot);
+    ctx.strokeStyle = rgb(b.ringColor, 0.42);
+    ctx.lineWidth = Math.max(0.8, r * 0.13);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rr, ry, 0, 0, Math.PI);
+    ctx.stroke();
+    ctx.strokeStyle = rgb(shade(b.ringColor, 1.3), 0.22);
+    ctx.lineWidth = Math.max(0.6, r * 0.05);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rr * 0.82, ry * 0.82, 0, 0, Math.PI);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPlanetBody(b, px, py, r, now){
+    var lightAng = Math.atan2(project(0, 0).y - py, project(0, 0).x - px);
+    var lx = px + Math.cos(lightAng) * r * 0.42;
+    var ly = py + Math.sin(lightAng) * r * 0.42;
+    var col = b.rgb;
+    var lit = blend(shade(col, 1.24), starLight, 0.16);
+    var dark = shade(col, 0.24);
+    var mid = col;
+
+    drawRingBack(b, px, py, r);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, TAU);
+    ctx.clip();
+    ctx.fillStyle = rgb(mid, 1);
+    ctx.fillRect(px - r, py - r, r * 2, r * 2);
+
+    var g = ctx.createRadialGradient(lx, ly, r * 0.05, px, py, r * 1.3);
+    g.addColorStop(0, rgb(lit, 1));
+    g.addColorStop(0.46, rgb(mid, 1));
+    g.addColorStop(0.82, rgb(dark, 0.94));
+    g.addColorStop(1, rgb(shade(col, 0.12), 1));
+    ctx.fillStyle = g;
+    ctx.fillRect(px - r, py - r, r * 2, r * 2);
+
+    if(r > 5.5){
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(b.bandAngle);
+      ctx.globalAlpha = 0.24;
+      if(b.bands){
+        for(var i = -3; i <= 3; i++){
+          var yy = r * i * 0.24 + Math.sin(i * 1.7) * r * 0.03;
+          var bh = r * (0.11 + 0.03 * (i & 1));
+          ctx.fillStyle = i % 2 === 0 ? rgb(shade(col, 0.68), 0.5) : rgb(shade(col, 1.22), 0.35);
+          ctx.beginPath();
+          ctx.ellipse(0, yy, r * 1.15, bh, 0, 0, TAU);
+          ctx.fill();
+        }
+      }
+      if(b.craters && r > 10){
+        for(var s2 = 0; s2 < b.spots.length; s2++){
+          var sp = b.spots[s2];
+          var sx = Math.cos(sp.a) * sp.d * r;
+          var sy = Math.sin(sp.a) * sp.d * r;
+          ctx.fillStyle = "rgba(28,22,26," + (0.09 + sp.a2 * 0.22) + ")";
+          ctx.beginPath();
+          ctx.arc(sx, sy, Math.max(1, sp.r * r), 0, TAU);
+          ctx.fill();
+          ctx.fillStyle = "rgba(255,240,220,0.05)";
+          ctx.beginPath();
+          ctx.arc(sx - r * 0.02, sy - r * 0.025, Math.max(0.7, sp.r * r * 0.8), 0, TAU);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    // limb shadow
+    var sh = ctx.createRadialGradient(
+      px - Math.cos(lightAng) * r * 1.5, py - Math.sin(lightAng) * r * 1.5, r * 0.2,
+      px - Math.cos(lightAng) * r * 1.5, py - Math.sin(lightAng) * r * 1.5, r * 2.5
+    );
+    sh.addColorStop(0, "rgba(2,4,12,0.62)");
+    sh.addColorStop(0.55, "rgba(2,4,12,0.25)");
+    sh.addColorStop(1, "rgba(2,4,12,0)");
+    ctx.fillStyle = sh;
+    ctx.fillRect(px - r, py - r, r * 2, r * 2);
+    ctx.restore();
+
+    if(b.atmo && r > 4){
+      ctx.globalCompositeOperation = "lighter";
+      var ag = ctx.createRadialGradient(px, py, r * 0.92, px, py, r * 1.1);
+      ag.addColorStop(0, rgb(b.atmo, 0));
+      ag.addColorStop(0.72, rgb(b.atmo, 0.16));
+      ag.addColorStop(1, rgb(b.atmo, 0));
+      ctx.fillStyle = ag;
+      ctx.beginPath();
+      ctx.arc(px, py, r * 1.12, 0, TAU);
+      ctx.fill();
+      ctx.globalCompositeOperation = "source-over";
+    }
+
+    if(r > 3){
+      ctx.strokeStyle = "rgba(255,236,214,0.26)";
+      ctx.lineWidth = Math.max(0.6, r * 0.075);
+      ctx.beginPath();
+      ctx.arc(px, py, r - ctx.lineWidth * 0.45, lightAng - 1.05, lightAng + 1.05);
+      ctx.stroke();
+    }
+    drawRingFront(b, px, py, r);
+  }
+
+  function drawMoonBody(m, px, py, r){
+    var lightAng = Math.atan2(project(0, 0).y - py, project(0, 0).x - px);
+    ctx.fillStyle = rgb(m.rgb, 1);
+    ctx.beginPath();
+    ctx.arc(px, py, Math.max(0.75, r), 0, TAU);
+    ctx.fill();
+    var g = ctx.createRadialGradient(
+      px + Math.cos(lightAng) * r * 0.3, py + Math.sin(lightAng) * r * 0.3, 0,
+      px, py, r * 1.15
+    );
+    g.addColorStop(0, rgb(blend(shade(m.rgb, 1.22), starLight, 0.2), 1));
+    g.addColorStop(0.65, rgb(m.rgb, 1));
+    g.addColorStop(1, rgb(shade(m.rgb, 0.24), 1));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(px, py, Math.max(0.75, r), 0, TAU);
+    ctx.fill();
+  }
+
+  function drawCometTailShape(px, py, dx, dy, nx, ny, len, w, bend, rr, gg, bb, alpha, fan){
+    var steps = 24;
+    var i, t, co, ww;
+    var widen = fan === undefined ? 0 : fan;
+    ctx.beginPath();
+    for(i = 0; i <= steps; i++){
+      t = i / steps;
+      co = bend * Math.sin(t * Math.PI * 0.92);
+      var taper = Math.pow(1 - t, 0.78);
+      var fanW = 0.08 + Math.sin(Math.PI * Math.min(1, t * 1.03));
+      ww = w * (taper * (1 - widen) + fanW * widen) * (0.82 + 0.18 * Math.sin(t * 7.3 + 0.8));
+      var ax = px + dx * len * t + nx * co;
+      var ay = py + dy * len * t + ny * co;
+      if(i === 0) ctx.moveTo(ax + nx * ww, ay + ny * ww);
+      else ctx.lineTo(ax + nx * ww, ay + ny * ww);
+    }
+    for(i = steps; i >= 0; i--){
+      t = i / steps;
+      co = bend * Math.sin(t * Math.PI * 0.92);
+      var taper2 = Math.pow(1 - t, 0.78);
+      var fanW2 = 0.08 + Math.sin(Math.PI * Math.min(1, t * 1.03));
+      ww = w * (taper2 * (1 - widen) + fanW2 * widen) * (0.82 + 0.18 * Math.sin(t * 7.3 + 0.8));
+      ctx.lineTo(px + dx * len * t + nx * co - nx * ww, py + dy * len * t + ny * co - ny * ww);
+    }
+    ctx.closePath();
+    var grad = ctx.createLinearGradient(px, py, px + dx * len, py + dy * len);
+    grad.addColorStop(0, "rgba(" + rr + "," + gg + "," + bb + "," + alpha + ")");
+    grad.addColorStop(0.34, "rgba(" + rr + "," + gg + "," + bb + "," + (alpha * 0.5) + ")");
+    grad.addColorStop(0.72, "rgba(" + rr + "," + gg + "," + bb + "," + (alpha * 0.1) + ")");
+    grad.addColorStop(1, "rgba(" + rr + "," + gg + "," + bb + ",0)");
+    ctx.fillStyle = grad;
+    ctx.fill();
+  }
+
+  function drawCometBody(c, px, py, s){
+    var rw = Math.sqrt(dist2(c.x, c.y)) || 1;
+    var ux = c.x / rw, uy = c.y / rw;
+    var dx = ux, dy = uy * TILT;
+    var dl = Math.sqrt(dx * dx + dy * dy) || 1;
+    dx /= dl; dy /= dl;
+    var nx = -dy, ny = dx;
+    var baseLen = clamp(14000 / (rw + 40), 40, 210);
+    var len = clamp(baseLen * s, 36, 280);
+    var w = clamp(5.2 * s, 3, 17);
+    var cross = c.x * c.vy - c.y * c.vx;
+    var bend = (cross > 0 ? -1 : 1) * w * 1.25;
+
+    ctx.globalCompositeOperation = "lighter";
+    // faint warm dust fan
+    drawCometTailShape(px, py, dx, dy, nx, ny, len * 1.02, w * 2.05, bend * 1.7, 255, 210, 172, 0.06, 1);
+    // layered ion plume
+    drawCometTailShape(px, py, dx, dy, nx, ny, len, w * 0.7, bend * 0.9, 178, 204, 255, 0.1, 0.55);
+    drawCometTailShape(px, py, dx, dy, nx, ny, len * 0.98, w * 0.28, bend * 0.42, 202, 224, 255, 0.1, 0.16);
+    drawCometTailShape(px, py, dx, dy, nx, ny, len * 0.9, w * 0.09, bend * 0.16, 236, 245, 255, 0.1, 0);
+
+    // coma particles
+    for(var i = 0; i < c.parts.length; i++){
+      var p = c.parts[i];
+      var t = p.life / p.max;
+      var pp = project(p.x, p.y);
+      var a = Math.pow(clamp(t, 0, 1), 1.35) * 0.5;
+      var rad = Math.max(0.3, p.size * s * (0.6 + (1 - t) * 0.7));
+      ctx.fillStyle = p.warm ? "rgba(255,214,176,1)" : "rgba(198,220,255,1)";
+      ctx.globalAlpha = a;
+      ctx.beginPath();
+      ctx.arc(pp.x, pp.y, rad * 0.45, 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawCometNucleus(c, px, py, s){
+    var rad2 = clamp(2.6 * s, 3, 12);
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.5;
+    ctx.drawImage(coolGlowSprite, px - rad2, py - rad2, rad2 * 2, rad2 * 2);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = "rgba(250,253,255,0.98)";
+    ctx.beginPath();
+    ctx.arc(px, py, Math.max(1.0, 1.2 * s), 0, TAU);
+    ctx.fill();
+  }
+
+  function drawMassGlow(m, px, py, r, now){
+    var age = reduced ? 1 : clamp((now - m.born) / 700, 0, 1);
+    var scale = 0.55 + 0.45 * (1 - Math.pow(1 - age, 3));
+    r *= scale;
+    var rad = clamp(r * 5.5, 4, 26);
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.42 * scale;
+    ctx.drawImage(warmGlowSprite, px - rad, py - rad, rad * 2, rad * 2);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawMassDisc(m, px, py, r, now){
+    var age = reduced ? 1 : clamp((now - m.born) / 700, 0, 1);
+    var scale = 0.55 + 0.45 * (1 - Math.pow(1 - age, 3));
+    r *= scale;
+    var lightAng = Math.atan2(project(0, 0).y - py, project(0, 0).x - px);
+    var g = ctx.createRadialGradient(
+      px + Math.cos(lightAng) * r * 0.35, py + Math.sin(lightAng) * r * 0.35, 0,
+      px, py, r * 1.15
+    );
+    g.addColorStop(0, "rgba(255,244,226,0.95)");
+    g.addColorStop(0.55, rgb(m.rgb, 1));
+    g.addColorStop(1, "rgba(40,32,30,0.9)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(px, py, Math.max(0.8, r), 0, TAU);
+    ctx.fill();
+  }
+
+  function drawBodyGlows(now){
+    var s = view.base * cam.z;
+    var list = [star].concat(planets, moons, comets, masses);
+    list.sort(function(a, b){ return a.y - b.y; });
+    for(var i = 0; i < list.length; i++){
+      var b = list[i];
+      if(!b || !b.alive) continue;
+      var p = project(b.x, b.y);
+      var vis = state.reveal;
+      if(p.x < -160 || p.x > view.w + 160 || p.y < -160 || p.y > view.h + 160){
+        if(b.kind !== "star") continue;
+      }
+      var depthFade = 0.82 + clamp(b.y / 420 + 0.5, 0, 1) * 0.18;
+      ctx.globalAlpha = 1;
+      if(b.kind === "star"){
+        drawStarGlow(now);
+      } else if(b.kind === "planet"){
+        var r = Math.max(0.7, b.radius * s);
+        var gr = clamp(r * 5.2, 5, 150);
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = 0.17 * depthFade * vis;
+        ctx.drawImage(b.glow, p.x - gr, p.y - gr, gr * 2, gr * 2);
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = "source-over";
+        // bloom proxy
+        var ppg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 1.08);
+        ppg.addColorStop(0, rgb(shade(b.rgb, 1.35), 0.9 * vis));
+        ppg.addColorStop(0.7, rgb(b.rgb, 0.6 * vis));
+        ppg.addColorStop(1, rgb(b.rgb, 0));
+        ctx.fillStyle = ppg;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r * 1.08, 0, TAU);
+        ctx.fill();
+      } else if(b.kind === "comet"){
+        ctx.globalAlpha = vis;
+        drawCometBody(b, p.x, p.y, s);
+      } else if(b.kind === "mass"){
+        ctx.globalAlpha = vis;
+        drawMassGlow(b, p.x, p.y, Math.max(0.7, b.radius * s), now);
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawBodyDiscs(now){
+    var s = view.base * cam.z;
+    var list = [star].concat(planets, moons, comets, masses);
+    list.sort(function(a, b){ return a.y - b.y; });
+    var vis = state.reveal;
+    for(var i = 0; i < list.length; i++){
+      var b = list[i];
+      if(!b || !b.alive) continue;
+      var p = project(b.x, b.y);
+      if(p.x < -160 || p.x > view.w + 160 || p.y < -160 || p.y > view.h + 160){
+        if(b.kind !== "star") continue;
+      }
+      if(b.kind === "star"){
+        drawStarDisc(now);
+      } else {
+        var r = Math.max(0.7, b.radius * s);
+        ctx.globalAlpha = vis;
+        if(b.kind === "planet"){
+          drawPlanetBody(b, p.x, p.y, r, now);
+        } else if(b.kind === "moon"){
+          ctx.globalAlpha = vis * 0.92;
+          drawMoonBody(b, p.x, p.y, r);
+        } else if(b.kind === "comet"){
+          drawCometNucleus(b, p.x, p.y, s);
+        } else {
+          drawMassDisc(b, p.x, p.y, Math.max(0.7, b.radius * s), now);
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawSelection(){
+    if(!state.selected || !state.selected.alive) return;
+    var b = state.selected;
+    var p = project(b.x, b.y);
+    var s = view.base * cam.z;
+    var r = Math.max(11, b.radius * s + 9);
+    var rot = reduced ? 0.5 : state.ambient * 0.09;
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = "rgba(243,196,149,0.52)";
+    ctx.lineWidth = 0.75;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, rot, rot + 1.75);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, rot + Math.PI, rot + Math.PI + 1.75);
+    ctx.stroke();
+    ctx.globalAlpha = 0.5;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r + 3.5, rot + 0.45, rot + 1.25);
+    ctx.strokeStyle = "rgba(243,196,149,0.22)";
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+
+    if(state.hover && state.hover !== b && state.hover.alive){
+      var hp = project(state.hover.x, state.hover.y);
+      var hr = Math.max(9, state.hover.radius * s + 6);
+      ctx.strokeStyle = "rgba(210,218,242,0.2)";
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.arc(hp.x, hp.y, hr, 0, TAU);
+      ctx.stroke();
+    }
+  }
+
+  function drawHover(){
+    if(!state.hover || state.hover === state.selected || !state.hover.alive) return;
+    var p = project(state.hover.x, state.hover.y);
+    var s = view.base * cam.z;
+    var r = Math.max(9, state.hover.radius * s + 6);
+    ctx.strokeStyle = "rgba(210,218,242,0.22)";
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, TAU);
+    ctx.stroke();
+  }
+
+  function drawLabelFor(b, text, strength, color){
+    var p = project(b.x, b.y);
+    if(p.x < -40 || p.x > view.w + 40 || p.y < -40 || p.y > view.h + 40) return;
+    var s = view.base * cam.z;
+    var r = Math.max(3, b.radius * s);
+    var sp = project(0, 0);
+    var vx = p.x - sp.x, vy = p.y - sp.y;
+    var d = Math.sqrt(vx * vx + vy * vy);
+    if(d < 1){ vx = 0.7; vy = -0.7; d = 1; }
+    var ux = vx / d, uy = vy / d;
+    var off = r + 16;
+    var lx = p.x + ux * off;
+    var ly = p.y + uy * off;
+    var toRight = ux >= -0.1;
+    ctx.font = '9.5px "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace';
+    if("letterSpacing" in ctx) ctx.letterSpacing = "1.7px";
+    var tw = ctx.measureText(text).width;
+    if(toRight && lx + tw > view.w - 14){ toRight = false; lx = p.x - ux * off; }
+    if(!toRight && lx - tw < 14){ toRight = true; lx = p.x + ux * off; }
+    ctx.globalAlpha = strength;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(p.x + ux * (r + 2), p.y + uy * (r + 2));
+    ctx.lineTo(lx - ux * 3, ly - uy * 3);
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.textAlign = toRight ? "left" : "right";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, lx, ly);
+    ctx.globalAlpha = 1;
+  }
+
+  function drawLabels(){
+    if(!state.labels) return;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.shadowColor = "rgba(0,0,0,0.7)";
+    ctx.shadowBlur = 5;
+    var s = view.base * cam.z;
+    if(state.selected && state.selected.alive && state.selected.kind !== "star"){
+      drawLabelFor(state.selected, state.selected.name.toUpperCase(), 0.95, "rgba(250,224,192,0.9)");
+    }
+    if(state.selected === star){
+      drawLabelFor(star, star.name, 0.95, "rgba(255,223,186,0.92)");
+    }
+    for(var i = 0; i < planets.length; i++){
+      var b = planets[i];
+      if(b === state.selected) continue;
+      drawLabelFor(b, b.name.toUpperCase(), 0.88, "rgba(214,222,246,0.8)");
+    }
+    if(s > 1.5){
+      for(var c = 0; c < comets.length; c++){
+        var co = comets[c];
+        if(co === state.selected) continue;
+        drawLabelFor(co, co.name.toUpperCase(), 0.6, "rgba(200,214,246,0.68)");
+      }
+    }
+    if(s > 4.2){
+      for(var m = 0; m < moons.length; m++){
+        var mo = moons[m];
+        if(mo === state.selected) continue;
+        drawLabelFor(mo, mo.name.toUpperCase(), 0.44, "rgba(210,216,238,0.55)");
+      }
+    }
+    ctx.shadowBlur = 0;
+    ctx.shadowColor = "transparent";
+    if("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+  }
+
+  function drawPulses(now){
+    ctx.globalCompositeOperation = "lighter";
+    for(var i = pulses.length - 1; i >= 0; i--){
+      var p = pulses[i];
+      var t = (now - p.t0) / 1250;
+      if(t >= 1){ pulses.splice(i, 1); continue; }
+      var wp = project(p.x, p.y);
+      var rad = 7 + t * 88;
+      ctx.strokeStyle = "rgba(243,196,149," + ((1 - t) * 0.5).toFixed(3) + ")";
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.arc(wp.x, wp.y, rad, 0, TAU);
+      ctx.stroke();
+      if(t < 0.4){
+        ctx.strokeStyle = "rgba(255,236,212," + ((1 - t / 0.4) * 0.2).toFixed(3) + ")";
+        ctx.beginPath();
+        ctx.arc(wp.x, wp.y, rad * 0.42, 0, TAU);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawScrims(){
+    var v = ctx.createRadialGradient(
+      view.w * 0.52, view.h * 0.44, Math.min(view.w, view.h) * 0.16,
+      view.w * 0.52, view.h * 0.46, Math.max(view.w, view.h) * 0.78
+    );
+    v.addColorStop(0, "rgba(2,3,9,0)");
+    v.addColorStop(0.62, "rgba(2,3,9,0.10)");
+    v.addColorStop(1, "rgba(1,2,6,0.62)");
+    ctx.fillStyle = v;
+    ctx.fillRect(0, 0, view.w, view.h);
+
+    var top = ctx.createLinearGradient(0, 0, 0, 190);
+    top.addColorStop(0, "rgba(3,4,11,0.5)");
+    top.addColorStop(1, "rgba(3,4,11,0)");
+    ctx.fillStyle = top;
+    ctx.fillRect(0, 0, view.w, 190);
+
+    var bot = ctx.createLinearGradient(0, view.h - 230, 0, view.h);
+    bot.addColorStop(0, "rgba(3,4,10,0)");
+    bot.addColorStop(1, "rgba(2,3,9,0.72)");
+    ctx.fillStyle = bot;
+    ctx.fillRect(0, view.h - 230, view.w, 230);
+  }
+
+  function drawGrain(){
+    if(!grainPattern) return;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = grainPattern;
+    var off = reduced ? 0 : ((state.ambient * 14) % 128) | 0;
+    ctx.translate(-off, -off);
+    ctx.fillRect(0, 0, view.w + 128, view.h + 128);
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    ctx.globalAlpha = 1;
+  }
+
+  /* ---------------------------------------------------------------------
+     Bloom + chromatic split
+     --------------------------------------------------------------------- */
+  function tintChannel(srcCtx, dstCtx, color){
+    var w = bloom.a.width, h = bloom.a.height;
+    dstCtx.setTransform(1, 0, 0, 1, 0, 0);
+    dstCtx.globalCompositeOperation = "source-over";
+    dstCtx.globalAlpha = 1;
+    dstCtx.clearRect(0, 0, w, h);
+    dstCtx.drawImage(bloom.b, 0, 0);
+    dstCtx.globalCompositeOperation = "multiply";
+    dstCtx.fillStyle = color;
+    dstCtx.fillRect(0, 0, w, h);
+    dstCtx.globalCompositeOperation = "destination-in";
+    dstCtx.drawImage(bloom.b, 0, 0);
+    dstCtx.globalCompositeOperation = "source-over";
+    dstCtx.globalAlpha = 1;
+  }
+
+  function applyBloom(){
+    if(DEBUG === "nobloom") return;
+    var ac = bloom.ac, bc = bloom.bc;
+    var w = bloom.a.width, h = bloom.a.height;
+    ac.setTransform(1, 0, 0, 1, 0, 0);
+    ac.globalCompositeOperation = "source-over";
+    ac.globalAlpha = 1;
+    ac.clearRect(0, 0, w, h);
+    ac.drawImage(canvas, 0, 0, w, h);
+
+    bc.setTransform(1, 0, 0, 1, 0, 0);
+    bc.globalCompositeOperation = "source-over";
+    bc.globalAlpha = 1;
+    bc.clearRect(0, 0, w, h);
+    var hasFilter = typeof bc.filter === "string";
+    var blur = Math.max(1.2, 2.1 * view.dpr * 0.7);
+    if(hasFilter){
+      bc.filter = "blur(" + blur.toFixed(2) + "px)";
+      bc.drawImage(bloom.a, 0, 0);
+      bc.globalCompositeOperation = "lighter";
+      bc.globalAlpha = 0.6;
+      bc.filter = "blur(" + (blur * 2.7).toFixed(2) + "px)";
+      bc.drawImage(bloom.a, 0, 0);
+      bc.filter = "none";
+      bc.globalAlpha = 1;
+      bc.globalCompositeOperation = "source-over";
+    } else {
+      bc.drawImage(bloom.a, 0, 0);
+    }
+
+    if(hasFilter){
+      tintChannel(ac, bloom.rc, "#ff2a1c");
+      tintChannel(ac, bloom.blc, "#3d66ff");
+    }
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.44;
+    ctx.drawImage(bloom.b, 0, 0, canvas.width, canvas.height);
+    if(hasFilter){
+      var off = Math.max(1, Math.round(view.dpr * 1.8));
+      ctx.globalAlpha = 0.2;
+      ctx.drawImage(bloom.r, off, 0, canvas.width, canvas.height);
+      ctx.drawImage(bloom.bl, -off, 0, canvas.width, canvas.height);
+    }
+    ctx.restore();
+  }
+
+  function render(now){
+    var s = view.base * cam.z;
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+    drawBackground();
+    drawSkyStars();
+    drawPlaneLight();
+    drawStarHalo();
+    drawBeltHaze();
+    drawOrbits();
+    drawBelt();
+    if(state.trails) drawTrails();
+    drawBodyGlows(now);
+    applyBloom();
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+    drawBodyDiscs(now);
+    drawHover();
+    drawSelection();
+    drawLabels();
+    drawPulses(now);
+    drawScrims();
+    drawGrain();
+  }
+
+  /* ---------------------------------------------------------------------
+     Camera / loop
+     --------------------------------------------------------------------- */
+  function updateCamera(dt){
+    if(state.focused && state.focused.alive){
+      var k = 1 - Math.exp(-dt * 5.2);
+      cam.x += (state.focused.x - cam.x) * k;
+      cam.y += (state.focused.y - cam.y) * k;
+    }
+    cam.x = clamp(cam.x, -1800, 1800);
+    cam.y = clamp(cam.y, -1500, 1500);
+    var kz = 1 - Math.exp(-dt * 7);
+    cam.z += (cam.tz - cam.z) * kz;
+    if(Math.abs(cam.tz - cam.z) < 0.0005) cam.z = cam.tz;
+  }
+
+  function frame(now){
+    if(document.hidden){ rafId = 0; return; }
+    rafId = requestAnimationFrame(frame);
+    if(!lastFrame) lastFrame = now;
+    var dt = (now - lastFrame) / 1000;
+    lastFrame = now;
+    if(dt > 0.05) dt = 0.05;
+    if(dt < 0) dt = 0;
+    state.ambient += dt;
+    if(state.reveal < 1){
+      state.reveal = reduced ? 1 : clamp((now - state.startedAt) / 1900, 0, 1);
+    }
+    updateCamera(dt);
+    if(state.speed > 0){
+      acc += dt * state.speed;
+      var steps = 0;
+      while(acc >= DT && steps < 48){
+        physicsStep(DT);
+        acc -= DT;
+        steps++;
+      }
+      if(steps >= 48) acc = 0;
+    }
+    render(now);
+    updateHUD(now);
+  }
+
+  function updateHUD(now){
+    if(now - lastHud < 110) return;
+    lastHud = now;
+    var sig = state.selected ? state.selected.name : "";
+    var rate = state.speed;
+    var timeStr = timeString(simTime);
+    var speedStr = rate.toFixed(1) + "×";
+    var m2 = (reduced && state.speed <= 0.0001 && view.w > 620 ? "REDUCED MOTION · " : "") + "T+ " + timeStr + " · RATE " + speedStr + " · " + planets.length + " WORLDS · " + moons.length + " MOONS" + (comets.length ? " · " + comets.length + " COMET" + (comets.length > 1 ? "S" : "") : "");
+    if(meta2.textContent !== m2) meta2.textContent = m2;
+    if(meta1.textContent !== "SEED 0x" + state.seed.toString(16).toUpperCase() + " · SYSTEM AURELIA"){
+      meta1.textContent = "SEED 0x" + state.seed.toString(16).toUpperCase() + " · SYSTEM AURELIA";
+    }
+    if(speedLabel.textContent !== speedStr) speedLabel.textContent = speedStr;
+    var zoomStr = "×" + cam.z.toFixed(2);
+    if(zoomLabel.textContent !== zoomStr) zoomLabel.textContent = zoomStr;
+    updateScale(cam.z);
+    updateReadout(false);
+    syncControls(false);
+  }
+
+  function timeString(t){
+    var total = Math.max(0, Math.floor(t));
+    var m = Math.floor(total / 60);
+    var s = total % 60;
+    return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  }
+
+  function updateScale(z){
+    var pxPerUnit = view.base * z;
+    var raw = 128 / pxPerUnit;
+    var nice = niceNumber(raw);
+    var width = clamp(nice * pxPerUnit, 24, 148);
+    scaleFill.style.width = width.toFixed(1) + "px";
+    var label = nice >= 1000 ? (nice / 1000) + "k u" : nice + " u";
+    if(scaleLabel.textContent !== label) scaleLabel.textContent = label;
+  }
+
+  /* ---------------------------------------------------------------------
+     Controls
+     --------------------------------------------------------------------- */
+  function syncControls(full){
+    var paused = state.speed <= 0.0001;
+    var pauseLbl = paused ? "RESUME" : "PAUSE";
+    if(pauseBtn.textContent !== pauseLbl) pauseBtn.textContent = pauseLbl;
+    var pressed = paused ? "true" : "false";
+    if(pauseBtn.getAttribute("aria-pressed") !== pressed) pauseBtn.setAttribute("aria-pressed", pressed);
+    var pauseAria = paused ? "Resume simulation" : "Pause simulation";
+    if(pauseBtn.getAttribute("aria-label") !== pauseAria) pauseBtn.setAttribute("aria-label", pauseAria);
+    var labelsPressed = state.labels ? "true" : "false";
+    if(labelsBtn.getAttribute("aria-pressed") !== labelsPressed) labelsBtn.setAttribute("aria-pressed", labelsPressed);
+    var trailsPressed = state.trails ? "true" : "false";
+    if(trailsBtn.getAttribute("aria-pressed") !== trailsPressed) trailsBtn.setAttribute("aria-pressed", trailsPressed);
+    var sv = String(Math.round(state.speed * 10));
+    if(speedInput.value !== sv) speedInput.value = sv;
+    speedInput.style.setProperty("--fill", (state.speed / 8 * 100).toFixed(2) + "%");
+  }
+
+  function setSpeed(v, fromUser){
+    state.speed = clamp(v, 0, 8);
+    if(state.speed > 0) state.lastSpeed = state.speed;
+    syncControls(true);
+  }
+  function togglePause(){
+    if(state.speed > 0){
+      state.lastSpeed = state.speed;
+      setSpeed(0, true);
+    } else {
+      setSpeed(Math.max(0.5, state.lastSpeed || 1), true);
+    }
+  }
+
+  function resetScene(){
+    state.seed = SEED0;
+    state.speed = reduced ? 0 : 1;
+    state.lastSpeed = 1;
+    state.selected = null;
+    state.focused = null;
+    state.hover = null;
+    state.reveal = 0;
+    state.startedAt = performance.now();
+    buildScene();
+    state.reveal = reduced ? 1 : 0;
+    lastFrame = performance.now();
+    acc = 0;
+    updateReadout(true);
+    syncControls();
+  }
+
+  function zoomAt(px, py, factor){
+    var before = unproject(px, py);
+    var nz = clamp(cam.z * factor, 0.62, 8);
+    if(nz === cam.z) return;
+    if(state.focused){
+      cam.z = nz;
+      cam.tz = nz;
+      return;
+    }
+    cam.z = nz;
+    cam.tz = nz;
+    var after = unproject(px, py);
+    cam.x += before.x - after.x;
+    cam.y += before.y - after.y;
+    cam.x = clamp(cam.x, -1800, 1800);
+    cam.y = clamp(cam.y, -1500, 1500);
+  }
+
+  function zoomCenter(factor){
+    if(state.focused) state.focused = null;
+    zoomAt(view.w * 0.5, view.h * 0.46, factor);
+  }
+
+  function panBy(dxPx, dyPx){
+    if(state.focused) state.focused = null;
+    var s = view.base * cam.z;
+    cam.x += dxPx / s;
+    cam.y += dyPx / (s * TILT);
+    cam.x = clamp(cam.x, -1800, 1800);
+    cam.y = clamp(cam.y, -1500, 1500);
+  }
+
+  /* pointer */
+  var pointer = { down:false, id:-1, x0:0, y0:0, camX:0, camY:0, moved:false, t0:0 };
+
+  canvas.addEventListener("pointerdown", function(e){
+    if(e.pointerType === "mouse" && e.button !== 0) return;
+    if(pointer.down) return;
+    pointer.down = true;
+    pointer.id = e.pointerId;
+    pointer.x0 = e.clientX;
+    pointer.y0 = e.clientY;
+    pointer.camX = cam.x;
+    pointer.camY = cam.y;
+    pointer.moved = false;
+    pointer.t0 = performance.now();
+    canvas.setPointerCapture(e.pointerId);
+    canvas.style.cursor = "grabbing";
+  });
+
+  canvas.addEventListener("pointermove", function(e){
+    if(pointer.down && e.pointerId === pointer.id){
+      var dx = e.clientX - pointer.x0;
+      var dy = e.clientY - pointer.y0;
+      if(!pointer.moved && Math.sqrt(dx * dx + dy * dy) > 4){
+        pointer.moved = true;
+        if(state.focused){
+          state.focused = null;
+          updateReadout(true);
+        }
+      }
+      if(pointer.moved){
+        var s = view.base * cam.z;
+        cam.x = pointer.camX - dx / s;
+        cam.y = pointer.camY - dy / (s * TILT);
+        cam.x = clamp(cam.x, -1800, 1800);
+        cam.y = clamp(cam.y, -1500, 1500);
+      }
+    } else {
+      var h = hitTest(e.clientX, e.clientY);
+      state.hover = h;
+      canvas.style.cursor = h ? "pointer" : "crosshair";
+    }
+  });
+
+  function endPointer(e){
+    if(!pointer.down || e.pointerId !== pointer.id) return;
+    var moved = pointer.moved;
+    var elapsed = performance.now() - pointer.t0;
+    pointer.down = false;
+    pointer.id = -1;
+    try { canvas.releasePointerCapture(e.pointerId); } catch(err) {}
+    if(!moved && elapsed < 750){
+      var b = hitTest(e.clientX, e.clientY);
+      if(b){
+        selectBody(b);
+      } else {
+        addMassAt(e.clientX, e.clientY);
+      }
+    }
+    var h = hitTest(e.clientX, e.clientY);
+    state.hover = h;
+    canvas.style.cursor = h ? "pointer" : "crosshair";
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", function(e){
+    if(pointer.id === e.pointerId){
+      pointer.down = false;
+      pointer.id = -1;
+      canvas.style.cursor = "crosshair";
+    }
+  });
+
+  canvas.addEventListener("wheel", function(e){
+    e.preventDefault();
+    var factor = Math.exp(-e.deltaY * 0.00135);
+    zoomAt(e.clientX, e.clientY, factor);
+  }, { passive:false });
+
+  canvas.addEventListener("dblclick", function(e){
+    e.preventDefault();
+  });
+
+  /* buttons */
+  pauseBtn.addEventListener("click", function(){ togglePause(); });
+  labelsBtn.addEventListener("click", function(){
+    state.labels = !state.labels;
+    syncControls(true);
+  });
+  trailsBtn.addEventListener("click", function(){
+    state.trails = !state.trails;
+    syncControls(true);
+  });
+  resetBtn.addEventListener("click", function(){ resetScene(); });
+  speedInput.addEventListener("input", function(){
+    setSpeed(Number(speedInput.value) / 10, true);
+  });
+
+  window.addEventListener("keydown", function(e){
+    if(e.metaKey || e.ctrlKey || e.altKey) return;
+    var tag = (e.target && e.target.tagName || "").toLowerCase();
+    if(tag === "input" && e.key !== "Escape") return;
+    switch(e.code){
+      case "Space": e.preventDefault(); togglePause(); break;
+      case "KeyL": state.labels = !state.labels; syncControls(true); break;
+      case "KeyT": state.trails = !state.trails; syncControls(true); break;
+      case "KeyR": e.preventDefault(); resetScene(); break;
+      case "Escape": clearFocus(); break;
+      case "Equal": case "NumpadAdd": e.preventDefault(); zoomCenter(1.22); break;
+      case "Minus": case "NumpadSubtract": e.preventDefault(); zoomCenter(1 / 1.22); break;
+      case "ArrowLeft": e.preventDefault(); panBy(70, 0); break;
+      case "ArrowRight": e.preventDefault(); panBy(-70, 0); break;
+      case "ArrowUp": e.preventDefault(); panBy(0, 70); break;
+      case "ArrowDown": e.preventDefault(); panBy(0, -70); break;
+      default: break;
+    }
+  });
+
+  /* ---------------------------------------------------------------------
+     Resize / visibility
+     --------------------------------------------------------------------- */
+  function resize(){
+    var w = Math.max(320, window.innerWidth);
+    var h = Math.max(320, window.innerHeight);
+    view.w = w;
+    view.h = h;
+    view.dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(w * view.dpr);
+    canvas.height = Math.round(h * view.dpr);
+    canvas.style.width = w + "px";
+    canvas.style.height = h + "px";
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    var narrow = w < 640;
+    view.base = Math.max(0.26, Math.min(w / (narrow ? 690 : 790), h / (narrow ? 720 : 640)));
+    initBloom();
+    updateScale(cam.z);
+  }
+
+  window.addEventListener("resize", function(){
+    resize();
+    lastFrame = performance.now();
+  });
+
+  document.addEventListener("visibilitychange", function(){
+    if(document.hidden){
+      if(rafId){ cancelAnimationFrame(rafId); rafId = 0; }
+    } else {
+      lastFrame = performance.now();
+      if(!rafId) rafId = requestAnimationFrame(frame);
+    }
+  });
+
+  if(motionQuery){
+    var onMotion = function(){
+      reduced = !!motionQuery.matches;
+      if(reduced){
+        state.speed = 0;
+        state.reveal = 1;
+      }
+      syncControls(true);
+    };
+    if(motionQuery.addEventListener) motionQuery.addEventListener("change", onMotion);
+    else if(motionQuery.addListener) motionQuery.addListener(onMotion);
+  }
+
+  /* ---------------------------------------------------------------------
+     Debug surface for verification (harmless)
+     --------------------------------------------------------------------- */
+  window.__orbitGarden = {
+    state: function(){
+      return {
+        seed: "0x" + state.seed.toString(16).toUpperCase(),
+        speed: state.speed,
+        labels: state.labels,
+        trails: state.trails,
+        zoom: cam.z,
+        selected: state.selected ? state.selected.name : null,
+        focused: state.focused ? state.focused.name : null,
+        hover: state.hover ? state.hover.name : null,
+        simTime: simTime,
+        planets: planets.length,
+        moons: moons.length,
+        comets: comets.length,
+        masses: masses.length,
+        reduced: reduced,
+        hidden: document.hidden,
+        ambient: state.ambient,
+        reveal: state.reveal,
+        camera: { x:cam.x, y:cam.y, z:cam.z }
+      };
+    },
+    screenOf: function(name){
+      var list = [star].concat(planets, moons, comets, masses);
+      for(var i = 0; i < list.length; i++){
+        if(list[i] && list[i].name === name){
+          var p = project(list[i].x, list[i].y);
+          return { x:p.x, y:p.y, radius:list[i].radius * view.base * cam.z };
+        }
+      }
+      return null;
+    },
+    positions: function(){
+      return planets.map(function(p){ return { name:p.name, x:p.x, y:p.y, vx:p.vx, vy:p.vy }; });
+    },
+    snapshot: function(){
+      return {
+        seed: "0x" + state.seed.toString(16).toUpperCase(),
+        simTime: simTime,
+        positions: planets.map(function(p){ return { name:p.name, x:p.x, y:p.y, vx:p.vx, vy:p.vy }; }),
+        masses: masses.length,
+        comets: comets.length
+      };
+    },
+    resetPaused: function(){
+      resetScene();
+      setSpeed(0, false);
+      state.reveal = 1;
+      return this.snapshot();
+    }
+  };
+
+  /* ---------------------------------------------------------------------
+     Boot
+     --------------------------------------------------------------------- */
+  state.startedAt = performance.now();
+  if(reduced) state.reveal = 1;
+  resize();
+  buildScene();
+  // buildScene re-applies sync; restore reduced-motion start state
+  if(reduced){ state.speed = 0; state.reveal = 1; }
+  syncControls(true);
+  updateReadout(true);
+  state.ambient = 0;
+  lastFrame = performance.now();
+  rafId = requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

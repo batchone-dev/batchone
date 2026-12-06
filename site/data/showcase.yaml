@@ -300,3 +300,13 @@ models:
       clock: "/showcase/builds/clock/qwen4-35b-a3b-bf16.html"
       fourier: "/showcase/builds/fourier/qwen4-35b-a3b-bf16.html"
       context-tax: "/showcase/builds/context-tax/qwen4-35b-a3b-bf16.html"
+
+  - id: deepseek-v4.1-flash-1017
+    label: "DeepSeek V4.1 Flash"
+    detail: "Ollama Cloud · 1017"
+    results:
+      fluid: "/showcase/builds/fluid/deepseek-v4.1-flash-1017.html"
+      lighthouse: "/showcase/builds/lighthouse/deepseek-v4.1-flash-1017.html"
+      sand: "/showcase/builds/sand/deepseek-v4.1-flash-1017.html"
+      orbit: "/showcase/builds/orbit/deepseek-v4.1-flash-1017.html"
+      clock: "/showcase/builds/clock/deepseek-v4.1-flash-1017.html"
