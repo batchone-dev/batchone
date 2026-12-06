@@ -21,6 +21,12 @@ prompts:
 
       Visual direction: editorial, cinematic, near-black background, one warm accent and one cool accent. Fine grain, subtle trails, no neon rainbow. The UI should look like a scientific instrument, not a game HUD.
 
+      Hard rendering requirement:
+      - the output must not look like an upscaled low-resolution simulation; at 1440×900 no individual simulation cells may be discernible;
+      - render dye at full device resolution, or at least at 2× the simulation grid, with smooth interpolation; use an offscreen high-resolution buffer and a soft bloom pass;
+      - prefer smooth gradients, fine filaments and subpixel motion over a chunky cell look; keep DPR at 2 and 60 fps;
+      - acceptance: a fresh frame at 1440×900 must show no visible pixel blocks and no hard grid edges.
+
       Output contract:
       - one complete HTML document, inline CSS and JavaScript, no external URLs, images, fonts, libraries or network requests;
       - full-viewport canvas; handle resize, devicePixelRatio, touch and reduced motion;
@@ -33,29 +39,88 @@ prompts:
     code: P2
     label_en: "The Last Lighthouse"
     label_ru: "Последний маяк"
-    tag_en: "atmosphere · light · sea"
-    tag_ru: "атмосфера · свет · море"
+    tag_en: "pixel-art cutaway · mechanisms · day/night"
+    tag_ru: "пиксельный разрез · механизмы · сутки"
+    credit_en: "Prompt C — Lighthouse Cross-Section: idea by Loktar (@loktar00), via Unbiased Bob"
+    credit_ru: "Prompt C — Lighthouse Cross-Section: идея Loktar (@loktar00), via Unbiased Bob"
+    credit_url: "https://unbiasedbob.com/showcase/"
     prompt: |
-      Create a single self-contained HTML experience called "The Last Lighthouse".
+      Build a single self-contained HTML file: an animated pixel-art cutaway
+      (cross-section) of a 19th-century lighthouse on a rock at sea. It runs on its
+      own through a continuous day/night cycle, like a living diagram.
 
-      A weathered lighthouse stands on a basalt spur at blue hour. The sea moves below it, fog drifts through the rocks, stars appear, and a volumetric beam sweeps across the water. The scene should feel quiet, cold and cinematic rather than like a game level.
+      HARD CONSTRAINTS
+      - One file, index.html, with inline CSS and JS. No network requests of any
+        kind: no libraries, CDNs, web fonts, images, or audio. All art is drawn
+        procedurally in code (Canvas 2D or WebGL).
+      - Works by opening the file from disk in current Chrome, Firefox, and Safari.
+        No build step. No console errors.
+      - Render to a low-resolution internal buffer (about 480x270) and scale it up by
+        whole-number factors with nearest-neighbour sampling so pixels stay crisp.
+        Letterbox to fit any window size and handle resize.
+      - Pixel-art discipline: a small, deliberate palette. Shading and light come
+        from palette shifts, banding, and dithering, not smooth alpha gradients or
+        blur.
+      - Animate with requestAnimationFrame and delta time. Simulation speed must not
+        depend on frame rate. Target 60 fps on a mid-range laptop.
+      - Deterministic: use a seeded PRNG, never Math.random. The scene's state must
+        be a function of simulated time, so that jumping to any time of day shows the
+        correct state everywhere (keeper position, drive weight height, lamp on or
+        off, sky).
+      - URL parameters: ?t=HH:MM starts at that simulated time, ?paused=1 starts
+        paused, ?seed=N sets the seed.
 
-      Interaction:
-      - moving the pointer slowly aims the lighthouse beam and changes the fog density;
-      - wheel or +/- zooms;
-      - click/tap sends a flare through the scene and briefly reveals the horizon;
-      - a small time control moves from blue hour to deep night;
-      - the beam should have a visible volumetric falloff, not a flat yellow polygon.
+      THE SCENE
+      - The tower is shown in cutaway: the near wall is removed to reveal the
+        interior, with the wall's thickness visible at the cut edges and exterior
+        masonry still visible at the sides.
+      - Four floors, bottom to top:
+        1. Oil store: casks, oil cans, shelves.
+        2. Keeper's quarters: bunk, stove with a fire, table with logbook, pendulum
+           clock.
+        3. Watch room: weight-driven clockwork with meshing gears, and a drive weight
+           on a chain that hangs down through the floors below.
+        4. Lantern room: a Fresnel lens rotating around a lamp, glazing, a gallery
+           with a railing, a domed copper roof with a vent and a weathervane.
+      - A spiral stair connects all floors.
+      - Outside: a rock base with breaking waves, sea to the horizon, a distant
+        headland, sky with stars, moon, sun, and clouds, and a keeper's cottage
+        beside the tower with lit windows and chimney smoke.
 
-      Visual direction: muted slate, sea green, warm sodium light, tiny stars, layered parallax, soft film grain. Use procedural shapes only; no photographs or external textures. A restrained title and one line of UI copy are enough.
+      ANIMATION (the mechanisms must be coupled, not independent loops)
+      - Gears: at least four, with visible teeth. Adjacent gears turn in opposite
+        directions at speeds inversely proportional to their tooth counts.
+      - Drive weight: descends at a rate tied to the gear train. When it nears the
+        bottom, the keeper winds it back up.
+      - Lens: its rotation is driven by the same gear train. Because the view is
+        side-on, the beam should lengthen, shorten, and flash as it sweeps past the
+        viewer, and it should light whatever it crosses (sea, clouds, rock).
+      - Pendulum clock: swings steadily, and its hands show the simulated time.
+      - Keeper: a small character with a daily routine. He walks and climbs the
+        stair along its actual geometry (no teleporting), checks the oil, winds the
+        clockwork, lights the lamp at dusk, puts it out at dawn, writes the log, and
+        sleeps.
+      - Day/night: a full 24 hours passes in about 3 minutes. The sky palette moves
+        through dawn, day, dusk, and night. Stars fade in and out, the sun and moon
+        travel, and warm interior light (stove, lamp, windows) dominates at night.
+      - Weather: a wind value that drifts over time and drives the weathervane, the
+        chimney smoke, cloud speed, and wave height together.
+      - Sea: animated waves, foam on the rocks, and reflections of the moon and the
+        beam.
 
-      Output contract:
-      - one complete HTML document with inline CSS and JavaScript; no external URLs, fonts, images or libraries;
-      - canvas 2D or WebGL; responsive full-viewport composition; high-DPI aware;
-      - keep the animation under 16 ms per frame; pause when hidden; respect prefers-reduced-motion;
-      - support touch and keyboard equivalents for the main interactions;
-      - return only the HTML file, starting with <!doctype html>. No markdown fences, no explanation.
+      OVERLAY UI (use a bitmap pixel font defined in the file)
+      - Title: invent a name, location, and founding year for the lighthouse.
+      - A numbered callout for each floor and for the stair, with a leader line to
+        the room and a one-line subtitle naming its contents.
+      - Status panel: simulated time, wind, lamp state, and lens rotation rate. Every
+        value is read live from the simulation.
+      - Keeper's log: one or two lines describing what the keeper is doing right
+        now, changing as his activity changes.
+      - Timeline scrubber: drag to set the time of day. The whole scene responds
+        consistently.
+      - Keys: space pauses, left and right arrows change simulation speed.
 
+      Reply with the complete contents of index.html and nothing else.
   - id: sand
     code: P3
     label_en: "Alchemy Sandbox"
@@ -128,6 +193,12 @@ prompts:
       - a reset returns the mechanism to the current time.
 
       Visual direction: warm brass, graphite, ivory dial, deep green velvet background, thin engraved lines, soft shadows. Use SVG or canvas; no external images or 3D assets. Gears should look designed, with consistent teeth and sensible ratios.
+
+      Hard animation requirement:
+      - all six planets, the Moon, the gear train, the escapement and the pendulum must be driven by the same simulation clock;
+      - after 3 seconds at 1× every planet must visibly change screen position; after 15 seconds the inner and outer planets must be in clearly different positions;
+      - do not freeze the planets while the pendulum or gears move; orbit lines alone do not count as planetary motion;
+      - before returning the file, reason through a motion check: planet positions at t and t+5s must differ.
 
       Output contract:
       - one complete HTML document with inline CSS and JavaScript; no external URLs, fonts, images or libraries;

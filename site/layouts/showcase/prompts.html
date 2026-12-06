@@ -10,6 +10,10 @@
   <article class="showcase-prompt-item">
     <h2><span class="showcase-key">{{ .code }}</span> {{ if eq $lang "ru" }}{{ .label_ru }}{{ else }}{{ .label_en }}{{ end }}</h2>
     <p class="showcase-prompt-tag">{{ if eq $lang "ru" }}{{ .tag_ru }}{{ else }}{{ .tag_en }}{{ end }}</p>
+    {{ $item := . }}
+    {{ with .credit_url }}
+    <p class="showcase-credit">Source: <a href="{{ . }}" rel="noopener">{{ if eq $lang "ru" }}{{ $item.credit_ru }}{{ else }}{{ $item.credit_en }}{{ end }}</a></p>
+    {{ end }}
     <pre class="showcase-prompt-full">{{ .prompt }}</pre>
   </article>
   {{ end }}
