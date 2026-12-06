@@ -48,6 +48,21 @@
 
 Lighthouse one-shot был пустым: состояние `running: true` заставляло `start()` выйти до `requestAnimationFrame`. Агент воспроизвёл ошибку, исправил запуск, затем поправил масштаб тумана и проверил canvas через `getImageData`, DPR 2 и mobile. Это подтверждает: для Showcase нужен цикл «сгенерировал → открыл видимую вкладку → проверил пиксели → поправил».
 
+## Профиль `showcase` для облачных прогонов
+
+- путь: `C:/Users/agent/AppData/Local/hermes/profiles/showcase`;
+- модель: `deepseek-v4.1-flash:1017` / `ollama-cloud`;
+- Skills: **0**, memory/user profile выключены;
+- toolsets: только `file`, `terminal`, `browser`, `vision`;
+- `max_turns: 120`, `reasoning_effort: max`;
+- SOUL.md требует **один промпт за запуск**, писать только в `temp/showcase-cloud/` и не трогать сайт.
+
+Запуск одного промпта:
+
+```bash
+hermes -p showcase --cli --yolo -t file,terminal,browser,vision -z "..."
+```
+
 ## Как добавить результат
 
 1. Сгенерировать HTML по промпту.
