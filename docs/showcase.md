@@ -54,7 +54,7 @@ Lighthouse one-shot был пустым: состояние `running: true` за
 - модель: `deepseek-v4.1-flash:1017` / `ollama-cloud`;
 - Skills: **0**, memory/user profile выключены;
 - toolsets: только `file`, `terminal`, `browser`, `vision`;
-- `max_turns: 120`, `reasoning_effort: max`;
+- `max_turns: 999`, `reasoning_effort: max`;
 - `SOUL.md` **пустой**; правило «один промпт за запуск» задаётся внешним промптом, а не профилем; писать только в `temp/showcase-cloud/`.
 
 Запуск одного промпта:
