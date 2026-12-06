@@ -5,7 +5,7 @@
 </head>
 <body>
   {{ partial "header.html" . }}
-  <main class="wrapper">
+  <main class="wrapper{{ if eq .Section "showcase" }} showcase-page{{ end }}">
     {{ block "main" . }}{{ end }}
   </main>
   {{ partial "footer.html" . }}

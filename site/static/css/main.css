@@ -425,6 +425,9 @@ main.wrapper {
 /* Showcase */
 .showcase-header { margin-bottom: 26px; }
 .showcase-app { margin-top: 28px; }
+main.showcase-page { padding-top: 22px; }
+.showcase-page .showcase-app { margin-top: 0; }
+.showcase-page .showcase-controls { padding-top: 0; }
 .showcase-controls {
   display: grid;
   gap: 14px;
