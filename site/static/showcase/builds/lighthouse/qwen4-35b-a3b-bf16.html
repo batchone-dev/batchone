@@ -1,0 +1,1381 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Krageskjaer Light - a living diagram</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;background:#000;overflow:hidden}
+  canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(function(){
+'use strict';
+/* ============================================================
+   KRAGESKJAER LIGHT - animated pixel-art cutaway of a 19th-c.
+   lighthouse. Everything is drawn procedurally into a 480x270
+   buffer and scaled by whole factors (nearest neighbour).
+   All randomness comes from a seeded PRNG; the whole scene is a
+   pure function of simulated time. No network, no libraries.
+   ============================================================ */
+
+var TAU = Math.PI*2;
+var W = 480, H = 270;          // internal buffer
+var HORIZON = 152;             // sea horizon row
+var DAY_SECONDS = 180;         // 24 simulated hours in ~3 minutes
+
+/* ---------------- seeded PRNG (never Math.random) ---------- */
+function mulberry32(a){
+  return function(){
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    var t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+var params = new URLSearchParams(location.search);
+var seedParam = parseInt(params.get('seed'), 10);
+var SEED = isFinite(seedParam) ? seedParam : 20261207;
+var rng = mulberry32(SEED);
+
+/* ---------------- url params ---------------- */
+var simT = 19.2; // default: evening, lamp lit, beam sweeping
+var tp = params.get('t');
+if (tp){
+  var m = /^(\d{1,2}):(\d{1,2})$/.exec(tp);
+  var tv;
+  if (m) tv = (parseInt(m[1],10) + parseInt(m[2],10)/60) % 24;
+  else tv = parseFloat(tp);
+  if (isFinite(tv)) simT = ((tv % 24) + 24) % 24;
+}
+var paused = (params.get('paused') === '1' || params.get('paused') === 'true');
+var SPEEDS = [0.25, 0.5, 1, 2, 4];
+var speedIdx = 2;
+
+/* ---------------- colour helpers ---------------- */
+function hx(v){ return (255<<24) | ((v & 255)<<16) | (((v>>8)&255)<<8) | ((v>>16)&255); }
+var B4 = [[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]];
+function bayer(x,y){ return B4[x & 3][y & 3]; }
+
+/* pixel buffer */
+var canvas = document.getElementById('c');
+var ctx = canvas.getContext('2d', { alpha:false });
+var off = document.createElement('canvas');
+off.width = W; off.height = H;
+var octx = off.getContext('2d');
+var img = octx.createImageData(W, H);
+var buf = new Uint32Array(img.data.buffer);
+
+var dl = 1;      // daylight 0..1 (recomputed per frame)
+var dlTh = 15;   // dither threshold for day/night mixing
+
+function px(x, y, c){
+  x |= 0; y |= 0;
+  if (x < 0 || x >= W || y < 0 || y >= H) return;
+  buf[y*W + x] = c;
+}
+function rect(x, y, w, h, c){
+  x |= 0; y |= 0;
+  var x1 = Math.min(W, x+w), y1 = Math.min(H, y+h);
+  for (var yy = Math.max(0,y); yy < y1; yy++)
+    for (var xx = Math.max(0,x); xx < x1; xx++)
+      buf[yy*W + xx] = c;
+}
+function line(x0, y0, x1, y1, c){
+  x0|=0; y0|=0; x1|=0; y1|=0;
+  var dx = Math.abs(x1-x0), dy = Math.abs(y1-y0);
+  var sx = x0<x1?1:-1, sy = y0<y1?1:-1, err = dx-dy;
+  for (;;) {
+    px(x0, y0, c);
+    if (x0 === x1 && y0 === y1) break;
+    var e2 = 2*err;
+    if (e2 > -dy) { err -= dy; x0 += sx; }
+    if (e2 <  dx) { err += dx; y0 += sy; }
+  }
+}
+function disc(cx, cy, r, c){
+  for (var dy = -r; dy <= r; dy++)
+    for (var dx = -r; dx <= r; dx++)
+      if (dx*dx + dy*dy <= r*r) px(cx+dx, cy+dy, c);
+}
+/* day/night palette shift via ordered dither (no alpha gradients) */
+function mix(dayC, nightC, x, y){ return (bayer(x,y) < dlTh) ? dayC : nightC; }
+
+/* deterministic hash noise */
+function hash2(a, b){
+  var h = (a|0)*374761393 + (b|0)*668265263 + SEED*144665;
+  h = (h ^ (h >>> 13)) | 0;
+  h = Math.imul(h, 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/* ---------------- bitmap pixel font (3x5) ---------------- */
+var FONT = {
+ 'A':[2,5,7,5,5],'B':[6,5,6,5,6],'C':[3,4,4,4,3],'D':[6,5,5,5,6],
+ 'E':[7,4,6,4,7],'F':[7,4,6,4,4],'G':[3,4,5,5,3],'H':[5,5,7,5,5],
+ 'I':[7,2,2,2,7],'J':[1,1,1,5,2],'K':[5,5,6,5,5],'L':[4,4,4,4,7],
+ 'M':[5,7,7,5,5],'N':[6,5,5,5,5],'O':[2,5,5,5,2],'P':[7,5,7,4,4],
+ 'Q':[6,5,5,6,1],'R':[6,5,6,5,5],'S':[3,4,2,1,6],'T':[7,2,2,2,2],
+ 'U':[5,5,5,5,7],'V':[5,5,5,5,2],'W':[5,5,7,7,5],'X':[5,5,2,5,5],
+ 'Y':[5,5,2,2,2],'Z':[7,1,2,4,7],
+ '0':[7,5,5,5,7],'1':[2,6,2,2,7],'2':[7,1,7,4,7],'3':[7,1,3,1,7],
+ '4':[5,5,7,1,1],'5':[7,4,7,1,7],'6':[7,4,7,5,7],'7':[7,1,2,2,2],
+ '8':[7,5,7,5,7],'9':[7,5,7,1,7],
+ ' ':[0,0,0,0,0],':':[0,2,0,2,0],'.':[0,0,0,0,2],',':[0,0,0,2,4],
+ '-':[0,0,7,0,0],'/':[1,1,2,4,4],'!':[2,2,2,0,2],"'":[2,2,0,0,0],
+ '(':[1,2,2,2,1],')':[4,2,2,2,4],'+':[0,2,7,2,0],
+ '<':[1,2,4,2,1],'>':[4,2,1,2,4],'%':[5,1,2,4,5]
+};
+function text(x, y, s, c, sc){
+  sc = sc || 1;
+  var cx = x;
+  for (var i = 0; i < s.length; i++){
+    var g = FONT[s[i]];
+    if (g){
+      for (var r = 0; r < 5; r++){
+        var bits = g[r];
+        if (!bits) continue;
+        for (var b = 0; b < 3; b++){
+          if (bits & (4 >> b)){
+            if (sc === 1) px(cx + b, y + r, c);
+            else rect(cx + b*sc, y + r*sc, sc, sc, c);
+          }
+        }
+      }
+    }
+    cx += 4*sc;
+  }
+}
+function textW(s, sc){ sc = sc || 1; return s.length*4*sc - sc; }
+
+/* ---------------- palette ---------------- */
+var P = {
+  // sky stops (zenith, mid, horizon) as packed colours
+  nightZ:hx(0x070a18), nightM:hx(0x0d1230), nightH:hx(0x141a3e),
+  preDZ: hx(0x0d1230), preDM: hx(0x2a1e4e), preDH: hx(0x5e2f52),
+  dawnZ: hx(0x24365e), dawnM: hx(0x7a4468), dawnH: hx(0xe08a56),
+  mornZ: hx(0x2e62a8), mornM: hx(0x5e94d0), mornH: hx(0x9ec8e4),
+  noonZ: hx(0x2a68b8), noonM: hx(0x589ad8), noonH: hx(0x98c8e8),
+  aftZ:  hx(0x2e5ea6), aftM:  hx(0x6892c8), aftH:  hx(0xa8c0d8),
+  dgldZ: hx(0x3a3a78), dgldM: hx(0x9a5470), dgldH: hx(0xf0904a),
+  duskZ: hx(0x141a44), duskM: hx(0x4a2c5e), duskH: hx(0xc05a40),
+  nfallZ:hx(0x0a0e24), nfallM:hx(0x121838), nfallH:hx(0x241e48),
+  // sea
+  seaFarD:hx(0x7ab0d8), seaFarN:hx(0x1a2440),
+  seaMidD:hx(0x4a86c0), seaMidN:hx(0x141c34),
+  seaNrD: hx(0x33689f), seaNrN: hx(0x0f1628),
+  seaDpD: hx(0x24507f), seaDpN: hx(0x0a101e),
+  crestD: hx(0xd8ecf4), crestN: hx(0x44506a),
+  foamD:  hx(0xeef6fa), foamN:  hx(0x8090a8),
+  // rock
+  rockD:hx(0x6e5a48), rockN:hx(0x2e2620),
+  rockHiD:hx(0x84705c), rockHiN:hx(0x3a3028),
+  rockLoD:hx(0x574638), rockLoN:hx(0x241e18),
+  wetD:hx(0x3e3428), wetN:hx(0x1a1612),
+  // masonry / wood / iron
+  stoneD:hx(0xc8bfa8), stoneN:hx(0x4a4438),
+  stoneMidD:hx(0xb0a68e), stoneMidN:hx(0x3e3830),
+  stoneLoD:hx(0x8f8672), stoneLoN:hx(0x322c26),
+  hatchD:hx(0x9a9078), hatchN:hx(0x383228),
+  hatchLoD:hx(0x7a7260), hatchLoN:hx(0x2a251e),
+  woodD:hx(0x8a6a44), woodN:hx(0x4a3a28),
+  woodHiD:hx(0xa5825a), woodHiN:hx(0x5c4a34),
+  woodLoD:hx(0x6a4e30), woodLoN:hx(0x3a2c1e),
+  ironD:hx(0x4a4e58), ironN:hx(0x262a32),
+  ironHiD:hx(0x6a7080), ironHiN:hx(0x3a4048),
+  ironLoD:hx(0x33373f), ironLoN:hx(0x1a1e24),
+  brassD:hx(0xc8a050), brassN:hx(0x6a5428),
+  copperD:hx(0x5e8a72), copperN:hx(0x2e4438),
+  copperHiD:hx(0x7aa88e), copperHiN:hx(0x3a5446),
+  copperLoD:hx(0x4a7260), copperLoN:hx(0x243428),
+  creamD:hx(0xe0d8c0), creamN:hx(0x5e5648),
+  slateD:hx(0x5a6472), slateN:hx(0x2c323c),
+  slateHiD:hx(0x76808e), slateHiN:hx(0x3a424e),
+  glassDD:hx(0x9cc8e0), glassDN:hx(0x84b8d8),
+  glassND:hx(0x141c30), glassNN:hx(0x101626),
+  intD:hx(0x2c303c), intN:hx(0x38281a),
+  pageD:hx(0xe8e0c8), pageN:hx(0x6e6852),
+  // light
+  flame1:hx(0xffc040), flame2:hx(0xff9030), flame3:hx(0xffe080),
+  ember:hx(0xe05a2c),
+  beamCore:hx(0xfff0c0), beamMid:hx(0xffe090),
+  glowWarm:hx(0xffb040),
+  moonD:hx(0xe8e4d8), moonCr:hx(0xb8b4a8),
+  sunHi:hx(0xfff0a0), sunLo:hx(0xffd840), sunLow:hx(0xf08030),
+  // UI
+  uiBright:hx(0xf0ead0), uiDim:hx(0x9aa4b8), uiAccent:hx(0xffb840),
+  uiPanel:hx(0x0c1018), uiBorder:hx(0x3a4a68), uiBadge:hx(0x1a2233),
+  uiDark:hx(0x10131c), uiLampOn:hx(0xffd070), uiLampOff:hx(0x8090a8)
+};
+
+var SKY_STOPS = [
+  {t:0.0,  z:P.nightZ, m:P.nightM, h:P.nightH},
+  {t:4.9,  z:P.preDZ,  m:P.preDM,  h:P.preDH},
+  {t:6.3,  z:P.dawnZ,  m:P.dawnM,  h:P.dawnH},
+  {t:8.0,  z:P.mornZ,  m:P.mornM,  h:P.mornH},
+  {t:12.0, z:P.noonZ,  m:P.noonM,  h:P.noonH},
+  {t:16.0, z:P.aftZ,   m:P.aftM,   h:P.aftH},
+  {t:18.1, z:P.dgldZ,  m:P.dgldM,  h:P.dgldH},
+  {t:19.1, z:P.duskZ,  m:P.duskM,  h:P.duskH},
+  {t:20.4, z:P.nfallZ, m:P.nfallM, h:P.nfallH},
+  {t:24.0, z:P.nightZ, m:P.nightM, h:P.nightH}
+];
+
+/* ---------------- world generation (seeded) ---------------- */
+// stars
+var stars = [];
+for (var i = 0; i < 110; i++){
+  stars.push({ x: Math.floor(rng()*W), y: Math.floor(rng()*148),
+               tier: rng() < 0.5 ? 0 : (rng() < 0.7 ? 1 : 2),
+               ph: rng()*TAU });
+}
+// clouds: row shapes
+var clouds = [];
+for (var i = 0; i < 6; i++){
+  var cw = 18 + Math.floor(rng()*26);
+  var ch = 4 + Math.floor(rng()*4);
+  var rows = [];
+  for (var r = 0; r < ch; r++){
+    var f = 0.45 + 0.55*Math.sin(Math.PI*(r+0.5)/ch);
+    rows.push({ w: Math.max(3, Math.round(cw*f*(0.75+0.25*rng()))),
+                o: Math.round((rng()-0.5)*6) });
+  }
+  clouds.push({ x0: rng()*(W+80), y: 22 + Math.floor(rng()*66),
+                sf: 0.5 + rng(), rows: rows });
+}
+// rock heightmap
+var rockTop = new Int16Array(W);
+for (var x = 0; x < W; x++) rockTop[x] = 9999;
+(function(){
+  for (var x = 190; x <= 390; x++){
+    var top;
+    if (x < 206){
+      top = 158 - Math.round((x-190)*(30/15)) + Math.round((rng()-0.5)*3);
+    } else if (x <= 374){
+      top = 128;
+    } else {
+      top = 128 + Math.round((x-375)*2) + Math.round((rng()-0.5)*3);
+    }
+    rockTop[x] = top;
+  }
+})();
+// sea noise rows (crest + sparkle patterns)
+var seaNoise = [], seaNoise2 = [];
+for (var r = 0; r < H - HORIZON; r++){
+  var a = new Uint8Array(1024), b = new Uint8Array(1024);
+  for (var i = 0; i < 1024; i++){ a[i] = Math.floor(rng()*256); b[i] = Math.floor(rng()*256); }
+  seaNoise.push(a); seaNoise2.push(b);
+}
+// gear disc caches
+var discCache = {};
+function discCells(r){
+  if (discCache[r]) return discCache[r];
+  var cells = [];
+  var lim = Math.ceil(r*0.45);
+  for (var dy = -r; dy <= r; dy++)
+    for (var dx = -r; dx <= r; dx++){
+      if (dx*dx + dy*dy > r*r) continue;
+      var z = dx + dy;
+      cells.push([dx, dy, z <= -lim ? 1 : (z >= lim ? 2 : 0)]);
+    }
+  discCache[r] = cells;
+  return cells;
+}
+
+/* ---------------- simulation (pure functions of t) ---------------- */
+function smooth(p){ p = Math.max(0, Math.min(1, p)); return p*p*(3-2*p); }
+
+function daylight(t){
+  if (t < 4.6 || t > 19.4) return 0;
+  if (t < 6.4) return smooth((t-4.6)/1.8);
+  if (t > 17.6) return 1 - smooth((t-17.6)/1.8);
+  return 1;
+}
+// signed wind (knots; + blows east, - blows west)
+var WP = [9.1, 3.7, 1.9], WA = [7, 5, 3],
+    WPH = [rng()*TAU, rng()*TAU, rng()*TAU];
+function windW(t){
+  var s = 0;
+  for (var i = 0; i < 3; i++)
+    s += WA[i]*Math.sin(TAU*t/WP[i] + WPH[i]);
+  return s;
+}
+// analytic integral of wind (for cloud drift)
+function windIntegral(t){
+  var s = 0;
+  for (var i = 0; i < 3; i++)
+    s -= WA[i]*WP[i]/TAU*Math.cos(TAU*t/WP[i] + WPH[i]);
+  return s;
+}
+// gear train: master angle = G4 (weight drum input)
+function theta(t){ return TAU * t * 600; } // G4 revs = t*600 (14400/day)
+function gearAngles(t){
+  var th = theta(t);
+  return { a4: th, a3: -1.5*th, a2: 1.2*th, a1: -0.75*th };
+}
+var DROP_PER_REV = 46/7380;      // px per G4 revolution
+var WIND1 = [10.7, 11.2], WIND2 = [21.9, 22.4];
+function weightTop(t){
+  // returns row of the top of the drive weight (73 = fully up)
+  var p, drop;
+  if (t >= WIND1[0] && t < WIND1[1]){
+    p = (t - WIND1[0])/(WIND1[1]-WIND1[0]);
+    return 73 + Math.round(46*(1 - smooth(p)));
+  }
+  if (t >= WIND2[0] && t < WIND2[1]){
+    p = (t - WIND2[0])/(WIND2[1]-WIND2[0]);
+    return 73 + Math.round(40*(1 - smooth(p)));
+  }
+  if (t >= 11.2 && t < 21.9){
+    drop = Math.min(46, (t-11.2)*600*DROP_PER_REV);
+  } else {
+    drop = Math.min(46, (t + 1.6)*600*DROP_PER_REV);
+  }
+  return 73 + Math.round(drop);
+}
+function winding(t){
+  return (t >= WIND1[0] && t < WIND1[1]) || (t >= WIND2[0] && t < WIND2[1]);
+}
+function lampOn(t){ return (t >= 18.4) || (t < 5.95); }
+
+// keeper schedule
+var BEATS = [
+  {t0:0,    t1:5.35, k:'sleep', label:'TURNING IN TO SLEEP'},
+  {t0:5.35, t1:5.6,  k:'spot',  x:306, y:101, f:1, label:'STEPPING FROM THE BUNK'},
+  {t0:5.6,  t1:5.9,  k:'stair', a:2, b:4, label:'CLIMBING TO THE LANTERN'},
+  {t0:5.9,  t1:6.05, k:'spot',  x:305, y:53, f:-1, label:'PUTTING OUT THE LAMP'},
+  {t0:6.05, t1:6.4,  k:'stair', a:4, b:2, label:'DESCENDING TO QUARTERS'},
+  {t0:6.4,  t1:7.8,  k:'spot',  x:317, y:101, f:1, label:'WRITING IN THE LOG'},
+  {t0:7.8,  t1:8.15, k:'stair', a:2, b:1, label:'DESCENDING TO THE OIL STORE'},
+  {t0:8.15, t1:10.0, k:'spot',  x:320, y:125, f:1, label:'CHECKING THE OIL'},
+  {t0:10.0, t1:10.7, k:'stair', a:1, b:3, label:'CLIMBING TO THE WATCH ROOM'},
+  {t0:10.7, t1:11.2, k:'spot',  x:311, y:77, f:-1, crank:true, label:'WINDING THE CLOCKWORK'},
+  {t0:11.2, t1:11.55,k:'stair', a:3, b:2, label:'DESCENDING TO QUARTERS'},
+  {t0:11.55,t1:13.2, k:'pace',  mid:319, amp:7,  y:101, P:0.8, label:'WALKING THE QUARTERS'},
+  {t0:13.2, t1:13.6, k:'stair', a:2, b:4, label:'CLIMBING TO THE GALLERY'},
+  {t0:13.6, t1:15.6, k:'pace',  mid:310, amp:30, y:53,  P:1.0, label:'WALKING THE GALLERY'},
+  {t0:15.6, t1:16.0, k:'stair', a:4, b:2, label:'DESCENDING TO QUARTERS'},
+  {t0:16.0, t1:17.2, k:'spot',  x:317, y:101, f:1, label:'WRITING IN THE LOG'},
+  {t0:17.2, t1:17.8, k:'stair', a:2, b:4, label:'CLIMBING TO THE LANTERN'},
+  {t0:17.8, t1:19.2, k:'spot',  x:305, y:53, f:-1, label:'TENDING THE LAMP'},
+  {t0:19.2, t1:20.2, k:'pace',  mid:310, amp:30, y:53, P:1.0, label:'WALKING THE GALLERY'},
+  {t0:20.2, t1:20.6, k:'stair', a:4, b:3, label:'DESCENDING TO THE WATCH ROOM'},
+  {t0:20.6, t1:21.9, k:'spot',  x:312, y:77, f:-1, label:'INSPECTING THE GEARS'},
+  {t0:21.9, t1:22.4, k:'spot',  x:311, y:77, f:-1, crank:true, label:'WINDING THE CLOCKWORK'},
+  {t0:22.4, t1:22.7, k:'stair', a:3, b:2, label:'DESCENDING TO QUARTERS'},
+  {t0:22.7, t1:22.95,k:'spot',  x:322, y:101, f:1, label:'GOING TO BED'},
+  {t0:22.95,t1:24.0, k:'sleep', label:'TURNING IN TO SLEEP'}
+];
+var STAIR_TURNS = 1.6;
+function stairS(f){ return (f-1)/3; }              // floor -> param
+function stairY(s){ return 125 - 72*s; }
+function stairX(s){ return 301 - 5*Math.cos(TAU*STAIR_TURNS*s); }
+function endXOf(b, t1){
+  if (b.k === 'stair') return stairX(stairS(b.b));
+  if (b.k === 'walk')  return b.x1;
+  if (b.k === 'spot')  return b.x;
+  if (b.k === 'pace')  return b.mid + b.amp*Math.sin(TAU*(t1-b.t0)/b.P);
+  return 324; // sleep (bunk)
+}
+function keeperAt(t){
+  var bi = 0;
+  for (var i = 0; i < BEATS.length; i++){
+    if (t >= BEATS[i].t0 && t < BEATS[i].t1){ bi = i; break; }
+  }
+  var b = BEATS[bi];
+  var p = (t - b.t0)/(b.t1 - b.t0);
+  var x, y, face = b.f || 1, frame = 0, label = b.label, mode = 'stand';
+  if (b.k === 'sleep'){
+    mode = 'sleep'; x = 324; y = 97;
+  } else if (b.k === 'stair'){
+    var s0 = stairS(b.a), s1 = stairS(b.b);
+    var s = s0 + (s1-s0)*smooth(p);
+    x = stairX(s); y = stairY(s);
+    var dx = stairX(s+0.01) - stairX(s-0.01);
+    face = dx >= 0 ? 1 : -1;
+    frame = Math.floor(t*240) % 2;
+  } else if (b.k === 'spot'){
+    // short walk in from the previous beat's end position
+    var prev = BEATS[(bi-1+BEATS.length)%BEATS.length];
+    var ex = endXOf(prev, prev.t1);
+    var wdur = Math.min(0.25, 0.3*(b.t1-b.t0));
+    if (t < b.t0 + wdur && Math.abs(ex - b.x) > 1){
+      var wp = smooth((t-b.t0)/wdur);
+      x = ex + (b.x-ex)*wp;
+      face = (b.x >= ex) ? 1 : -1;
+      frame = Math.floor(t*240) % 2;
+    } else { x = b.x; }
+    y = b.y;
+  } else if (b.k === 'pace'){
+    var ph = TAU*(t-b.t0)/b.P;
+    x = b.mid + b.amp*Math.sin(ph);
+    y = b.y;
+    face = Math.cos(ph) >= 0 ? 1 : -1;
+    frame = Math.floor(t*240) % 2;
+  }
+  return { x: Math.round(x), y: Math.round(y), face: face,
+           frame: frame, label: label, mode: mode,
+           crank: !!b.crank, t0: b.t0, t1: b.t1 };
+}
+
+/* ---------------- sky / celestial ---------------- */
+function skySeg(t){
+  t = ((t % 24) + 24) % 24;
+  for (var i = 0; i < SKY_STOPS.length-1; i++){
+    if (t >= SKY_STOPS[i].t && t <= SKY_STOPS[i+1].t){
+      var u = (t - SKY_STOPS[i].t)/(SKY_STOPS[i+1].t - SKY_STOPS[i].t);
+      return { a: SKY_STOPS[i], b: SKY_STOPS[i+1], u: u };
+    }
+  }
+  return { a: SKY_STOPS[0], b: SKY_STOPS[1], u: 0 };
+}
+function sunPos(t){
+  if (t < 5.6 || t > 18.4) return null;
+  var p = (t-5.6)/12.8;
+  return { x: 36 + p*408, y: 150 - Math.sin(Math.PI*p)*118,
+           el: Math.sin(Math.PI*p) };
+}
+function moonPos(t){
+  var tt = (t + 24 - 17.8) % 24;
+  if (tt >= 12.4) return null;
+  var p = tt/12.4;
+  return { x: 430 - p*390, y: 150 - Math.sin(Math.PI*p)*108,
+           el: Math.sin(Math.PI*p) };
+}
+
+/* ---------------- scene drawing ---------------- */
+function drawSky(t){
+  var seg = skySeg(t);
+  for (var y = 0; y < HORIZON; y++){
+    var band = y < 50 ? 0 : (y < 100 ? 1 : 2);
+    var ca = band === 0 ? seg.a.z : (band === 1 ? seg.a.m : seg.a.h);
+    var cb = band === 0 ? seg.b.z : (band === 1 ? seg.b.m : seg.b.h);
+    var rowBase = y*W;
+    for (var x = 0; x < W; x++){
+      var c;
+      if (y === 49 || y === 50){
+        var z1 = y === 49 ? seg.a.z : seg.a.m;
+        var z2 = y === 49 ? seg.a.m : seg.a.z;
+        c = (bayer(x,y) < 8) ? z1 : z2;
+      } else if (y === 99 || y === 100){
+        var y1 = y === 99 ? seg.a.m : seg.a.h;
+        var y2 = y === 99 ? seg.a.h : seg.a.m;
+        c = (bayer(x,y) < 8) ? y1 : y2;
+      } else {
+        c = (bayer(x,y) < seg.u*15) ? cb : ca;
+      }
+      buf[rowBase + x] = c;
+    }
+  }
+}
+function drawStars(t){
+  var vis = Math.max(0, (0.45 - dl)/0.45);
+  if (vis <= 0) return;
+  for (var i = 0; i < stars.length; i++){
+    var s = stars[i];
+    var tw = 0.6 + 0.4*Math.sin(TAU*(t*48) + s.ph);
+    if (hash2(s.x, s.y) < vis*tw){
+      var c = s.tier === 0 ? P.uiDim : (s.tier === 1 ? P.moonD : P.uiBright);
+      px(s.x, s.y, dl > 0.02 ? mix(c, P.nightZ, s.x, s.y) : c);
+    }
+  }
+}
+function drawSun(t){
+  var s = sunPos(t);
+  if (!s) return;
+  var low = s.el < 0.3;
+  var body = low ? P.sunLow : P.sunLo;
+  for (var dy = -3; dy <= 3; dy++)
+    for (var dx = -3; dx <= 3; dx++){
+      var d2 = dx*dx + dy*dy;
+      if (d2 <= 9) px(s.x+dx, s.y+dy, d2 <= 2 ? P.sunHi : body);
+    }
+  // sparse dithered glow
+  for (var dy = -6; dy <= 6; dy++)
+    for (var dx = -6; dx <= 6; dx++){
+      var d = Math.sqrt(dx*dx+dy*dy);
+      if (d > 3.5 && d <= 6 && bayer(s.x+dx, s.y+dy) < 4*(1 - d/8))
+        px(s.x+dx, s.y+dy, body);
+    }
+}
+function drawMoon(t){
+  var m = moonPos(t);
+  if (!m) return;
+  for (var dy = -3; dy <= 3; dy++)
+    for (var dx = -3; dx <= 3; dx++){
+      var d2 = dx*dx + dy*dy;
+      if (d2 <= 9) px(m.x+dx, m.y+dy, P.moonD);
+    }
+  px(m.x+1, m.y-1, P.moonCr); px(m.x-1, m.y+1, P.moonCr); px(m.x+2, m.y+1, P.moonCr);
+  for (var dy = -6; dy <= 6; dy++)
+    for (var dx = -6; dx <= 6; dx++){
+      var d = Math.sqrt(dx*dx+dy*dy);
+      if (d > 3.5 && d <= 6 && bayer(m.x+dx, m.y+dy) < 3)
+        px(m.x+dx, m.y+dy, P.moonCr);
+    }
+}
+function drawClouds(t){
+  var drift = windIntegral(t)*2.2;
+  var span = W + 80;
+  var dd = Math.max(0, Math.exp(-Math.pow((t-6)/1.3,2)) + Math.exp(-Math.pow((t-18.6)/1.3,2)));
+  for (var ci = 0; ci < clouds.length; ci++){
+    var c = clouds[ci];
+    var cx = ((c.x0 + drift*c.sf) % span + span) % span - 40;
+    var baseD = dl > 0.5 ? P.crestD : (dl > 0.02 ? null : P.slateHiN);
+    for (var r = 0; r < c.rows.length; r++){
+      var row = c.rows[r];
+      var y = c.y + r;
+      var x0 = Math.round(cx + row.o + (c.rows.length-row.w)/2);
+      for (var x = x0; x < x0 + row.w; x++){
+        if (x < 0 || x >= W) continue;
+        var col;
+        if (dl > 0.66) col = (r === 0) ? P.crestD : P.glassDN;
+        else if (dl > 0.33) col = (r === 0) ? mix(P.crestD, P.moonD, x, y) : mix(P.glassDN, P.slateN, x, y);
+        else if (dl > 0.02) col = mix(P.slateHiN, P.slateN, x, y);
+        else col = P.slateN;
+        if (dd > 0.25 && bayer(x,y) < 6) col = mix(col, P.dawnH, x, y);
+        px(x, y, col);
+      }
+    }
+  }
+}
+function drawHeadland(t){
+  for (var x = 10; x <= 120; x++){
+    var top = Math.round(143 - 5*Math.exp(-Math.pow((x-45)/25,2)) - 3*Math.exp(-Math.pow((x-90)/20,2)));
+    for (var y = top; y < HORIZON; y++){
+      px(x, y, mix(P.slateN, P.nfallZ, x, y));
+    }
+    if (dl < 0.25 && Math.floor(t*24) % 12 < 6){
+      px(45, top-1, P.flame3);
+    }
+  }
+}
+function drawSea(t, w){
+  var aw = Math.min(15, Math.abs(w));
+  var crestTh = 255 - Math.floor(aw*11);
+  for (var y = HORIZON; y < H; y++){
+    var r = y - HORIZON;
+    var band = y < 163 ? 0 : (y < 191 ? 1 : (y < 231 ? 2 : 3));
+    var dC = band===0?P.seaFarD:(band===1?P.seaMidD:(band===2?P.seaNrD:P.seaDpD));
+    var nC = band===0?P.seaFarN:(band===1?P.seaMidN:(band===2?P.seaNrN:P.seaDpN));
+    // dithered band boundary rows
+    var bnd = (y === 163 || y === 191 || y === 231);
+    var above = y===163?P.seaFarD:(y===191?P.seaMidD:P.seaNrD);
+    var below = y===163?P.seaMidD:(y===191?P.seaNrD:P.seaDpD);
+    var aN = y===163?P.seaFarN:(y===191?P.seaMidN:P.seaNrN);
+    var bN = y===163?P.seaMidN:(y===191?P.seaNrN:P.seaDpN);
+    var scroll = Math.floor(t*(60 + r*2.2));
+    var nz = seaNoise[r], nz2 = seaNoise2[r];
+    var rowBase = y*W;
+    for (var x = 0; x < W; x++){
+      var v = nz[(x + scroll) & 1023];
+      var dCx = bnd ? (bayer(x,y) < 8 ? above : below) : dC;
+      var nCx = bnd ? (bayer(x,y) < 8 ? aN : bN) : nC;
+      var c = (bayer(x,y) < dlTh) ? dCx : nCx;
+      if (v > crestTh){
+        c = (bayer(x,y) < dlTh) ? P.crestD : P.crestN;
+        // sparkle layer
+        if (nz2[(x + scroll*2) & 1023] < 14 + aw*3)
+          c = (bayer(x,y) < dlTh) ? P.foamD : P.foamN;
+      }
+      buf[rowBase + x] = c;
+    }
+    // horizon reflection line
+    if (y === HORIZON || y === HORIZON+1){
+      var seg = skySeg(t);
+      var hc = y === HORIZON ? seg.b.h : seg.a.h;
+      for (var x2 = 0; x2 < W; x2++)
+        if (bayer(x2,y) < 10) buf[rowBase + x2] = hc;
+    }
+  }
+}
+function drawReflections(t, ga, w){
+  // moon glitter path
+  var m = moonPos(t);
+  if (m && m.el > 0.05){
+    var flick = Math.floor(t*600);
+    for (var y = HORIZON; y < HORIZON+58; y++){
+      var p = 0.3*(1 - (y-HORIZON)/58)*m.el;
+      var spread = 1 + Math.floor((y-HORIZON)/18);
+      for (var dx = -spread; dx <= spread; dx++){
+        if (hash2(m.x+dx*13, y*7+flick) < p){
+          px(m.x+dx, y, mix(P.moonD, P.seaFarN, m.x+dx, y));
+        }
+      }
+    }
+  }
+  // sun glitter at low elevation
+  var s = sunPos(t);
+  if (s && s.el < 0.4 && s.el > 0.02){
+    var flick2 = Math.floor(t*600);
+    var inten = (0.4 - s.el)/0.4;
+    for (var y = HORIZON; y < HORIZON+40; y++){
+      var p = 0.28*inten*(1 - (y-HORIZON)/40);
+      var spread = 1 + Math.floor((y-HORIZON)/16);
+      for (var dx = -spread; dx <= spread; dx++){
+        if (hash2(s.x+dx*17, y*11+flick2) < p)
+          px(s.x+dx, y, mix(P.sunLow, P.seaMidN, s.x+dx, y));
+      }
+    }
+  }
+}
+function drawRock(t, w){
+  var aw = Math.min(15, Math.abs(w));
+  for (var x = 190; x <= 390; x++){
+    var top = rockTop[x];
+    if (top > 9000) continue;
+    for (var y = top; y <= 156; y++){
+      var c;
+      if (y >= 146) c = mix(P.wetD, P.wetN, x, y);
+      else if (y <= top+1) c = mix(P.rockHiD, P.rockHiN, x, y);
+      else if (((y + (x >> 3)) % 9) < 2) c = mix(P.rockLoD, P.rockLoN, x, y);
+      else c = mix(P.rockD, P.rockN, x, y);
+      if (y > HORIZON) c = mix(P.wetD, P.wetN, x, y);
+      px(x, y, c);
+    }
+    // foam at the waterline
+    if (top < 152){
+      var ph = t*40 + x*0.7;
+      var fo = 0.35 + 0.35*Math.sin(ph) + aw*0.02;
+      for (var y = 149; y <= 155; y++){
+        if (hash2(x*3, y*5 + Math.floor(t*30)) < fo*0.5){
+          px(x, y, mix(P.foamD, P.foamN, x, y));
+        }
+      }
+      // breaking-wave bursts near the rock edges
+      if ((x < 214 || x > 366)){
+        var burst = (t*50 + x*0.3) % 24;
+        if (burst < 4){
+          var hgt = Math.round((4-burst)*(1 + aw/8));
+          for (var k = 0; k < hgt; k++){
+            var yy = Math.max(top-1, 150-k);
+            if (hash2(x, k*31+Math.floor(t*20)) < 0.8)
+              px(x, yy, mix(P.foamD, P.foamN, x, yy));
+          }
+        }
+      }
+    }
+  }
+}
+function drawCottage(t){
+  // roof (gable)
+  for (var y = 94; y <= 107; y++){
+    var hw = Math.round((y-94)*34/13);
+    for (var x = 235-hw; x <= 235+hw; x++){
+      if (x < 0 || x >= W) continue;
+      var c = (y === 94) ? mix(P.slateHiD, P.slateHiN, x, y)
+                          : mix(P.slateD, P.slateN, x, y);
+      if (((x + y) % 7) === 0) c = mix(P.slateHiD, P.slateHiN, x, y);
+      px(x, y, c);
+    }
+  }
+  // walls
+  rect(205, 108, 61, 20, mix(P.creamD, P.creamN, 230, 118));
+  for (var y = 108; y <= 127; y++)
+    for (var x = 205; x <= 265; x++){
+      var c = mix(P.creamD, P.creamN, x, y);
+      if (y === 127) c = mix(P.rockLoD, P.rockLoN, x, y);
+      if (x === 205 || x === 265) c = mix(P.woodLoD, P.woodLoN, x, y);
+      px(x, y, c);
+    }
+  // chimney
+  rect(250, 88, 5, 13, mix(P.stoneLoD, P.stoneLoN, 252, 94));
+  rect(250, 88, 5, 1, mix(P.stoneLoD, P.stoneLoN, 252, 88));
+  px(250, 94, mix(P.stoneLoD, P.stoneLoN, 250, 94));
+  // door
+  rect(240, 113, 7, 15, mix(P.woodLoD, P.woodLoN, 243, 120));
+  rect(241, 114, 5, 13, mix(P.woodD, P.woodN, 243, 120));
+  px(245, 120, mix(P.brassD, P.brassN, 245, 120));
+  // windows
+  var lit = dl < 0.4;
+  var wins = [[212,112],[224,112]];
+  for (var i = 0; i < 2; i++){
+    var wx = wins[i][0], wy = wins[i][1];
+    rect(wx, wy, 6, 6, mix(P.woodLoD, P.woodLoN, wx, wy));
+    var gc = lit ? P.flame3 : mix(P.glassDD, P.glassDN, wx, wy);
+    if (!lit && dl <= 0.02) gc = P.glassND;
+    rect(wx+1, wy+1, 4, 4, gc);
+    px(wx+3, wy+1, mix(P.woodLoD, P.woodLoN, wx, wy));
+    px(wx+1, wy+3, mix(P.woodLoD, P.woodLoN, wx, wy));
+    if (lit){
+      // dithered glow halo
+      var cx = wx+3, cy = wy+3;
+      for (var dy = -6; dy <= 6; dy++)
+        for (var dx = -6; dx <= 6; dx++){
+          var d = Math.sqrt(dx*dx+dy*dy);
+          if (d > 3.5 && d <= 6 && bayer(cx+dx, cy+dy) < 5*(1-d/7))
+            px(cx+dx, cy+dy, P.glowWarm);
+        }
+    }
+  }
+}
+function drawSmoke(t, w){
+  var I = 0.045, LIFE = 0.9;
+  for (var j = 0; j < 21; j++){
+    var age = ((t - j*I) % LIFE + LIFE) % LIFE;
+    if (age >= LIFE) continue;
+    var k = j;
+    var drift = w*age*14/12;
+    var sway = Math.sin(age*7 + k*2.3)*(1+age*1.5);
+    var sx = Math.round(252 + drift + sway);
+    var sy = Math.round(87 - age*30);
+    var rad = 1 + age*2.8;
+    var dens = (1 - age/LIFE);
+    for (var dy = -Math.ceil(rad); dy <= Math.ceil(rad); dy++)
+      for (var dx = -Math.ceil(rad); dx <= Math.ceil(rad); dx++){
+        if (dx*dx+dy*dy > rad*rad) continue;
+        if (bayer(sx+dx, sy+dy) < dens*15)
+          px(sx+dx, sy+dy, mix(P.slateHiD, P.slateHiN, sx+dx, sy+dy));
+      }
+  }
+}
+function drawGear(cx, cy, r, n, ang, bodyD, bodyN, hiD, hiN, loD, loN, toothC){
+  var cells = discCells(r);
+  for (var i = 0; i < cells.length; i++){
+    var c = cells[i];
+    var x = cx + c[0], y = cy + c[1];
+    var col = c[2] === 1 ? mix(hiD, hiN, x, y) : (c[2] === 2 ? mix(loD, loN, x, y) : mix(bodyD, bodyN, x, y));
+    px(x, y, col);
+  }
+  // teeth
+  var step = TAU/n;
+  for (var i2 = 0; i2 < n; i2++){
+    var a = ang + i2*step;
+    var tx = Math.round(cx + Math.cos(a)*(r+1.2));
+    var ty = Math.round(cy + Math.sin(a)*(r+1.2));
+    px(tx, ty, toothC);
+    if (r >= 5){
+      px(Math.round(cx + Math.cos(a+step*0.3)*(r+1.2)),
+         Math.round(cy + Math.sin(a+step*0.3)*(r+1.2)), toothC);
+      px(Math.round(cx + Math.cos(a-step*0.3)*(r+1.2)),
+         Math.round(cy + Math.sin(a-step*0.3)*(r+1.2)), toothC);
+    }
+  }
+  // spokes (make rotation readable)
+  for (var k = 0; k < 3; k++){
+    var a2 = ang + k*TAU/3;
+    var hx2 = Math.cos(a2), hy2 = Math.sin(a2);
+    for (var d = 2; d <= r-2; d++)
+      px(Math.round(cx + hx2*d), Math.round(cy + hy2*d), mix(loD, loN, cx, cy));
+  }
+  rect(cx-1, cy-1, 2, 2, mix(P.ironLoD, P.ironLoN, cx, cy));
+}
+function drawTower(t, ga, keeper){
+  var wt = weightTop(t);
+  /* foundation */
+  rect(282, 126, 57, 2, mix(P.stoneLoD, P.stoneLoN, 310, 127));
+  for (var x = 282; x < 339; x++)
+    if (((x>>2) & 1) === 0) px(x, 126, mix(P.stoneMidD, P.stoneMidN, x, 126));
+  /* side walls: exterior masonry + cut-face hatch */
+  for (var y = 33; y <= 125; y++){
+    for (var x = 285; x <= 291; x++){
+      var c;
+      if (x <= 287){
+        c = ((y + (x>>1)) % 6 < 3) ? mix(P.stoneD, P.stoneN, x, y)
+                                   : mix(P.stoneMidD, P.stoneMidN, x, y);
+        if (y % 6 === 0) c = mix(P.stoneLoD, P.stoneLoN, x, y);
+      } else {
+        c = ((x + y) % 4 < 2) ? mix(P.hatchD, P.hatchN, x, y)
+                              : mix(P.hatchLoD, P.hatchLoN, x, y);
+      }
+      px(x, y, c);
+    }
+    for (var x = 329; x <= 335; x++){
+      var c;
+      if (x >= 333){
+        c = ((y + (x>>1)) % 6 < 3) ? mix(P.stoneD, P.stoneN, x, y)
+                                   : mix(P.stoneMidD, P.stoneMidN, x, y);
+        if (y % 6 === 0) c = mix(P.stoneLoD, P.stoneLoN, x, y);
+      } else {
+        c = ((x + y) % 4 < 2) ? mix(P.hatchD, P.hatchN, x, y)
+                              : mix(P.hatchLoD, P.hatchLoN, x, y);
+      }
+      px(x, y, c);
+    }
+  }
+  /* interior background per floor */
+  var floors = [[105,125],[81,101],[57,77],[33,53]];
+  for (var f = 0; f < 4; f++){
+    for (var y = floors[f][0]; y <= floors[f][1]; y++)
+      for (var x = 292; x <= 328; x++)
+        px(x, y, mix(P.intD, P.intN, x, y));
+  }
+  /* floor slabs with stair opening + chain void (+ lens shaft hole in C) */
+  var slabs = [[102,104,false],[78,80,false],[54,56,true]];
+  for (var s = 0; s < 3; s++){
+    var y0 = slabs[s][0], isC = slabs[s][2];
+    var segs = isC ? [[292,294],[311,315],[319,328]] : [[292,294],[311,328]];
+    for (var g = 0; g < segs.length; g++){
+      var a = segs[g][0], b = segs[g][1];
+      rect(a, y0, b-a+1, 3, mix(P.stoneMidD, P.stoneMidN, (a+b)>>1, y0+1));
+      for (var x = a; x <= b; x++){
+        px(x, y0, mix(P.stoneD, P.stoneN, x, y0));
+        px(x, y0+2, mix(P.stoneLoD, P.stoneLoN, x, y0+2));
+      }
+      // cut edges at the openings
+      px(a-1 < 292 ? a : a-1, y0+1, mix(P.hatchLoD, P.hatchLoN, a, y0));
+      px(b+1 > 328 ? b : b+1, y0+1, mix(P.hatchLoD, P.hatchLoN, b, y0));
+    }
+    if (isC){
+      // gallery deck extensions
+      rect(275, y0, 10, 3, mix(P.stoneMidD, P.stoneMidN, 280, y0+1));
+      rect(336, y0, 10, 3, mix(P.stoneMidD, P.stoneMidN, 340, y0+1));
+      for (var x = 275; x <= 284; x++){ px(x, y0, mix(P.stoneD, P.stoneN, x, y0)); px(x, y0+2, mix(P.stoneLoD, P.stoneLoN, x, y0)); }
+      for (var x = 336; x <= 345; x++){ px(x, y0, mix(P.stoneD, P.stoneN, x, y0)); px(x, y0+2, mix(P.stoneLoD, P.stoneLoN, x, y0)); }
+      px(275, y0+1, mix(P.hatchLoD, P.hatchLoN, 275, y0));
+      px(345, y0+1, mix(P.hatchLoD, P.hatchLoN, 345, y0));
+    }
+  }
+  /* spiral stair: column, treads, rail */
+  rect(292, 54, 4, 74, mix(P.woodLoD, P.woodLoN, 294, 90));
+  for (var y = 54; y <= 127; y++) px(292, y, mix(P.woodD, P.woodN, 292, y));
+  for (var ty = 56; ty <= 124; ty += 4){
+    rect(296, ty, 11, 1, mix(P.woodD, P.woodN, 301, ty));
+    px(296, ty-1, mix(P.woodHiD, P.woodHiN, 296, ty));   // post
+    px(296, ty-2, mix(P.woodHiD, P.woodHiN, 296, ty));
+    px(296, ty-3, mix(P.woodHiD, P.woodHiN, 296, ty));
+  }
+  for (var y = 53; y <= 124; y++) px(296, y, mix(P.woodHiD, P.woodHiN, 296, y)); // handrail
+  /* ---- floor 1: oil store ---- */
+  // shelf + cans
+  rect(321, 110, 8, 1, mix(P.woodD, P.woodN, 325, 110));
+  px(322, 111, mix(P.woodLoD, P.woodLoN, 322, 111));
+  px(327, 111, mix(P.woodLoD, P.woodLoN, 327, 111));
+  rect(322, 107, 2, 3, mix(P.brassD, P.brassN, 323, 108));
+  px(323, 106, mix(P.brassD, P.brassN, 323, 106));
+  rect(325, 106, 2, 4, mix(P.brassD, P.brassN, 326, 108));
+  px(326, 105, mix(P.brassD, P.brassN, 326, 105));
+  // casks
+  function cask(x0){
+    rect(x0+1, 116, 2, 1, mix(P.woodHiD, P.woodHiN, x0+1, 116));
+    rect(x0, 117, 4, 8, mix(P.woodD, P.woodN, x0+1, 120));
+    rect(x0+1, 125, 2, 1, mix(P.woodLoD, P.woodLoN, x0+1, 125));
+    rect(x0, 119, 4, 1, mix(P.ironLoD, P.ironLoN, x0, 119));
+    rect(x0, 122, 4, 1, mix(P.ironLoD, P.ironLoN, x0, 122));
+    px(x0+1, 118, mix(P.woodHiD, P.woodHiN, x0+1, 118));
+    px(x0+1, 123, mix(P.woodHiD, P.woodHiN, x0+1, 123));
+  }
+  cask(312); cask(316);
+  // oil cans on the floor
+  rect(321, 122, 2, 4, mix(P.brassD, P.brassN, 322, 124));
+  px(322, 121, mix(P.brassD, P.brassN, 322, 121));
+  rect(324, 121, 2, 5, mix(P.brassD, P.brassN, 325, 123));
+  px(325, 120, mix(P.brassD, P.brassN, 325, 120));
+  /* ---- floor 2: keeper's quarters ---- */
+  // stove + pipe
+  rect(311, 92, 5, 10, mix(P.ironD, P.ironN, 313, 96));
+  rect(311, 92, 5, 1, mix(P.ironHiD, P.ironHiN, 313, 92));
+  rect(312, 95, 3, 4, mix(P.ironLoD, P.ironLoN, 313, 97));
+  // fire (flicker = hash of simulated time)
+  var fk = Math.floor(t*72);
+  for (var k = 0; k < 5; k++){
+    var fx = 312 + (k % 3), fy = 96 + ((k*7+fk) % 3);
+    var cc = hash2(k, fk) < 0.4 ? P.flame3 : (hash2(k*3, fk) < 0.5 ? P.flame1 : P.flame2);
+    px(fx, fy, cc);
+  }
+  px(313, 95, P.ember);
+  rect(316, 81, 1, 11, mix(P.ironD, P.ironN, 316, 86));
+  // pendulum clock (case above the stove)
+  rect(310, 82, 5, 10, mix(P.woodLoD, P.woodLoN, 312, 87));
+  rect(311, 83, 3, 8, mix(P.woodD, P.woodN, 312, 87));
+  // face
+  for (var dy = -2; dy <= 2; dy++)
+    for (var dx = -2; dx <= 2; dx++)
+      if (dx*dx+dy*dy <= 4) px(312+dx, 85+dy, mix(P.pageD, P.pageN, 312, 85));
+  // hands show simulated time
+  var ah = ((t % 12)/12)*TAU - TAU/4;
+  var am = (t % 1)*TAU - TAU/4;
+  px(312 + Math.round(Math.cos(ah)), 85 + Math.round(Math.sin(ah)), mix(P.ironLoD, P.ironLoN, 312, 85));
+  px(312 + Math.round(Math.cos(am)*2), 85 + Math.round(Math.sin(am)*2), mix(P.ironLoD, P.ironLoN, 312, 85));
+  px(312, 85, mix(P.ember, P.ironLoN, 312, 85));
+  // pendulum
+  rect(311, 88, 3, 4, mix(P.woodLoD, P.woodLoN, 312, 90));
+  var pph = TAU*t/0.2667; // seconds pendulum: 2 s real period at 1x
+  var bx = 312 + Math.round(Math.sin(pph)*1.6);
+  line(312, 88, bx, 90, mix(P.brassD, P.brassN, 312, 89));
+  rect(bx-1, 90, 2, 2, mix(P.brassD, P.brassN, bx, 91));
+  // table with logbook
+  rect(316, 96, 7, 1, mix(P.woodHiD, P.woodHiN, 319, 96));
+  rect(317, 97, 1, 5, mix(P.woodLoD, P.woodLoN, 317, 99));
+  rect(321, 97, 1, 5, mix(P.woodLoD, P.woodLoN, 321, 99));
+  rect(318, 95, 4, 1, mix(P.pageD, P.pageN, 320, 95));
+  px(320, 95, mix(P.ironLoD, P.ironLoN, 320, 95));
+  px(322, 94, mix(P.uiDim, P.slateN, 322, 94));
+  // bunk
+  rect(323, 94, 1, 8, mix(P.woodD, P.woodN, 323, 98));
+  rect(328, 94, 1, 8, mix(P.woodD, P.woodN, 328, 98));
+  rect(323, 100, 6, 1, mix(P.woodLoD, P.woodLoN, 326, 100));
+  rect(324, 97, 4, 3, mix(P.pageD, P.pageN, 326, 98));
+  rect(324, 96, 2, 2, mix(P.uiBright, P.pageN, 325, 96));
+  if (keeper.mode === 'sleep'){
+    rect(324, 95, 2, 2, mix(P.woodHiD, P.woodN, 325, 95)); // head under cap
+    px(324, 95, mix(P.pageD, P.pageN, 324, 95));
+    rect(326, 97, 2, 3, mix(P.ember, P.woodLoN, 327, 98)); // blanket
+    px(326, 98, mix(P.flame2, P.woodLoN, 326, 98));
+  }
+  /* ---- floor 3: watch room (gear train, drum, chain, weight) ---- */
+  // meshing gears: adjacent opposite directions, speed ~ 1/tooths
+  drawGear(297, 70, 5, 12, ga.a4, P.ironD, P.ironN, P.ironHiD, P.ironHiN, P.ironLoD, P.ironLoN, mix(P.brassD, P.brassN, 297, 70));
+  drawGear(299, 61, 4,  8, ga.a3, P.ironD, P.ironN, P.ironHiD, P.ironHiN, P.ironLoD, P.ironLoN, mix(P.brassD, P.brassN, 299, 61));
+  drawGear(305, 67, 5, 10, ga.a2, P.ironD, P.ironN, P.ironHiD, P.ironHiN, P.ironLoD, P.ironLoN, mix(P.brassD, P.brassN, 305, 67));
+  drawGear(317, 67, 7, 16, ga.a1, P.ironD, P.ironN, P.ironHiD, P.ironHiN, P.ironLoD, P.ironLoN, mix(P.brassD, P.brassN, 317, 67));
+  // drive-weight drum on the G2 shaft
+  disc(305, 67, 4, mix(P.ironD, P.ironN, 305, 67));
+  for (var y = 64; y <= 70; y += 2)
+    for (var x = 302; x <= 308; x++)
+      if ((x-305)*(x-305)+(y-67)*(y-67) <= 16) px(x, y, mix(P.ironLoD, P.ironLoN, x, y));
+  px(305, 63, mix(P.ironHiD, P.ironHiN, 305, 63));
+  px(305, 71, mix(P.ironHiD, P.ironHiN, 305, 71));
+  // crank (animated while the keeper winds)
+  if (keeper.crank){
+    var cp = (t - keeper.t0)/(keeper.t1 - keeper.t0);
+    var ca = cp*4*Math.PI;
+    var kx = 305 + Math.round(Math.cos(ca)*6), ky = 67 + Math.round(Math.sin(ca)*6);
+    line(305, 67, kx, ky, mix(P.brassD, P.brassN, 305, 67));
+    px(kx, ky, mix(P.uiBright, P.brassN, kx, ky));
+  }
+  // chain down through the floors
+  var chainC1 = mix(P.ironHiD, P.ironHiN, 309, 90);
+  var chainC2 = mix(P.ironLoD, P.ironLoN, 309, 90);
+  for (var y = 71; y <= wt+1; y++)
+    px(309, y, (y & 1) ? chainC1 : chainC2);
+  // drive weight
+  rect(307, wt, 4, 6, mix(P.ironD, P.ironN, 309, wt+3));
+  px(307, wt, mix(P.ironHiD, P.ironHiN, 307, wt));
+  px(307, wt+1, mix(P.ironHiD, P.ironHiN, 307, wt+1));
+  px(307, wt+2, mix(P.ironHiD, P.ironHiN, 307, wt+2));
+  px(307, wt+3, mix(P.ironHiD, P.ironHiN, 307, wt+3));
+  px(309, wt-1, mix(P.ironHiD, P.ironHiN, 309, wt-1));
+  /* ---- floor 4: lantern room ---- */
+  // glazing (drawn before the lens: lens sits in front of the far glass)
+  for (var y = 33; y <= 53; y++){
+    for (var x = 292; x <= 328; x++){
+      var c;
+      if (dl > 0.02) c = ((x + y) & 1) ? mix(P.glassDD, P.glassDN, x, y) : mix(P.glassDN, P.glassDD, x, y);
+      else c = ((x + y) & 1) ? P.glassND : P.glassNN;
+      if (lampOn(t)){
+        var d2 = (x-310)*(x-310) + (y-43)*(y-43);
+        if (d2 < 144 && bayer(x,y) < 6*(1 - d2/144)) c = P.glowWarm;
+      }
+      px(x, y, c);
+    }
+  }
+  // mullions + frame
+  var mull = [298, 305, 312, 319, 326];
+  for (var i = 0; i < mull.length; i++)
+    rect(mull[i], 33, 1, 21, mix(P.ironLoD, P.ironLoN, mull[i], 43));
+  rect(292, 33, 37, 1, mix(P.ironLoD, P.ironLoN, 310, 33));
+  rect(292, 53, 37, 1, mix(P.ironLoD, P.ironLoN, 310, 53));
+  // lens shaft from G1 up through the slab hole, drive arm, pedestal
+  rect(317, 54, 1, 13, mix(P.brassD, P.brassN, 317, 60));
+  line(312, 53, 317, 53, mix(P.brassD, P.brassN, 314, 53));
+  rect(308, 51, 5, 3, mix(P.ironD, P.ironN, 310, 52));
+  // Fresnel lens: brass frame + rotating prism striations
+  var lensA = ga.a1*(2/3);
+  rect(303, 37, 15, 1, mix(P.brassD, P.brassN, 310, 37));
+  rect(303, 49, 15, 1, mix(P.brassD, P.brassN, 310, 49));
+  px(303, 38, mix(P.brassD, P.brassN, 303, 43)); px(303, 43, mix(P.brassD, P.brassN, 303, 43)); px(303, 48, mix(P.brassD, P.brassN, 303, 43));
+  px(317, 38, mix(P.brassD, P.brassN, 317, 43)); px(317, 43, mix(P.brassD, P.brassN, 317, 43)); px(317, 48, mix(P.brassD, P.brassN, 317, 43));
+  var shift = Math.floor(lensA/TAU*12);
+  for (var y = 38; y <= 48; y++){
+    for (var x = 304; x <= 316; x++){
+      var pi = (((x + shift) % 3) + 3) % 3;
+      var c = pi === 0 ? mix(hx(0x4a5a66), hx(0x222a34), x, y)
+            : (pi === 1 ? mix(hx(0x8aa4b0), hx(0x3a4a56), x, y)
+                        : mix(hx(0xd8e8ec), hx(0x607888), x, y));
+      px(x, y, c);
+    }
+  }
+  // lamp
+  if (lampOn(t)){
+    rect(309, 42, 3, 3, P.beamCore);
+    var fk2 = Math.floor(t*144);
+    px(308, 41 + (fk2 & 1), P.flame3);
+    px(312, 42 + ((fk2+1) & 1), P.flame1);
+    // halo
+    for (var dy = -6; dy <= 6; dy++)
+      for (var dx = -6; dx <= 6; dx++){
+        var d = Math.sqrt(dx*dx+dy*dy);
+        if (d > 2.5 && d <= 6 && bayer(310+dx, 43+dy) < 6*(1-d/7))
+          px(310+dx, 43+dy, P.glowWarm);
+      }
+  } else {
+    px(310, 43, mix(P.ironLoD, P.ironLoN, 310, 43));
+    px(310, 42, mix(P.ironLoD, P.ironLoN, 310, 42));
+  }
+  /* dome, vent, gallery rail, weathervane */
+  for (var y = 18; y <= 30; y++){
+    var u = (30-y)/12;
+    var hw = Math.round(20*Math.sqrt(Math.max(0, 1-u*u)));
+    for (var x = 310-hw; x <= 310+hw; x++){
+      var c = mix(P.copperD, P.copperN, x, y);
+      if ((y % 3) === 0) c = mix(P.copperLoD, P.copperLoN, x, y);
+      if (x <= 310-hw+1) c = mix(P.copperHiD, P.copperHiN, x, y);
+      px(x, y, c);
+    }
+  }
+  rect(288, 31, 45, 2, mix(P.copperLoD, P.copperLoN, 310, 31));
+  for (var x = 292; x <= 328; x += 4) px(x, 29, mix(P.copperLoD, P.copperLoN, x, 29));
+  // vent cupola
+  rect(307, 12, 7, 1, mix(P.copperLoD, P.copperLoN, 310, 12));
+  px(307, 13, mix(P.copperD, P.copperN, 307, 15)); px(307, 14, mix(P.copperD, P.copperN, 307, 15));
+  px(307, 15, mix(P.copperD, P.copperN, 307, 15)); px(307, 16, mix(P.copperD, P.copperN, 307, 15));
+  px(307, 17, mix(P.copperD, P.copperN, 307, 15));
+  px(313, 13, mix(P.copperD, P.copperN, 313, 15)); px(313, 14, mix(P.copperD, P.copperN, 313, 15));
+  px(313, 15, mix(P.copperD, P.copperN, 313, 15)); px(313, 16, mix(P.copperD, P.copperN, 313, 15));
+  px(313, 17, mix(P.copperD, P.copperN, 313, 15));
+  rect(308, 14, 5, 3, mix(P.ironLoD, P.ironLoN, 310, 15));
+  rect(306, 11, 9, 1, mix(P.copperLoD, P.copperLoN, 310, 11));
+  rect(307, 10, 7, 1, mix(P.copperLoD, P.copperLoN, 310, 10));
+  // weathervane (wind-driven)
+  var w = windW(t);
+  var half = 3 + Math.round(3*Math.min(1, Math.abs(w)/12));
+  px(310, 3, mix(P.ironHiD, P.ironHiN, 310, 3));
+  for (var y = 4; y <= 9; y++) px(310, y, mix(P.ironD, P.ironN, 310, y));
+  var Lx = 310-half, Rx = 310+half;
+  for (var x = Lx; x <= Rx; x++) px(x, 6, mix(P.ironHiD, P.ironHiN, x, 6));
+  if (w >= 0){
+    px(Rx, 5, mix(P.uiAccent, P.brassN, Rx, 5));
+    px(Rx, 7, mix(P.uiAccent, P.brassN, Rx, 7));
+    px(Rx+1, 6, mix(P.uiAccent, P.brassN, Rx, 6));
+    px(Lx, 5, mix(P.ironD, P.ironN, Lx, 5));
+    px(Lx, 7, mix(P.ironD, P.ironN, Lx, 7));
+  } else {
+    px(Lx, 5, mix(P.uiAccent, P.brassN, Lx, 5));
+    px(Lx, 7, mix(P.uiAccent, P.brassN, Lx, 7));
+    px(Lx-1, 6, mix(P.uiAccent, P.brassN, Lx, 6));
+    px(Rx, 5, mix(P.ironD, P.ironN, Rx, 5));
+    px(Rx, 7, mix(P.ironD, P.ironN, Rx, 7));
+  }
+}
+function drawKeeper(keeper, t){
+  if (keeper.mode === 'sleep') return; // drawn in the bunk
+  var x = keeper.x, y = keeper.y, f = keeper.face;
+  var coatD = P.ironD, coatN = P.ironN;
+  // hat + head
+  rect(x-1, y-9, 3, 1, mix(P.uiDark, P.ironLoN, x, y-9));
+  rect(x-1, y-8, 2, 2, mix(hx(0xe0b088), hx(0x8a6a52), x, y-8));
+  px(x + (f > 0 ? 0 : -1), y-8, mix(P.uiDark, P.ironLoN, x, y-8)); // eye
+  // body
+  rect(x-1, y-6, 3, 4, mix(coatD, coatN, x, y-5));
+  px(x-1, y-6, mix(P.ironHiD, P.ironHiN, x, y-6));
+  // arms
+  if (keeper.crank){
+    // arm reaches toward the crank on the drum
+    line(x-1, y-5, 305 + (x > 305 ? 5 : -5), 67, mix(coatD, coatN, x, y-5));
+  } else {
+    var swing = keeper.frame ? 1 : 0;
+    px(x + f*2, y-5 + swing, mix(coatD, coatN, x, y-5));
+    px(x - f*1, y-5 - swing + 1, mix(coatD, coatN, x, y-5));
+  }
+  // legs (two walk frames)
+  if (keeper.frame){
+    rect(x-1, y-2, 1, 2, mix(P.uiDark, P.ironLoN, x, y-2));
+    px(x+1, y-1, mix(P.uiDark, P.ironLoN, x, y-1));
+  } else {
+    px(x-1, y-1, mix(P.uiDark, P.ironLoN, x, y-1));
+    rect(x+1, y-2, 1, 2, mix(P.uiDark, P.ironLoN, x, y-2));
+  }
+  // keeper's lantern glow while checking the oil at night
+  if (dl < 0.4){
+    var lx = x + f*2, ly = y-4;
+    for (var dy = -5; dy <= 5; dy++)
+      for (var dx = -5; dx <= 5; dx++){
+        var d = Math.sqrt(dx*dx+dy*dy);
+        if (d > 2 && d <= 5 && bayer(lx+dx, ly+dy) < 4*(1-d/6))
+          px(lx+dx, ly+dy, P.glowWarm);
+      }
+    px(lx, ly, P.flame3);
+  }
+}
+function drawGalleryRail(){
+  for (var x = 276; x <= 344; x += 4)
+    rect(x, 49, 1, 5, mix(P.ironD, P.ironN, x, 51));
+  rect(275, 47, 71, 1, mix(P.ironHiD, P.ironHiN, 310, 47));
+  rect(275, 48, 71, 1, mix(P.ironD, P.ironN, 310, 48));
+}
+function drawBeam(t, ga){
+  if (!lampOn(t)) return;
+  var lensA = ga.a1*(2/3);
+  var az = ((lensA % TAU) + TAU) % TAU;
+  var cosA = Math.cos(az), sinA = Math.sin(az);
+  var dir = cosA >= 0 ? 1 : -1;
+  var I = Math.abs(cosA)*(0.85 + 0.15*Math.sin(az*4));
+  var LMAX = 165;
+  // horizontal sweeping wedge (dithered, no gradients)
+  if (I > 0.04){
+    for (var d = 3; d <= LMAX; d++){
+      var x = 310 + dir*d;
+      if (x < 0 || x >= W) continue;
+      var halfH = 2 + d*0.09;
+      var fall = I*(0.55 - 0.4*d/LMAX);
+      for (var y = Math.round(43-halfH); y <= Math.round(43+halfH); y++){
+        if (y < 0 || y >= H) continue;
+        var core = (y >= 42 && y <= 44);
+        var p = core ? fall*1.6 : fall;
+        if (bayer(x,y) < p*15){
+          px(x, y, core ? P.beamCore : (bayer(x,y) < p*8 ? P.beamMid : P.beamCore));
+        }
+      }
+    }
+  }
+  // flash as the beam sweeps past the viewer
+  var f = Math.max(0, sinA);
+  f = f*f*Math.sqrt(f)* (I > 0.04 ? 1 : 0.3);
+  if (f > 0.05){
+    var rad = 5 + 12*f;
+    for (var dy = -Math.ceil(rad); dy <= Math.ceil(rad); dy++)
+      for (var dx = -Math.ceil(rad); dx <= Math.ceil(rad); dx++){
+        var d = Math.sqrt(dx*dx+dy*dy);
+        if (d > rad) continue;
+        if (bayer(310+dx, 43+dy) < f*15*(1 - d/rad))
+          px(310+dx, 43+dy, d < rad*0.4 ? P.beamCore : P.beamMid);
+      }
+    for (var k = 0; k < 8; k++){
+      var a = k*TAU/8 + 0.4;
+      var rl = 6 + 14*f;
+      for (var d2 = 3; d2 <= rl; d2++){
+        if (bayer(310+Math.round(Math.cos(a)*d2), 43+Math.round(Math.sin(a)*d2)) < 8)
+          px(310+Math.round(Math.cos(a)*d2), 43+Math.round(Math.sin(a)*d2), P.beamMid);
+      }
+    }
+  }
+  // beam glitter on the sea (illuminates what it crosses)
+  if (I > 0.12){
+    var flick = Math.floor(t*720);
+    for (var d = 8; d <= 170; d += 2){
+      var x = 310 + dir*d;
+      if (x < 0 || x >= W) continue;
+      var p = I*(1 - d/190)*0.55;
+      for (var k = 0; k < 3; k++){
+        var y = HORIZON + Math.floor(hash2(x*5+k, flick)*4);
+        if (hash2(x*7+k*13, flick*3) < p)
+          px(x, y, mix(P.beamMid, P.seaFarN, x, y));
+      }
+    }
+  }
+  // glitter on the rock plateau the beam points at
+  if (I > 0.15){
+    var flick2 = Math.floor(t*480);
+    var x0 = dir > 0 ? 336 : 192, x1 = dir > 0 ? 388 : 282;
+    for (var x = x0; x <= x1; x++){
+      var fall = I*0.35*(1 - Math.abs(x-310)/170);
+      if (fall <= 0) continue;
+      if (hash2(x*11, flick2) < fall)
+        px(x, 127, mix(P.beamMid, P.rockN, x, 127));
+      if (hash2(x*13, flick2+7) < fall*0.6)
+        px(x, 128, mix(P.beamMid, P.rockN, x, 128));
+    }
+  }
+}
+function drawGlowPools(t){
+  // stove glow (floor 2)
+  var gi = Math.max(0, 0.5 - dl);
+  if (gi > 0){
+    var fk = Math.floor(t*90);
+    for (var dy = -9; dy <= 9; dy++)
+      for (var dx = -9; dx <= 9; dx++){
+        var d = Math.sqrt(dx*dx+dy*dy);
+        if (d < 2.5 || d > 9) continue;
+        var x = 313+dx, y = 96+dy;
+        if (x < 292 || x > 328) continue;
+        if (bayer(x,y) < gi*2*15*(1-d/9)*(0.8+0.2*hash2(dx,dy+fk)))
+          px(x, y, P.glowWarm);
+      }
+  }
+  // lamp glow (floor 4)
+  if (lampOn(t)){
+    var fk2 = Math.floor(t*120);
+    for (var dy = -13; dy <= 13; dy++)
+      for (var dx = -13; dx <= 13; dx++){
+        var d = Math.sqrt(dx*dx+dy*dy);
+        if (d < 3 || d > 13) continue;
+        var x = 310+dx, y = 43+dy;
+        if (x < 292 || x > 328 || y < 33 || y > 53) continue;
+        if (bayer(x,y) < 1.4*15*(1-d/13)*(0.85+0.15*hash2(dx,dy+fk2)))
+          px(x, y, P.glowWarm);
+      }
+  }
+}
+
+/* ---------------- overlay UI ---------------- */
+function drawPanel(x, y, w, h){
+  rect(x, y, w, h, P.uiPanel);
+  for (var i = 0; i < w; i++){ px(x+i, y, P.uiBorder); px(x+i, y+h-1, P.uiBorder); }
+  for (var i = 0; i < h; i++){ px(x, y+i, P.uiBorder); px(x+w-1, y+i, P.uiBorder); }
+}
+function drawUI(t, ga, keeper, w){
+  /* title */
+  text(6, 4, 'KRAGESKJAER LIGHT', P.uiBright, 2);
+  text(6, 16, 'EST 1847 - 61N 5E - NORTH SEA', P.uiDim, 1);
+  /* status panel (live values) */
+  drawPanel(382, 4, 94, 36);
+  var hh = Math.floor(t), mm = Math.floor((t % 1)*60);
+  var tstr = (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm;
+  text(386, 7,  'TIME ' + tstr, P.uiBright, 1);
+  text(386, 13, 'WIND ' + Math.round(Math.abs(w)) + 'KT ' + (w >= 0 ? 'E' : 'W'), P.uiBright, 1);
+  text(386, 19, 'LAMP ' + (lampOn(t) ? 'ON' : 'OFF'), lampOn(t) ? P.uiLampOn : P.uiLampOff, 1);
+  var rpm = paused ? 0 : SPEEDS[speedIdx]*5;
+  text(386, 25, 'LENS ' + rpm.toFixed(1) + ' RPM', P.uiBright, 1);
+  text(386, 31, paused ? 'PAUSED' : 'SPEED X' + SPEEDS[speedIdx], P.uiAccent, 1);
+  /* keeper's log */
+  drawPanel(4, 239, 248, 22);
+  text(8, 242, "KEEPER'S LOG", P.uiDim, 1);
+  text(8, 250, '> ' + keeper.label, P.uiBright, 1);
+  /* numbered callouts */
+  var calls = [
+    {n:'4', y:44,  tx:324, ty:44,  name:'LANTERN ROOM',     sub:'FRESNEL LENS - GALLERY'},
+    {n:'3', y:68,  tx:324, ty:68,  name:'WATCH ROOM',       sub:'GEARS - DRIVE WEIGHT'},
+    {n:'2', y:92,  tx:324, ty:92,  name:'KEEPERS QUARTERS', sub:'BUNK - STOVE - CLOCK - LOG'},
+    {n:'1', y:116, tx:324, ty:116, name:'OIL STORE',        sub:'CASKS - OIL CANS - SHELVES'},
+    {n:'5', y:140, tx:301, ty:112, name:'SPIRAL STAIR',     sub:'CONNECTS ALL FLOORS'}
+  ];
+  for (var i = 0; i < calls.length; i++){
+    var c = calls[i];
+    line(346, c.y+3, c.tx, c.ty, P.uiDim);
+    px(c.tx, c.ty, P.uiAccent);
+    rect(346, c.y, 7, 7, P.uiBadge);
+    for (var x = 346; x <= 352; x++){ px(x, c.y, P.uiAccent); px(x, c.y+6, P.uiAccent); }
+    for (var y = c.y; y <= c.y+6; y++){ px(346, y, P.uiAccent); px(352, y, P.uiAccent); }
+    text(348, c.y+1, c.n, P.uiBright, 1);
+    text(356, c.y-1, c.name, P.uiBright, 1);
+    text(356, c.y+5, c.sub, P.uiDim, 1);
+  }
+  /* timeline scrubber: sky-coloured strip, draggable */
+  for (var x = 0; x < W; x++){
+    var tt = x/(W-1)*24;
+    var seg = skySeg(tt);
+    var c = (bayer(x, 263) < seg.u*15) ? seg.b.h : seg.a.h;
+    if (bayer(x, 264) < 5) c = P.uiPanel;
+    for (var y = 263; y < H; y++) px(x, y, c);
+  }
+  for (var h = 0; h < 24; h++){
+    var x = Math.round(h/24*(W-1));
+    px(x, 263, P.uiDark); px(x, 264, P.uiDark);
+    if (h % 6 === 0){
+      var lbl = (h < 10 ? '0' : '') + h;
+      text(x+2, 264, lbl, P.uiBright, 1);
+    }
+  }
+  px(0, 262, P.uiBorder);
+  var mx = Math.round(t/24*(W-1));
+  for (var y = 263; y < H; y++) px(mx, y, P.uiBright);
+  rect(mx-1, 260, 3, 2, P.uiBright);
+}
+
+/* ---------------- frame render ---------------- */
+function render(t){
+  dl = daylight(t);
+  dlTh = Math.round(dl*15);
+  var w = windW(t);
+  var ga = gearAngles(t);
+  var keeper = keeperAt(t);
+
+  buf.fill(0);
+  drawSky(t);
+  drawStars(t);
+  drawSun(t);
+  drawMoon(t);
+  drawClouds(t);
+  drawHeadland(t);
+  drawSea(t, w);
+  drawReflections(t, ga, w);
+  drawRock(t, w);
+  drawCottage(t);
+  drawSmoke(t, w);
+  drawTower(t, ga, keeper);
+  drawGlowPools(t);
+  drawKeeper(keeper, t);
+  drawGalleryRail();
+  drawBeam(t, ga);
+  drawUI(t, ga, keeper, w);
+
+  octx.putImageData(img, 0, 0);
+  // integer-scale blit with letterboxing
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(off, viewOX, viewOY, W*viewScale, H*viewScale);
+}
+
+/* ---------------- layout / resize ---------------- */
+var viewScale = 2, viewOX = 0, viewOY = 0;
+function resize(){
+  var dpr = window.devicePixelRatio || 1;
+  var vw = window.innerWidth, vh = window.innerHeight;
+  canvas.width = Math.max(1, Math.floor(vw*dpr));
+  canvas.height = Math.max(1, Math.floor(vh*dpr));
+  canvas.style.width = vw + 'px';
+  canvas.style.height = vh + 'px';
+  viewScale = Math.max(1, Math.floor(Math.min(canvas.width/W, canvas.height/H)));
+  viewOX = Math.floor((canvas.width - W*viewScale)/2);
+  viewOY = Math.floor((canvas.height - H*viewScale)/2);
+  ctx.imageSmoothingEnabled = false;
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* ---------------- input ---------------- */
+var dragging = false;
+function bufCoords(e){
+  var r = canvas.getBoundingClientRect();
+  var dx = (e.clientX - r.left) * (canvas.width / r.width);
+  var dy = (e.clientY - r.top) * (canvas.height / r.height);
+  return { x: (dx - viewOX)/viewScale, y: (dy - viewOY)/viewScale };
+}
+function setFromScrubber(bx){
+  simT = Math.max(0, Math.min(23.999, bx/(W-1)*24));
+}
+canvas.addEventListener('pointerdown', function(e){
+  var b = bufCoords(e);
+  if (b.y >= 258){
+    dragging = true;
+    setFromScrubber(b.x);
+    if (canvas.setPointerCapture) { try { canvas.setPointerCapture(e.pointerId); } catch(_){} }
+    e.preventDefault();
+  }
+});
+canvas.addEventListener('pointermove', function(e){
+  if (!dragging) return;
+  var b = bufCoords(e);
+  setFromScrubber(b.x);
+});
+canvas.addEventListener('pointerup', function(){ dragging = false; });
+canvas.addEventListener('pointercancel', function(){ dragging = false; });
+
+window.addEventListener('keydown', function(e){
+  if (e.code === 'Space'){
+    paused = !paused;
+    e.preventDefault();
+  } else if (e.code === 'ArrowLeft'){
+    speedIdx = Math.max(0, speedIdx-1);
+    e.preventDefault();
+  } else if (e.code === 'ArrowRight'){
+    speedIdx = Math.min(SPEEDS.length-1, speedIdx+1);
+    e.preventDefault();
+  }
+});
+
+/* ---------------- main loop (delta time, frame-rate independent) ------- */
+var last = performance.now();
+function frame(now){
+  var dt = (now - last)/1000;
+  last = now;
+  if (dt > 0.1) dt = 0.1;
+  if (dt < 0) dt = 0;
+  if (!paused){
+    simT = (simT + dt*SPEEDS[speedIdx]*(24/DAY_SECONDS)) % 24;
+  }
+  render(simT);
+  requestAnimationFrame(frame);
+}
+render(simT);
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

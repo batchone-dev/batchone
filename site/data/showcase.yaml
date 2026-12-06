@@ -288,12 +288,14 @@ prompts:
       - return only the HTML file, starting with <!doctype html> and ending with </html>. No markdown fences, no explanation.
 
 models:
-  - id: qwen4-35b-a3b
-    label: "Qwen4 35B-A3B"
-    detail: "Strata · UD-Q4_K_XL · 16 GB V100"
+  - id: qwen4-35b-a3b-bf16
+    label: "Qwen4 35B-A3B BF16"
+    detail: "OpenRouter · Alibaba Cloud Int."
     results:
-      fluid: "/showcase/builds/fluid/qwen4-35b-a3b.html"
-      lighthouse: "/showcase/builds/lighthouse/qwen4-35b-a3b.html"
-      sand: "/showcase/builds/sand/qwen4-35b-a3b.html"
-      orbit: "/showcase/builds/orbit/qwen4-35b-a3b.html"
-      clock: "/showcase/builds/clock/qwen4-35b-a3b.html"
+      fluid: "/showcase/builds/fluid/qwen4-35b-a3b-bf16.html"
+      lighthouse: "/showcase/builds/lighthouse/qwen4-35b-a3b-bf16.html"
+      sand: "/showcase/builds/sand/qwen4-35b-a3b-bf16.html"
+      orbit: "/showcase/builds/orbit/qwen4-35b-a3b-bf16.html"
+      clock: "/showcase/builds/clock/qwen4-35b-a3b-bf16.html"
+      fourier: "/showcase/builds/fourier/qwen4-35b-a3b-bf16.html"
+      context-tax: "/showcase/builds/context-tax/qwen4-35b-a3b-bf16.html"

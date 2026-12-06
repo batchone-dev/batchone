@@ -1,0 +1,1392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Circles into Waves — an explorable explanation of the Fourier series: a complex wave rebuilt from a chain of rotating circles.">
+<link rel="icon" href="data:,">
+<title>Circles into Waves — Fourier series, drawn live</title>
+<style>
+  :root{
+    --bg:#0b0d11;
+    --panel:#11151c;
+    --panel-2:#161b24;
+    --line:#242b36;
+    --line-soft:#1a2029;
+    --ink:#ece9e2;
+    --ink-dim:#9aa1ac;
+    --ink-faint:#7d8590;
+    --warm:#e8a24b;
+    --warm-soft:rgba(232,162,75,.12);
+    --cool:#5ad0c2;
+    --cool-soft:rgba(90,208,194,.12);
+    --serif:Georgia,'Times New Roman',Times,serif;
+    --sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,'SF Mono','Cascadia Mono','Segoe UI Mono',Menlo,Consolas,'Liberation Mono',monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--sans);
+    font-size:16px;
+    line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+  .wrap{max-width:1160px;margin:0 auto;padding:0 24px}
+  ::selection{background:rgba(232,162,75,.28)}
+
+  /* ---------- masthead ---------- */
+  .masthead{padding:42px 0 22px}
+  .kicker{
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:.18em;
+    text-transform:uppercase;
+    color:var(--ink-faint);
+  }
+  .masthead h1{
+    font-family:var(--serif);
+    font-weight:400;
+    font-size:clamp(34px,5vw,54px);
+    line-height:1.04;
+    letter-spacing:-.01em;
+    margin-top:12px;
+  }
+  .lede{
+    margin-top:14px;
+    max-width:64ch;
+    color:var(--ink-dim);
+    font-size:16.5px;
+  }
+
+  /* ---------- control bar ---------- */
+  .controlbar{
+    position:sticky;
+    top:0;
+    z-index:40;
+    background:rgba(11,13,17,.9);
+    -webkit-backdrop-filter:blur(10px);
+    backdrop-filter:blur(10px);
+    border-top:1px solid var(--line);
+    border-bottom:1px solid var(--line);
+    padding:10px 0 8px;
+  }
+  .bar-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px}
+  .ctl{display:flex;align-items:center;gap:9px}
+  .ctl label{
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:.12em;
+    text-transform:uppercase;
+    color:var(--ink-faint);
+    white-space:nowrap;
+  }
+  .val{
+    font-family:var(--mono);
+    font-size:13px;
+    color:var(--ink);
+    font-variant-numeric:tabular-nums;
+    min-width:3.2ch;
+    text-align:right;
+  }
+  .keys{
+    margin-top:8px;
+    font-family:var(--mono);
+    font-size:10.5px;
+    letter-spacing:.05em;
+    color:var(--ink-faint);
+  }
+  button{
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:.1em;
+    text-transform:uppercase;
+    color:var(--ink-dim);
+    background:transparent;
+    border:1px solid var(--line);
+    border-radius:3px;
+    padding:7px 13px;
+    cursor:pointer;
+    transition:color .15s,border-color .15s,background .15s;
+  }
+  button:hover{color:var(--ink);border-color:#39424f}
+  button[aria-pressed="true"]{
+    color:var(--warm);
+    border-color:rgba(232,162,75,.5);
+    background:var(--warm-soft);
+  }
+  #playBtn{min-width:86px}
+  input[type="range"]{
+    -webkit-appearance:none;
+    appearance:none;
+    height:22px;
+    background:transparent;
+    cursor:pointer;
+  }
+  #harmSlider{width:150px}
+  #speedSlider{width:110px}
+  input[type="range"]::-webkit-slider-runnable-track{height:2px;background:var(--line);border-radius:1px}
+  input[type="range"]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;
+    width:13px;height:13px;border-radius:50%;
+    background:var(--warm);border:none;margin-top:-5.5px;
+  }
+  input[type="range"]::-moz-range-track{height:2px;background:var(--line);border-radius:1px}
+  input[type="range"]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:var(--warm);border:none}
+  :focus-visible{outline:2px solid var(--warm);outline-offset:2px}
+  canvas:focus-visible{outline:2px solid var(--warm);outline-offset:3px}
+
+  /* ---------- hero / stage ---------- */
+  main{padding-bottom:64px}
+  .hero{padding:26px 0 8px}
+  .rm-note{
+    font-family:var(--mono);
+    font-size:11.5px;
+    color:var(--ink-dim);
+    border-left:2px solid var(--warm);
+    padding:2px 0 2px 10px;
+    margin-bottom:16px;
+  }
+  .stage-wrap{margin-top:2px}
+  #stage{
+    display:block;
+    width:100%;
+    height:500px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:4px;
+    touch-action:pan-y;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  .legend{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px 18px;
+    margin-top:10px;
+    font-family:var(--mono);
+    font-size:11px;
+    color:var(--ink-dim);
+    align-items:center;
+  }
+  .lg{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+  .sw{display:inline-block;vertical-align:middle}
+  .sw-tgt{width:18px;height:0;border-top:2px dashed var(--cool)}
+  .sw-rec{width:18px;height:0;border-top:2px solid var(--warm)}
+  .sw-gap{width:14px;height:10px;background:rgba(148,163,184,.28);border-radius:2px}
+  .sw-epi{width:12px;height:12px;border:1px solid var(--cool);border-radius:50%}
+  .caption{
+    margin-top:10px;
+    max-width:78ch;
+    color:var(--ink-dim);
+    font-size:13.5px;
+  }
+  .caption b{color:var(--ink);font-weight:600}
+
+  .instrument{
+    margin-top:20px;
+    display:grid;
+    grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);
+    gap:20px;
+  }
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:4px;
+    padding:13px 16px 14px;
+  }
+  .panel-head{
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    margin-bottom:9px;
+  }
+  .panel-k{
+    font-family:var(--mono);
+    font-size:10.5px;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    color:var(--ink-faint);
+  }
+  .badge{
+    font-family:var(--mono);
+    font-size:11.5px;
+    color:var(--warm);
+    font-variant-numeric:tabular-nums;
+  }
+  .f-eq{
+    font-family:var(--mono);
+    font-size:13px;
+    color:var(--ink);
+    line-height:1.8;
+    overflow-wrap:anywhere;
+  }
+  .f-eq sub,.f-eq sup{font-size:.68em}
+  .f-terms{
+    margin-top:7px;
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--ink-dim);
+    line-height:1.7;
+    overflow-wrap:anywhere;
+  }
+  .f-a0{
+    margin-top:7px;
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--ink-dim);
+  }
+  .ro{
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    gap:12px;
+    padding:5px 0;
+    border-bottom:1px solid var(--line-soft);
+  }
+  .ro:last-child{border-bottom:none}
+  .ro-k{
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:.1em;
+    text-transform:uppercase;
+    color:var(--ink-faint);
+  }
+  .ro-v{
+    font-family:var(--mono);
+    font-size:13px;
+    color:var(--ink);
+    font-variant-numeric:tabular-nums;
+    white-space:nowrap;
+  }
+
+  /* ---------- essay sections ---------- */
+  .essay{margin-top:58px}
+  .sec-kicker{
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:.18em;
+    color:var(--warm);
+  }
+  .essay h2{
+    font-family:var(--serif);
+    font-weight:400;
+    font-size:27px;
+    line-height:1.15;
+    margin-top:8px;
+  }
+  .essay .sec-p{
+    margin-top:10px;
+    max-width:70ch;
+    color:var(--ink-dim);
+    font-size:15.5px;
+  }
+  figure.mini{margin-top:20px;max-width:920px}
+  figure.mini canvas{
+    display:block;
+    width:100%;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:4px;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  #mini1{height:220px}
+  #mini2{height:240px}
+  #mini3{height:240px}
+  .mini-meta{
+    margin-top:10px;
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px 26px;
+    font-family:var(--mono);
+    font-size:11.5px;
+  }
+  .mro{display:inline-flex;gap:8px;align-items:baseline;white-space:nowrap}
+  .mro-k{color:var(--ink-faint);letter-spacing:.08em;text-transform:uppercase;font-size:10.5px}
+  .mro-v{color:var(--ink);font-variant-numeric:tabular-nums}
+
+  footer{
+    margin-top:72px;
+    border-top:1px solid var(--line);
+    padding:22px 0 44px;
+  }
+  footer p{
+    font-family:var(--mono);
+    font-size:11.5px;
+    color:var(--ink-faint);
+    max-width:80ch;
+    line-height:1.7;
+  }
+
+  noscript p{
+    margin-top:12px;
+    color:var(--ink-dim);
+    font-size:14px;
+  }
+
+  @media (max-width:720px){
+    .wrap{padding:0 16px}
+    .masthead{padding:30px 0 16px}
+    #stage{height:420px}
+    #mini1{height:196px}
+    #mini2{height:212px}
+    #mini3{height:212px}
+    .instrument{grid-template-columns:1fr}
+    .essay{margin-top:44px}
+    .bar-row{gap:8px 14px}
+    #harmSlider{width:120px}
+  }
+
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    *,*::before,*::after{animation:none!important;transition:none!important}
+  }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="wrap">
+    <p class="kicker">An explorable explanation · Fourier series</p>
+    <h1>Circles into Waves</h1>
+    <p class="lede">A jagged waveform looks impossible to build from pure motion — yet it is exactly that:
+    a chain of circles, each turning at a whole-number multiple of one base speed. Sum their heights and the
+    wave appears. Draw your own, add harmonics, and watch the gap close.</p>
+  </div>
+</header>
+
+<div class="controlbar">
+  <div class="wrap">
+    <div class="bar-row" role="group" aria-label="Simulation controls">
+      <span class="ctl">
+        <label for="harmSlider">Harmonics</label>
+        <input type="range" id="harmSlider" min="1" max="40" step="1" value="8">
+        <span class="val" id="harmOut">8</span>
+      </span>
+      <span class="ctl">
+        <label for="speedSlider">Speed</label>
+        <input type="range" id="speedSlider" min="0.1" max="3" step="0.1" value="1">
+        <span class="val" id="speedOut">1.0×</span>
+      </span>
+      <button type="button" id="playBtn">Pause</button>
+      <span class="ctl" role="group" aria-label="Layer toggles">
+        <button type="button" id="tgEpi" aria-pressed="true">Epicycles</button>
+        <button type="button" id="tgTarget" aria-pressed="true">Target</button>
+        <button type="button" id="tgError" aria-pressed="false">Error</button>
+      </span>
+      <button type="button" id="resetBtn">Reset wave</button>
+    </div>
+    <p class="keys">Space pause · ←/→ harmonics · −/+ speed · C/T/E layers · R reset wave</p>
+  </div>
+</div>
+
+<main>
+  <div class="wrap">
+
+    <section class="hero" aria-label="Live stage">
+      <p class="rm-note" id="rmNote" hidden>Reduced-motion preference detected — the stage is paused.
+      Press Space or “Resume” to animate.</p>
+      <noscript><p>This visual essay draws its figures with JavaScript; enable it to run the simulation.</p></noscript>
+
+      <div class="stage-wrap">
+        <canvas id="stage" tabindex="0"
+          aria-label="Live Fourier stage: a target waveform, a chain of rotating circles, and the reconstruction. Drag horizontally across the wave plot to draw your own waveform."></canvas>
+      </div>
+
+      <div class="legend" aria-label="Stage legend">
+        <span class="lg"><i class="sw sw-tgt"></i>target</span>
+        <span class="lg"><i class="sw sw-rec"></i>reconstruction</span>
+        <span class="lg"><i class="sw sw-gap"></i>gap</span>
+        <span class="lg"><i class="sw sw-epi"></i>epicycles</span>
+      </div>
+
+      <p class="caption"><b>Drag across the wave plot</b> to draw your own waveform — the decomposition follows
+      your stroke. Press <b>R</b> or “Reset wave” to restore the square wave.</p>
+
+      <div class="instrument">
+        <div class="panel">
+          <div class="panel-head">
+            <span class="panel-k">formula</span>
+            <span class="badge" id="fBadge">N = 8</span>
+          </div>
+          <p class="f-eq">f<sub>N</sub>(x) = a<sub>0</sub> + Σ<sub>n=1</sub><sup id="fSumN">8</sup> c<sub>n</sub>·sin(n·x + φ<sub>n</sub>)</p>
+          <p class="f-terms" id="fTerms">≈ …</p>
+          <p class="f-a0">a<sub>0</sub> = <span id="fA0">0.000</span></p>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><span class="panel-k">live</span></div>
+          <div class="ro"><span class="ro-k">time</span><span class="ro-v" id="roT">0.00 s</span></div>
+          <div class="ro"><span class="ro-k">phase</span><span class="ro-v" id="roPhase">0°</span></div>
+          <div class="ro"><span class="ro-k">harmonics</span><span class="ro-v" id="roN">8</span></div>
+          <div class="ro"><span class="ro-k">RMS error</span><span class="ro-v" id="roRms">0.000</span></div>
+          <div class="ro"><span class="ro-k">waveform</span><span class="ro-v" id="roSrc">square</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="essay" id="sec1">
+      <p class="sec-kicker">01</p>
+      <h2>The simple parts</h2>
+      <p class="sec-p">One circle, one frequency. Its radius is the amplitude, its speed is the frequency, and
+      its phase is where the oscillation begins. A pure tone is just a point sweeping a circle — nothing more is
+      hiding inside a wave.</p>
+      <figure class="mini">
+        <canvas id="mini1" aria-label="One rotating circle and the pure sine wave its height produces, with radius, speed and phase readouts."></canvas>
+        <div class="mini-meta">
+          <span class="mro"><span class="mro-k">radius</span><span class="mro-v" id="m1r">0.000</span></span>
+          <span class="mro"><span class="mro-k">speed</span><span class="mro-v" id="m1s">1.00 rev/period</span></span>
+          <span class="mro"><span class="mro-k">phase</span><span class="mro-v" id="m1p">0.0°</span></span>
+          <span class="mro"><span class="mro-k">height</span><span class="mro-v" id="m1h">+0.000</span></span>
+        </div>
+      </figure>
+    </section>
+
+    <section class="essay" id="sec2">
+      <p class="sec-kicker">02</p>
+      <h2>The chain</h2>
+      <p class="sec-p">Hang the circles end to end and give each a whole-number speed: the first turns once per
+      period, the next twice, the next three times. The last tip is a single point — and its height, read against
+      time, is the wave.</p>
+      <figure class="mini">
+        <canvas id="mini2" aria-label="A chain of rotating circles whose summed tip height traces the reconstructed wave."></canvas>
+        <div class="mini-meta">
+          <span class="mro"><span class="mro-k">circles</span><span class="mro-v" id="m2n">8</span></span>
+          <span class="mro"><span class="mro-k">Σ radius</span><span class="mro-v" id="m2s">0.000</span></span>
+          <span class="mro"><span class="mro-k">tip height</span><span class="mro-v" id="m2h">+0.000</span></span>
+        </div>
+      </figure>
+    </section>
+
+    <section class="essay" id="sec3">
+      <p class="sec-kicker">03</p>
+      <h2>The reconstruction</h2>
+      <p class="sec-p">Every harmonic you add pulls the reconstruction closer to the target. The shaded gap is
+      what remains — it shrinks fast at first, then slowly, forever.</p>
+      <figure class="mini">
+        <canvas id="mini3" aria-label="The target waveform, the reconstruction, and the shaded gap between them."></canvas>
+        <div class="legend" aria-label="Comparison legend">
+          <span class="lg"><i class="sw sw-tgt"></i>target</span>
+          <span class="lg"><i class="sw sw-rec"></i>reconstruction</span>
+          <span class="lg"><i class="sw sw-gap"></i>gap</span>
+        </div>
+        <div class="mini-meta" style="margin-top:12px">
+          <span class="mro"><span class="mro-k">harmonics</span><span class="mro-v" id="m3n">8</span></span>
+          <span class="mro"><span class="mro-k">RMS error</span><span class="mro-v" id="m3rms">0.000</span></span>
+          <span class="mro"><span class="mro-k">max error</span><span class="mro-v" id="m3max">0.000</span></span>
+        </div>
+      </figure>
+    </section>
+
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>One HTML file. Canvas, requestAnimationFrame, no libraries, no network. Every number on this page is
+    computed by the running simulation.</p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  var TAU = Math.PI * 2;
+  var M = 512;         // samples per period (analysis + curve resolution)
+  var NMAX = 40;       // harmonic limit of the slider
+
+  var COL = {
+    bg: '#11151c',
+    grid: 'rgba(148,163,184,0.10)',
+    gridStrong: 'rgba(148,163,184,0.22)',
+    divider: 'rgba(148,163,184,0.18)',
+    warm: '#e8a24b',
+    warmDim: 'rgba(232,162,75,0.5)',
+    coolDim: 'rgba(90,208,194,0.55)',
+    coolLine: 'rgba(90,208,194,0.55)',
+    gap: 'rgba(148,163,184,0.16)',
+    faint: 'rgba(139,147,161,0.6)',
+    dim: '#8b93a1'
+  };
+
+  // Precomputed trig tables: COS[n][i] = cos(n * x_i), x_i = i/M * 2pi
+  var COS = [], SIN = [];
+  (function () {
+    for (var n = 0; n <= NMAX; n++) {
+      var cc = new Float32Array(M), ss = new Float32Array(M);
+      for (var i = 0; i < M; i++) {
+        var x = i / M * TAU;
+        cc[i] = Math.cos(n * x);
+        ss[i] = Math.sin(n * x);
+      }
+      COS.push(cc); SIN.push(ss);
+    }
+  })();
+
+  // Precomputed circle stroke alphas (fainter as n grows)
+  var CIRCLE_COLORS = [''];
+  (function () {
+    for (var n = 1; n <= NMAX; n++) {
+      var a = Math.max(0.14, 0.45 - n * 0.007);
+      CIRCLE_COLORS.push('rgba(90,208,194,' + a.toFixed(3) + ')');
+    }
+  })();
+
+  var S = {
+    target: new Float32Array(M),
+    a0: 0,
+    a: new Float32Array(NMAX + 1),
+    b: new Float32Array(NMAX + 1),
+    c: new Float32Array(NMAX + 1),
+    psi: new Float32Array(NMAX + 1),
+    sumC: 0,
+    targetMax: 1,
+    maxAmp: 1,
+    recon: new Float32Array(M),
+    err: new Float32Array(M),
+    sine1: new Float32Array(M),
+    rms: 0,
+    maxErr: 0,
+    N: 8,
+    speed: 1,
+    paused: false,
+    showEpi: true,
+    showTarget: true,
+    showError: false,
+    simT: 0,
+    isCustom: false
+  };
+
+  var needsRender = true;
+  var last = 0;
+  var rafId = null;
+  var docHidden = false;
+  var drag = null;
+
+  function $(id) { return document.getElementById(id); }
+  function setText(el, txt) { if (el && el.textContent !== txt) el.textContent = txt; }
+  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+  var harmSlider = $('harmSlider'), harmOut = $('harmOut');
+  var speedSlider = $('speedSlider'), speedOut = $('speedOut');
+  var playBtn = $('playBtn');
+  var tgEpi = $('tgEpi'), tgTarget = $('tgTarget'), tgError = $('tgError');
+  var resetBtn = $('resetBtn'), rmNote = $('rmNote');
+  var roT = $('roT'), roPhase = $('roPhase'), roN = $('roN'), roRms = $('roRms'), roSrc = $('roSrc');
+  var fBadge = $('fBadge'), fSumN = $('fSumN'), fTerms = $('fTerms'), fA0 = $('fA0');
+  var m1r = $('m1r'), m1s = $('m1s'), m1p = $('m1p'), m1h = $('m1h');
+  var m2n = $('m2n'), m2s = $('m2s'), m2h = $('m2h');
+  var m3n = $('m3n'), m3rms = $('m3rms'), m3max = $('m3max');
+
+  /* ---------------- signal + analysis ---------------- */
+
+  function squareTarget() {
+    var arr = new Float32Array(M);
+    for (var i = 0; i < M; i++) arr[i] = Math.sin(i / M * TAU) >= 0 ? 1 : -1;
+    return arr;
+  }
+
+  function analyze() {
+    var t = S.target, i, n;
+    var s = 0;
+    for (i = 0; i < M; i++) s += t[i];
+    S.a0 = s / M;
+    var sumC = 0;
+    for (n = 1; n <= NMAX; n++) {
+      var sa = 0, sb = 0, cn = COS[n], sn = SIN[n];
+      for (i = 0; i < M; i++) { sa += t[i] * cn[i]; sb += t[i] * sn[i]; }
+      sa *= 2 / M; sb *= 2 / M;
+      S.a[n] = sa; S.b[n] = sb;
+      var mag = Math.sqrt(sa * sa + sb * sb);
+      S.c[n] = mag;
+      S.psi[n] = mag > 1e-9 ? Math.atan2(sa, sb) : 0;
+      sumC += mag;
+    }
+    S.sumC = sumC;
+    var mx = 0;
+    for (i = 0; i < M; i++) { var v = Math.abs(t[i]); if (v > mx) mx = v; }
+    S.targetMax = mx;
+  }
+
+  function rebuild() {
+    var N = S.N, i, n;
+    var r = S.recon, e = S.err;
+    for (i = 0; i < M; i++) r[i] = S.a0;
+    for (n = 1; n <= N; n++) {
+      var an = S.a[n], bn = S.b[n], cn = COS[n], sn = SIN[n];
+      for (i = 0; i < M; i++) r[i] += an * cn[i] + bn * sn[i];
+    }
+    var rms = 0, maxErr = 0, mx = S.targetMax;
+    for (i = 0; i < M; i++) {
+      e[i] = S.target[i] - r[i];
+      rms += e[i] * e[i];
+      var ae = Math.abs(e[i]); if (ae > maxErr) maxErr = ae;
+      var ar = Math.abs(r[i]); if (ar > mx) mx = ar;
+    }
+    S.rms = Math.sqrt(rms / M);
+    S.maxErr = maxErr;
+    S.maxAmp = mx;
+    var c1 = S.c[1], p1 = S.psi[1];
+    for (i = 0; i < M; i++) S.sine1[i] = c1 * Math.sin(i / M * TAU + p1);
+    updateFormula();
+    updateStaticReadouts();
+    refreshLayouts();
+    needsRender = true;
+  }
+
+  function setTarget(arr, custom) {
+    S.target.set(arr);
+    S.isCustom = !!custom;
+    analyze();
+    rebuild();
+  }
+
+  function fN(ph) {
+    var v = S.a0;
+    for (var n = 1; n <= S.N; n++) v += S.a[n] * Math.cos(n * ph) + S.b[n] * Math.sin(n * ph);
+    return v;
+  }
+
+  function currentPhase() {
+    var p = S.simT % TAU;
+    return p < 0 ? p + TAU : p;
+  }
+
+  /* ---------------- layout ---------------- */
+
+  function makeCanvas(id, layoutFn, drawFn) {
+    var cvs = $(id);
+    return { id: id, el: cvs, ctx: cvs.getContext('2d'), w: 0, h: 0, dpr: 1,
+             layout: null, scale: 1, layoutFn: layoutFn, drawFn: drawFn };
+  }
+
+  var canvases = [];
+  var canvasById = {};
+
+  function layoutStage(c) {
+    var W = c.w, H = c.h, m = 18;
+    var stacked = W < 680;
+    var L = { W: W, H: H, m: m, stacked: stacked };
+    if (!stacked) {
+      L.epiW = Math.round(W * 0.42);
+      L.plotX0 = L.epiW + 14;
+      L.plotX1 = W - m;
+      L.plotTop = m;
+      L.plotBot = H - m;
+      L.cy = H / 2;
+      L.epiCX = L.epiW / 2;
+      L.epiCY = H / 2;
+      L.epiHalfW = L.epiW / 2 - m;
+      L.epiHalfH = H / 2 - m;
+    } else {
+      L.epiH = Math.round(H * 0.46);
+      L.epiCX = W / 2;
+      L.epiCY = L.epiH / 2;
+      L.epiHalfW = W / 2 - m;
+      L.epiHalfH = L.epiH / 2 - m;
+      L.plotX0 = m;
+      L.plotX1 = W - m;
+      L.plotTop = L.epiH + 10;
+      L.plotBot = H - m;
+      L.cy = (L.plotTop + L.plotBot) / 2;
+    }
+    L.plotHalfH = (L.plotBot - L.plotTop) / 2;
+    var availEpi = Math.min(L.epiHalfW, L.epiHalfH);
+    var denom = Math.max(S.sumC + Math.abs(S.a0), 1e-3);
+    var sEpi = availEpi * 0.96 / denom;
+    var sPlot = L.plotHalfH * 0.96 / Math.max(S.maxAmp, 1e-3);
+    L.targetScale = Math.max(Math.min(sEpi, sPlot), 0.5);
+    return L;
+  }
+
+  function layoutMini1(c) {
+    var W = c.w, H = c.h, m = 14;
+    var leftW = Math.round(W * 0.42);
+    var L = { W: W, H: H, cy: H / 2, circleCX: leftW / 2,
+              sineX0: leftW + 16, sineX1: W - m };
+    var avail = Math.min(leftW / 2 - m, H / 2 - m);
+    var c1 = Math.max(S.c[1], 1e-3);
+    L.targetScale = Math.max(avail * 0.92 / c1, 0.5);
+    return L;
+  }
+
+  function layoutMini2(c) {
+    var W = c.w, H = c.h, m = 14;
+    var leftW = Math.round(W * 0.44);
+    var L = { W: W, H: H, cy: H / 2, chainCX: leftW / 2,
+              sumX0: leftW + 16, sumX1: W - m };
+    var avail = Math.min(leftW / 2 - m, H / 2 - m);
+    var sChain = avail * 0.94 / Math.max(S.sumC + Math.abs(S.a0), 1e-3);
+    var sSum = (H / 2 - m) * 0.94 / Math.max(S.maxAmp, 1e-3);
+    L.targetScale = Math.max(Math.min(sChain, sSum), 0.5);
+    return L;
+  }
+
+  function layoutMini3(c) {
+    var W = c.w, H = c.h, m = 16;
+    var L = { W: W, H: H, plotX0: m, plotX1: W - m, plotTop: 14, plotBot: H - 20 };
+    L.cy = (L.plotTop + L.plotBot) / 2;
+    L.plotHalfH = (L.plotBot - L.plotTop) / 2;
+    L.targetScale = Math.max(L.plotHalfH * 0.94 / Math.max(S.maxAmp, 1e-3), 0.5);
+    return L;
+  }
+
+  function resizeCanvas(c) {
+    var rect = c.el.getBoundingClientRect();
+    var w = Math.max(1, Math.round(rect.width));
+    var h = Math.max(1, Math.round(rect.height));
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (c.w === w && c.h === h && c.dpr === dpr && c.layout) return;
+    c.w = w; c.h = h; c.dpr = dpr;
+    c.el.width = Math.round(w * dpr);
+    c.el.height = Math.round(h * dpr);
+    c.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.layout = c.layoutFn(c);
+    c.scale = c.layout.targetScale;
+    needsRender = true;
+  }
+
+  function refreshLayouts() {
+    for (var i = 0; i < canvases.length; i++) {
+      var c = canvases[i];
+      if (c.w > 0) c.layout = c.layoutFn(c);
+    }
+  }
+
+  /* ---------------- drawing helpers ---------------- */
+
+  function strokeSamples(ctx, arr, x0, x1, cy, scale) {
+    var w = x1 - x0;
+    ctx.beginPath();
+    for (var i = 0; i <= M; i++) {
+      var x = x0 + (i / M) * w;
+      var y = cy - arr[i % M] * scale;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  function drawGap(ctx, L, scale) {
+    var x0 = L.plotX0, w = L.plotX1 - L.plotX0, i;
+    ctx.fillStyle = COL.gap;
+    ctx.beginPath();
+    for (i = 0; i <= M; i++) {
+      var x = x0 + (i / M) * w;
+      var y = L.cy - S.target[i % M] * scale;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    for (i = M; i >= 0; i--) {
+      var x2 = x0 + (i / M) * w;
+      var y2 = L.cy - S.recon[i % M] * scale;
+      ctx.lineTo(x2, y2);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawGrid(ctx, L, scale) {
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = COL.grid;
+    var plotW = L.plotX1 - L.plotX0;
+    var ticks = plotW < 300 ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1];
+    for (var t = 0; t < ticks.length; t++) {
+      var x = Math.round(L.plotX0 + ticks[t] * plotW) + 0.5;
+      ctx.beginPath(); ctx.moveTo(x, L.plotTop); ctx.lineTo(x, L.plotBot); ctx.stroke();
+    }
+    var amps = [1, 0.5, -0.5, -1];
+    for (var a = 0; a < amps.length; a++) {
+      var y = L.cy - amps[a] * scale;
+      if (y >= L.plotTop && y <= L.plotBot) {
+        ctx.beginPath();
+        ctx.moveTo(L.plotX0, Math.round(y) + 0.5);
+        ctx.lineTo(L.plotX1, Math.round(y) + 0.5);
+        ctx.stroke();
+      }
+    }
+    ctx.strokeStyle = COL.gridStrong;
+    ctx.beginPath();
+    ctx.moveTo(L.plotX0, Math.round(L.cy) + 0.5);
+    ctx.lineTo(L.plotX1, Math.round(L.cy) + 0.5);
+    ctx.stroke();
+  }
+
+  function drawRuler(ctx, L) {
+    var plotW = L.plotX1 - L.plotX0;
+    var narrow = plotW < 300;
+    var labels = narrow ? ['0', 'π', '2π'] : ['0', 'π/2', 'π', '3π/2', '2π'];
+    var ticks = narrow ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1];
+    ctx.fillStyle = COL.dim;
+    ctx.font = '10px ui-monospace, Menlo, Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    for (var i = 0; i < labels.length; i++) {
+      var x = L.plotX0 + ticks[i] * plotW;
+      ctx.fillText(labels[i], x, L.plotBot + 4);
+    }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  function drawChain(ctx, ax, ay, scale, N, phase) {
+    var x = ax, y = ay;
+    ctx.fillStyle = COL.faint;
+    ctx.beginPath(); ctx.arc(ax, ay, 2, 0, TAU); ctx.fill();
+    for (var n = 1; n <= N; n++) {
+      var r = S.c[n] * scale;
+      var th = n * phase + S.psi[n];
+      ctx.strokeStyle = CIRCLE_COLORS[n];
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(x, y, Math.max(r, 0.2), 0, TAU); ctx.stroke();
+      var nx = x + r * Math.cos(th);
+      var ny = y - r * Math.sin(th);
+      ctx.strokeStyle = COL.warmDim;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(nx, ny); ctx.stroke();
+      x = nx; y = ny;
+    }
+    ctx.fillStyle = COL.warm;
+    ctx.beginPath(); ctx.arc(x, y, 3.5, 0, TAU); ctx.fill();
+    return { x: x, y: y };
+  }
+
+  /* ---------------- stage ---------------- */
+
+  function drawStage(c) {
+    var ctx = c.ctx, W = c.w, H = c.h, L = c.layout;
+    if (!L) return;
+    var phase = currentPhase(), scale = c.scale;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = COL.bg;
+    ctx.fillRect(0, 0, W, H);
+
+    drawGrid(ctx, L, scale);
+
+    // playhead
+    var mx = L.plotX0 + (phase / TAU) * (L.plotX1 - L.plotX0);
+    ctx.strokeStyle = COL.grid;
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(mx, L.plotTop); ctx.lineTo(mx, L.plotBot); ctx.stroke();
+
+    // divider
+    ctx.strokeStyle = COL.divider;
+    ctx.beginPath();
+    if (L.stacked) { ctx.moveTo(0, L.epiH + 0.5); ctx.lineTo(W, L.epiH + 0.5); }
+    else { ctx.moveTo(L.epiW + 0.5, 0); ctx.lineTo(L.epiW + 0.5, H); }
+    ctx.stroke();
+
+    // epicycles
+    var tip = null;
+    if (S.showEpi) {
+      var ay = L.epiCY - S.a0 * scale;
+      tip = drawChain(ctx, L.epiCX, ay, scale, S.N, phase);
+    }
+
+    // plot layers
+    if (S.showError) drawGap(ctx, L, scale);
+    if (S.showTarget) {
+      ctx.strokeStyle = COL.coolDim;
+      ctx.lineWidth = 1.25;
+      ctx.setLineDash([5, 4]);
+      strokeSamples(ctx, S.target, L.plotX0, L.plotX1, L.cy, scale);
+      ctx.setLineDash([]);
+    }
+    ctx.strokeStyle = COL.warm;
+    ctx.lineWidth = 2;
+    strokeSamples(ctx, S.recon, L.plotX0, L.plotX1, L.cy, scale);
+
+    // raw stroke while drawing
+    if (drag && drag.pts.length > 1) {
+      ctx.strokeStyle = COL.warm;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (var i = 0; i < drag.pts.length; i++) {
+        var px = L.plotX0 + (drag.pts[i][0] / TAU) * (L.plotX1 - L.plotX0);
+        var py = L.cy - drag.pts[i][1] * scale;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    // marker on the reconstruction
+    var my = L.cy - fN(phase) * scale;
+    ctx.fillStyle = COL.warm;
+    ctx.beginPath(); ctx.arc(mx, my, 4, 0, TAU); ctx.fill();
+
+    // connector tip -> marker
+    if (tip) {
+      ctx.strokeStyle = COL.warmDim;
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(tip.x, tip.y); ctx.lineTo(mx, my); ctx.stroke();
+    }
+
+    drawRuler(ctx, L);
+  }
+
+  /* ---------------- mini 1 : one circle ---------------- */
+
+  function drawMini1(c) {
+    var ctx = c.ctx, L = c.layout;
+    if (!L) return;
+    var phase = currentPhase(), scale = c.scale;
+    ctx.clearRect(0, 0, c.w, c.h);
+    ctx.fillStyle = COL.bg;
+    ctx.fillRect(0, 0, c.w, c.h);
+    var cy = L.cy;
+
+    ctx.strokeStyle = COL.grid;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(L.sineX0, Math.round(cy) + 0.5);
+    ctx.lineTo(L.sineX1, Math.round(cy) + 0.5);
+    ctx.stroke();
+
+    ctx.strokeStyle = COL.warm;
+    ctx.lineWidth = 1.5;
+    strokeSamples(ctx, S.sine1, L.sineX0, L.sineX1, cy, scale);
+
+    var r = S.c[1] * scale;
+    var th = phase + S.psi[1];
+    ctx.strokeStyle = COL.coolLine;
+    ctx.lineWidth = 1.25;
+    ctx.beginPath(); ctx.arc(L.circleCX, cy, Math.max(r, 0.5), 0, TAU); ctx.stroke();
+    ctx.fillStyle = COL.faint;
+    ctx.beginPath(); ctx.arc(L.circleCX, cy, 2, 0, TAU); ctx.fill();
+
+    var tx = L.circleCX + r * Math.cos(th);
+    var ty = cy - r * Math.sin(th);
+    ctx.strokeStyle = COL.warm;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(L.circleCX, cy); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.fillStyle = COL.warm;
+    ctx.beginPath(); ctx.arc(tx, ty, 3, 0, TAU); ctx.fill();
+
+    var mx = L.sineX0 + (phase / TAU) * (L.sineX1 - L.sineX0);
+    var my = cy - S.c[1] * Math.sin(th) * scale;
+    ctx.strokeStyle = COL.warmDim;
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(mx, my); ctx.stroke();
+    ctx.fillStyle = COL.warm;
+    ctx.beginPath(); ctx.arc(mx, my, 3.5, 0, TAU); ctx.fill();
+  }
+
+  /* ---------------- mini 2 : the chain ---------------- */
+
+  function drawMini2(c) {
+    var ctx = c.ctx, L = c.layout;
+    if (!L) return;
+    var phase = currentPhase(), scale = c.scale;
+    ctx.clearRect(0, 0, c.w, c.h);
+    ctx.fillStyle = COL.bg;
+    ctx.fillRect(0, 0, c.w, c.h);
+    var cy = L.cy;
+
+    ctx.strokeStyle = COL.grid;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(L.sumX0, Math.round(cy) + 0.5);
+    ctx.lineTo(L.sumX1, Math.round(cy) + 0.5);
+    ctx.stroke();
+
+    var ay = cy - S.a0 * scale;
+    var tip = drawChain(ctx, L.chainCX, ay, scale, S.N, phase);
+
+    ctx.strokeStyle = COL.warm;
+    ctx.lineWidth = 1.75;
+    strokeSamples(ctx, S.recon, L.sumX0, L.sumX1, cy, scale);
+
+    var mx = L.sumX0 + (phase / TAU) * (L.sumX1 - L.sumX0);
+    var my = cy - fN(phase) * scale;
+    ctx.strokeStyle = COL.warmDim;
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(tip.x, tip.y); ctx.lineTo(mx, my); ctx.stroke();
+    ctx.fillStyle = COL.warm;
+    ctx.beginPath(); ctx.arc(mx, my, 3.5, 0, TAU); ctx.fill();
+  }
+
+  /* ---------------- mini 3 : comparison ---------------- */
+
+  function drawMini3(c) {
+    var ctx = c.ctx, L = c.layout;
+    if (!L) return;
+    var phase = currentPhase(), scale = c.scale;
+    ctx.clearRect(0, 0, c.w, c.h);
+    ctx.fillStyle = COL.bg;
+    ctx.fillRect(0, 0, c.w, c.h);
+
+    drawGrid(ctx, L, scale);
+    drawRuler(ctx, L);
+    drawGap(ctx, L, scale);
+
+    ctx.strokeStyle = COL.coolDim;
+    ctx.lineWidth = 1.25;
+    ctx.setLineDash([5, 4]);
+    strokeSamples(ctx, S.target, L.plotX0, L.plotX1, L.cy, scale);
+    ctx.setLineDash([]);
+
+    ctx.strokeStyle = COL.warm;
+    ctx.lineWidth = 2;
+    strokeSamples(ctx, S.recon, L.plotX0, L.plotX1, L.cy, scale);
+
+    var mx = L.plotX0 + (phase / TAU) * (L.plotX1 - L.plotX0);
+    var my = L.cy - fN(phase) * scale;
+    ctx.strokeStyle = COL.grid;
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(mx, L.plotTop); ctx.lineTo(mx, L.plotBot); ctx.stroke();
+    ctx.fillStyle = COL.warm;
+    ctx.beginPath(); ctx.arc(mx, my, 3.5, 0, TAU); ctx.fill();
+  }
+
+  function renderAll() {
+    for (var i = 0; i < canvases.length; i++) {
+      var c = canvases[i];
+      if (c.layout) c.drawFn(c);
+    }
+    updateLiveReadouts();
+  }
+
+  /* ---------------- readouts + formula ---------------- */
+
+  function fmtSigned(v) {
+    return (v < 0 ? '-' : '+') + Math.abs(v).toFixed(3);
+  }
+
+  function termStr(n) {
+    var c = S.c[n], p = S.psi[n];
+    var arg = (n === 1 ? 'x' : n + 'x');
+    if (p > 0.005) arg += ' + ' + p.toFixed(2);
+    else if (p < -0.005) arg += ' - ' + Math.abs(p).toFixed(2);
+    return c.toFixed(3) + '·sin(' + arg + ')';
+  }
+
+  function updateFormula() {
+    setText(fBadge, 'N = ' + S.N);
+    setText(fSumN, String(S.N));
+    setText(fA0, S.a0.toFixed(3));
+    var parts = [], nonzero = 0, n;
+    for (n = 1; n <= S.N; n++) if (S.c[n] > 1e-4) nonzero++;
+    for (n = 1; n <= S.N && parts.length < 4; n++) {
+      if (S.c[n] > 1e-4) parts.push(termStr(n));
+    }
+    var more = nonzero - parts.length;
+    var txt = parts.length ? parts.join(' + ') : '0';
+    if (more > 0) txt += ' + … (' + more + ' more)';
+    setText(fTerms, '≈ ' + txt);
+  }
+
+  function updateStaticReadouts() {
+    setText(roN, String(S.N));
+    setText(roRms, S.rms.toFixed(3));
+    setText(roSrc, S.isCustom ? 'drawn' : 'square');
+    setText(m1r, S.c[1].toFixed(3));
+    setText(m1s, '1.00 rev/period');
+    setText(m1p, (S.psi[1] * 180 / Math.PI).toFixed(1) + '°');
+    setText(m2n, String(S.N));
+    setText(m2s, S.sumC.toFixed(3));
+    setText(m3n, String(S.N));
+    setText(m3rms, S.rms.toFixed(3));
+    setText(m3max, S.maxErr.toFixed(3));
+  }
+
+  function updateLiveReadouts() {
+    var phase = currentPhase();
+    setText(roT, S.simT.toFixed(2) + ' s');
+    setText(roPhase, (phase * 180 / Math.PI).toFixed(0) + '°');
+    setText(m1h, fmtSigned(S.c[1] * Math.sin(phase + S.psi[1])));
+    setText(m2h, fmtSigned(fN(phase)));
+  }
+
+  /* ---------------- controls ---------------- */
+
+  function setHarmonics(n) {
+    if (!isFinite(n)) n = 1;
+    n = clamp(Math.round(n), 1, NMAX);
+    S.N = n;
+    harmSlider.value = String(n);
+    setText(harmOut, String(n));
+    rebuild();
+  }
+
+  function setSpeed(v) {
+    if (!isFinite(v)) v = 1;
+    v = clamp(Math.round(v * 10) / 10, 0.1, 3);
+    S.speed = v;
+    speedSlider.value = String(v);
+    setText(speedOut, v.toFixed(1) + '×');
+  }
+
+  function togglePause() {
+    S.paused = !S.paused;
+    setText(playBtn, S.paused ? 'Resume' : 'Pause');
+    needsRender = true;
+  }
+
+  function setToggle(btn, key, on) {
+    S[key] = on;
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    needsRender = true;
+  }
+
+  function bindToggle(btn, key) {
+    btn.addEventListener('click', function () { setToggle(btn, key, !S[key]); });
+  }
+
+  harmSlider.addEventListener('input', function () {
+    setHarmonics(parseInt(harmSlider.value, 10));
+  });
+  speedSlider.addEventListener('input', function () {
+    setSpeed(parseFloat(speedSlider.value));
+  });
+  playBtn.addEventListener('click', togglePause);
+  bindToggle(tgEpi, 'showEpi');
+  bindToggle(tgTarget, 'showTarget');
+  bindToggle(tgError, 'showError');
+  resetBtn.addEventListener('click', function () { setTarget(squareTarget(), false); });
+
+  /* ---------------- keyboard ---------------- */
+
+  document.addEventListener('keydown', function (e) {
+    var t = e.target;
+    var tag = t && t.tagName ? t.tagName.toLowerCase() : '';
+    var isText = tag === 'input' && t.type !== 'range' || tag === 'textarea' || tag === 'select' ||
+                 (t && t.isContentEditable);
+    var isRange = tag === 'input' && t.type === 'range';
+    var isButton = tag === 'button' || tag === 'a';
+    if (isText) return;
+    var key = e.key;
+    if (isRange && (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' ||
+        key === 'ArrowDown' || key === 'Home' || key === 'End' || key === 'PageUp' || key === 'PageDown')) return;
+    if (isButton && (key === ' ' || key === 'Enter')) return;
+
+    var handled = true;
+    if (key === ' ' || key === 'Spacebar') {
+      togglePause();
+    } else if (key === 'ArrowLeft') {
+      setHarmonics(S.N - 1);
+    } else if (key === 'ArrowRight') {
+      setHarmonics(S.N + 1);
+    } else if (key === '-' || key === '_') {
+      setSpeed(S.speed - 0.1);
+    } else if (key === '+' || key === '=') {
+      setSpeed(S.speed + 0.1);
+    } else if (key === 'c' || key === 'C') {
+      setToggle(tgEpi, 'showEpi', !S.showEpi);
+    } else if (key === 't' || key === 'T') {
+      setToggle(tgTarget, 'showTarget', !S.showTarget);
+    } else if (key === 'e' || key === 'E') {
+      setToggle(tgError, 'showError', !S.showError);
+    } else if (key === 'r' || key === 'R') {
+      setTarget(squareTarget(), false);
+    } else {
+      handled = false;
+    }
+    if (handled) e.preventDefault();
+  });
+
+  /* ---------------- drag to draw ---------------- */
+
+  var stageCvs = null;
+
+  function strokeToTarget(pts, out) {
+    if (!pts.length) return false;
+    var p = pts.slice().sort(function (a, b) { return a[0] - b[0]; });
+    var firstPh = p[0][0], lastPh = p[p.length - 1][0];
+    for (var i = 0; i < M; i++) {
+      var ph = i / M * TAU;
+      if (ph <= firstPh) { out[i] = p[0][1]; }
+      else if (ph >= lastPh) { out[i] = p[p.length - 1][1]; }
+      else {
+        var lo = 0, hi = p.length - 1;
+        while (hi - lo > 1) {
+          var mid = (lo + hi) >> 1;
+          if (p[mid][0] <= ph) lo = mid; else hi = mid;
+        }
+        var span = p[hi][0] - p[lo][0];
+        var t = span > 1e-9 ? (ph - p[lo][0]) / span : 0;
+        out[i] = p[lo][1] + (p[hi][1] - p[lo][1]) * clamp(t, 0, 1);
+      }
+    }
+    return true;
+  }
+
+  function rebuildFromStroke() {
+    var buf = new Float32Array(M);
+    if (strokeToTarget(drag.pts, buf)) setTarget(buf, true);
+  }
+
+  function addDragPoint(e) {
+    var L = canvases[0].layout;
+    if (!L) return;
+    var rect = stageCvs.getBoundingClientRect();
+    var x = e.clientX - rect.left, y = e.clientY - rect.top;
+    var ph = clamp((x - L.plotX0) / (L.plotX1 - L.plotX0) * TAU, 0, TAU);
+    var amp = clamp((L.cy - y) / canvases[0].scale, -2, 2);
+    if (drag.lastX != null && Math.abs(x - drag.lastX) < 1) return;
+    drag.lastX = x;
+    drag.pts.push([ph, amp]);
+    rebuildFromStroke();
+  }
+
+  function finishDrag() {
+    var pts = drag.pts;
+    var prevTarget = drag.prevTarget, prevCustom = drag.prevCustom;
+    drag = null;
+    var ok = pts.length >= 2;
+    if (ok) {
+      var minPh = Infinity, maxPh = -Infinity;
+      for (var i = 0; i < pts.length; i++) {
+        if (pts[i][0] < minPh) minPh = pts[i][0];
+        if (pts[i][0] > maxPh) maxPh = pts[i][0];
+      }
+      ok = (maxPh - minPh) >= 0.03;
+    }
+    if (!ok) setTarget(prevTarget, prevCustom);
+    else { updateStaticReadouts(); needsRender = true; }
+  }
+
+  function cancelDrag() {
+    var prevTarget = drag.prevTarget, prevCustom = drag.prevCustom;
+    drag = null;
+    setTarget(prevTarget, prevCustom);
+  }
+
+  function bindDrag() {
+    stageCvs.addEventListener('pointerdown', function (e) {
+      var L = canvases[0].layout;
+      if (!L) return;
+      var rect = stageCvs.getBoundingClientRect();
+      var x = e.clientX - rect.left, y = e.clientY - rect.top;
+      var inPlot;
+      if (L.stacked) inPlot = (y >= L.epiH + 4);
+      else inPlot = (x >= L.plotX0 - 10 && x <= L.plotX1 + 10);
+      if (!inPlot) return;
+      drag = { pid: e.pointerId, pts: [], lastX: null,
+               prevTarget: S.target.slice(), prevCustom: S.isCustom };
+      try { stageCvs.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      addDragPoint(e);
+    });
+    stageCvs.addEventListener('pointermove', function (e) {
+      var L = canvases[0].layout;
+      if (!drag) {
+        // cursor hint over the plot region
+        if (L && stageCvs) {
+          var rect = stageCvs.getBoundingClientRect();
+          var x = e.clientX - rect.left, y = e.clientY - rect.top;
+          var inPlot = L.stacked ? (y >= L.epiH + 4)
+                                 : (x >= L.plotX0 - 10 && x <= L.plotX1 + 10);
+          var want = inPlot ? 'crosshair' : 'default';
+          if (stageCvs.style.cursor !== want) stageCvs.style.cursor = want;
+        }
+        return;
+      }
+      if (e.pointerId !== drag.pid) return;
+      addDragPoint(e);
+    });
+    stageCvs.addEventListener('pointerup', function (e) {
+      if (drag && e.pointerId === drag.pid) finishDrag();
+    });
+    stageCvs.addEventListener('pointercancel', function (e) {
+      if (drag && e.pointerId === drag.pid) cancelDrag();
+    });
+  }
+
+  /* ---------------- loop ---------------- */
+
+  function frame(now) {
+    rafId = requestAnimationFrame(frame);
+    var dt = (now - last) / 1000;
+    last = now;
+    if (!(dt >= 0)) dt = 0;
+    if (dt > 0.05) dt = 0.05;
+    if (!S.paused && !docHidden) {
+      S.simT += dt * S.speed;
+      needsRender = true;
+    }
+    var k = Math.min(1, dt * 8), moving = false;
+    for (var i = 0; i < canvases.length; i++) {
+      var c = canvases[i];
+      if (!c.layout) continue;
+      if (Math.abs(c.scale - c.layout.targetScale) > 0.05) {
+        c.scale += (c.layout.targetScale - c.scale) * k;
+        moving = true;
+      } else {
+        c.scale = c.layout.targetScale;
+      }
+    }
+    if (moving) needsRender = true;
+    if (needsRender) { renderAll(); needsRender = false; }
+  }
+
+  function startLoop() {
+    if (rafId === null) {
+      last = performance.now();
+      rafId = requestAnimationFrame(frame);
+    }
+  }
+  function stopLoop() {
+    if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+  }
+
+  /* ---------------- init ---------------- */
+
+  function init() {
+    canvases = [
+      makeCanvas('stage', layoutStage, drawStage),
+      makeCanvas('mini1', layoutMini1, drawMini1),
+      makeCanvas('mini2', layoutMini2, drawMini2),
+      makeCanvas('mini3', layoutMini3, drawMini3)
+    ];
+    for (var i = 0; i < canvases.length; i++) canvasById[canvases[i].id] = canvases[i];
+    stageCvs = canvases[0].el;
+
+    setTarget(squareTarget(), false);
+    for (var j = 0; j < canvases.length; j++) resizeCanvas(canvases[j]);
+
+    if ('ResizeObserver' in window) {
+      var ro = new ResizeObserver(function (entries) {
+        for (var i2 = 0; i2 < entries.length; i2++) {
+          var c = canvasById[entries[i2].target.id];
+          if (c) resizeCanvas(c);
+        }
+      });
+      for (var j2 = 0; j2 < canvases.length; j2++) ro.observe(canvases[j2].el);
+    }
+    window.addEventListener('resize', function () {
+      for (var i3 = 0; i3 < canvases.length; i3++) resizeCanvas(canvases[i3]);
+    });
+
+    bindDrag();
+
+    setHarmonics(S.N);
+    setSpeed(S.speed);
+
+    var reduceMotion = false;
+    try {
+      reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (e) { reduceMotion = false; }
+    if (reduceMotion) {
+      S.paused = true;
+      setText(playBtn, 'Resume');
+      rmNote.hidden = false;
+    }
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) { docHidden = true; stopLoop(); }
+      else { docHidden = false; startLoop(); needsRender = true; }
+    });
+
+    startLoop();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>

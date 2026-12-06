@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="description" content="An editorial data story: on one Tesla V100, stretching context from 32K to 260K tokens costs a local model up to 70% of its throughput.">
+<title>The Context Tax — what long context costs a local model</title>
+<link rel="icon" href="data:,">
+<script>
+window.__pageErrors=[];
+window.addEventListener('error',function(e){window.__pageErrors.push(String((e&&e.message)||'error'));});
+window.addEventListener('unhandledrejection',function(){window.__pageErrors.push('unhandledrejection');});
+</script>
+<style>
+:root{
+  --paper:#f5f1e6;
+  --panel:rgba(255,255,255,.35);
+  --ink:#1d1a14;
+  --ink-soft:#514a3d;
+  --muted:#7d7464;
+  --accent:#c2410c;
+  --accent-soft:rgba(194,65,12,.10);
+  --prose:#8a7d63;
+  --rule:rgba(29,26,20,.14);
+  --rule-strong:rgba(29,26,20,.42);
+  --serif:Georgia,'Times New Roman',Times,serif;
+  --sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,'Cascadia Mono','SF Mono',Menlo,Consolas,'Liberation Mono',monospace;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;
+  background:var(--paper);
+  color:var(--ink);
+  font-family:var(--sans);
+  font-size:17px;
+  line-height:1.55;
+  -webkit-font-smoothing:antialiased;
+}
+main{max-width:1020px;margin:0 auto;padding:22px 32px 72px}
+section{margin-top:48px}
+.hero{margin-top:4px}
+.kicker{
+  font-family:var(--mono);font-size:12px;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--accent);margin:0 0 10px;font-weight:600;
+}
+h1{
+  font-family:var(--serif);font-weight:700;
+  font-size:clamp(32px,4.4vw,46px);line-height:1.03;letter-spacing:-.01em;
+  margin:0 0 8px;
+}
+.lede{
+  font-family:var(--serif);font-style:italic;
+  font-size:clamp(17px,2vw,19px);line-height:1.45;
+  color:var(--ink-soft);max-width:62ch;margin:0;
+}
+h2{
+  font-family:var(--serif);font-weight:700;
+  font-size:clamp(26px,3.4vw,32px);line-height:1.15;margin:0 0 6px;
+}
+.sec-sub{color:var(--muted);font-size:15px;margin:0 0 10px;max-width:80ch}
+#cost,#means,#src{border-top:1px solid var(--rule);padding-top:30px}
+#cost p,#means p,#src p{max-width:70ch}
+code{
+  font-family:var(--mono);font-size:.88em;
+  background:rgba(29,26,20,.06);padding:1px 5px;border-radius:2px;
+}
+/* controls */
+.controls{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin:0 0 10px}
+.legend{display:flex;flex-wrap:wrap;gap:8px}
+.lg{
+  display:inline-flex;align-items:center;gap:8px;
+  font-family:var(--mono);font-size:12.5px;letter-spacing:.02em;
+  padding:7px 12px;background:transparent;color:var(--ink);
+  border:1px solid var(--rule-strong);border-radius:2px;cursor:pointer;
+  touch-action:manipulation;
+  transition:background .15s ease,border-color .15s ease,color .15s ease;
+}
+.lg:hover{border-color:var(--ink)}
+.lg[aria-pressed="false"]{color:var(--muted)}
+.lg[aria-pressed="false"] .sw{opacity:.35}
+.lg:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#tg-260[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.sw{display:inline-block;width:20px;height:0;border-top:3px solid var(--ink)}
+.sw-prefill{border-color:var(--ink)}
+.sw-decode{border-color:var(--accent)}
+.sw-prose{border-color:var(--prose);border-top-style:dashed}
+.sw-band{width:12px;height:12px;background:var(--accent-soft);border:1px solid var(--accent)}
+/* chart */
+.chart-fig{margin:0}
+.chart-wrap{
+  position:relative;border:1px solid var(--rule);background:var(--panel);
+  padding:4px 4px 2px;
+}
+#taxChart{display:block;width:100%;height:auto}
+#taxChart text{user-select:none;font-family:var(--mono)}
+#taxChart .dot{cursor:pointer;outline:none}
+#taxChart .pt,#taxChart .vlab,#taxChart .band260{transition:opacity .18s ease}
+#taxChart .band260{opacity:0}
+#taxChart.hl .band260{opacity:1}
+#taxChart.hl .pt:not(.at260){opacity:.22}
+#taxChart.hl .vlab:not(.at260){opacity:.25}
+#taxChart.hl .pt.at260 .dot{stroke-width:3.5}
+#taxChart .pt.focused .halo{opacity:1}
+#taxChart .pt.focused .dot{stroke-width:3.5}
+.tip{
+  position:absolute;left:0;top:0;z-index:5;pointer-events:none;
+  background:var(--ink);color:var(--paper);
+  font-family:var(--mono);font-size:12px;line-height:1.55;
+  padding:8px 11px;border-radius:2px;max-width:260px;
+  opacity:0;transition:opacity .12s ease;
+  box-shadow:0 2px 10px rgba(29,26,20,.22);
+}
+.tip.on{opacity:1}
+.tip .t-ctx{font-weight:700;margin-bottom:3px}
+.tip .t-row{white-space:nowrap}
+.tip .t-sw{display:inline-block;width:12px;height:3px;margin-right:6px;vertical-align:middle}
+.tip .t-mark{color:#ff8a50}
+.readout{
+  font-family:var(--mono);font-size:13px;color:var(--ink-soft);
+  margin:8px 0 4px;min-height:1.5em;
+}
+.prov{font-size:12.5px;color:var(--muted);margin:0;max-width:80ch}
+/* cost */
+.stats{
+  list-style:none;margin:22px 0;padding:0;
+  display:grid;grid-template-columns:repeat(3,1fr);gap:1px;
+  background:var(--rule);border:1px solid var(--rule);
+}
+.stats li{background:var(--paper);padding:16px 18px}
+.stat-num{
+  font-family:var(--mono);font-weight:700;
+  font-size:clamp(24px,3.2vw,32px);line-height:1;color:var(--accent);
+}
+.stat-lbl{
+  font-family:var(--mono);font-size:11px;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--muted);margin-top:9px;
+}
+.stat-val{font-family:var(--mono);font-size:12.5px;color:var(--ink-soft);margin-top:6px}
+.dumb-wrap{border:1px solid var(--rule);background:var(--panel);padding:16px 18px 10px;margin:20px 0 10px}
+#dumb{display:block;width:100%}
+.dumb-cap{font-size:12.5px;color:var(--muted);margin:8px 0 0;max-width:80ch}
+.cost-note{font-size:15px;color:var(--ink-soft)}
+/* means */
+.takeaway{
+  margin:26px 0;padding:4px 0 4px 18px;border-left:3px solid var(--accent);
+  font-family:var(--serif);font-style:italic;
+  font-size:clamp(19px,2.4vw,23px);line-height:1.4;color:var(--ink);
+  max-width:56ch;
+}
+#means p{max-width:64ch}
+/* source */
+.data-table{border-collapse:collapse;font-family:var(--mono);font-size:13px;margin:18px 0 14px}
+.data-table caption{
+  caption-side:top;text-align:left;color:var(--muted);
+  font-size:12.5px;padding-bottom:8px;font-family:var(--sans);
+}
+.data-table th,.data-table td{
+  padding:7px 18px 7px 0;text-align:right;border-bottom:1px solid var(--rule);
+  white-space:nowrap;
+}
+.data-table th:first-child,.data-table td:first-child{text-align:left;padding-left:2px}
+.data-table thead th{border-bottom:1px solid var(--rule-strong);color:var(--ink-soft);font-weight:600}
+.data-table tbody tr:last-child td{border-bottom:1px solid var(--rule-strong)}
+.fine{color:var(--muted);font-size:13px;max-width:76ch}
+noscript p{
+  font-family:var(--mono);font-size:13px;color:var(--accent);
+  border:1px solid var(--accent);padding:10px 14px;
+}
+/* hero entrance — subtle, one-shot, removed under reduced motion */
+.hero>*{animation:rise .6s cubic-bezier(.2,.7,.2,1) both}
+.hero .kicker{animation-delay:.05s}
+.hero h1{animation-delay:.12s}
+.hero .lede{animation-delay:.2s}
+@keyframes rise{
+  from{opacity:0;transform:translateY(10px)}
+  to{opacity:1;transform:none}
+}
+@media (max-width:640px){
+  main{padding:18px 18px 56px}
+  section{margin-top:36px}
+  .stats{grid-template-columns:1fr}
+  .controls{justify-content:flex-start}
+  .data-table{font-size:12px}
+  .data-table th,.data-table td{padding:6px 12px 6px 0}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+</style>
+</head>
+<body>
+<script type="text/csv" id="dataset">context_tokens,prefill_tps,decode_tps,prose_tps
+32768,8476.9,175.3,175.1
+65536,6409.2,121.0,120.5
+131072,4190.9,88.0,87.9
+260288,2567.4,59.4,58.8</script>
+
+<main>
+  <header class="hero">
+    <p class="kicker">Field notes · Local inference</p>
+    <h1>The Context Tax</h1>
+    <p class="lede">On one V100, an eightfold jump in context costs a local model nearly 70% of its throughput — and an agent that re-sends its transcript pays that tax on every single turn.</p>
+  </header>
+
+  <section id="tax" aria-labelledby="h-tax">
+    <h2 id="h-tax">The tax</h2>
+    <p class="sec-sub">Throughput against context length — tokens per second, log scale. One run, four context lengths.</p>
+
+    <div class="controls">
+      <div class="legend" role="group" aria-label="Chart series toggles">
+        <button type="button" class="lg" id="tg-prefill" aria-pressed="true"><span class="sw sw-prefill" aria-hidden="true"></span>prefill</button>
+        <button type="button" class="lg" id="tg-decode" aria-pressed="true"><span class="sw sw-decode" aria-hidden="true"></span>code decode</button>
+        <button type="button" class="lg" id="tg-prose" aria-pressed="true"><span class="sw sw-prose" aria-hidden="true"></span>prose decode</button>
+      </div>
+      <button type="button" class="lg" id="tg-260" aria-pressed="false"><span class="sw sw-band" aria-hidden="true"></span>highlight 260K</button>
+    </div>
+
+    <figure class="chart-fig">
+      <div class="chart-wrap" id="chartWrap">
+        <svg id="taxChart" role="group" aria-label="Line chart: prefill, code decode and prose decode throughput in tokens per second versus context length in tokens, on logarithmic scales. Four context lengths: 32768, 65536, 131072 and 260288 tokens. Exact values are available by focusing each point, and in the data table in the source section."></svg>
+        <div class="tip" id="tip" aria-hidden="true"></div>
+      </div>
+      <figcaption>
+        <p class="readout" id="readout" aria-live="polite"></p>
+        <p class="prov">One run · small local model · Q8_0 · 1× Tesla V100 16 GB · BatchOne benchmark. Illustrative for this setup — not a universal law. Hover, tap, or press Tab to reach any point.</p>
+      </figcaption>
+    </figure>
+    <noscript><p>This page renders its charts with JavaScript from an embedded dataset. Enable JavaScript to see the figures; the full numbers are listed in the source section.</p></noscript>
+  </section>
+
+  <section id="cost" aria-labelledby="h-cost">
+    <h2 id="h-cost">What it costs</h2>
+    <p>Climbing from <span data-fill="ctx32"></span> to <span data-fill="ctx260"></span> tokens — <span data-fill="ratioCtx"></span> the context — costs roughly two-thirds of throughput on every workload measured. The chart below compares the first and last rows of the dataset; each bar prints its exact tok/s values, and every percentage is computed from them.</p>
+
+    <ul class="stats" id="stats"></ul>
+
+    <div class="dumb-wrap">
+      <canvas id="dumb" role="img" aria-label="Dumbbell chart comparing the 32768-token and 260288-token runs for each workload."></canvas>
+      <p class="dumb-cap">Accent dot: the <span data-fill="ctx260"></span>-token run. Ink dot: the <span data-fill="ctx32"></span>-token run. The shaded span between them is the throughput lost to context. Each row is scaled to its own 32K value, so the ink dot always sits at the row's full width.</p>
+    </div>
+
+    <p class="cost-note">Note the shape: prefill and decode fall together. On this hardware the tax scales with the window, not with the workload — reading the prompt and writing the answer lose nearly the same share.</p>
+  </section>
+
+  <section id="means" aria-labelledby="h-means">
+    <h2 id="h-means">What it means</h2>
+    <p>An agent loop re-sends its transcript every turn, so the tax is paid per turn, not once. At <span data-fill="ctx260"></span> tokens of context, this card processes prompts at <span data-fill="prefill260"></span> tok/s — about <span data-fill="secsPrefill260"></span> seconds of prefill before the first token appears — and then generates at <span data-fill="decode260"></span> tok/s, roughly one token every <span data-fill="msTok260"></span> ms.</p>
+    <blockquote class="takeaway">The question is not whether the context fits in 16 GB. It is what the tax does to your turn time.</blockquote>
+    <p>The same model at <span data-fill="ctx32"></span> tokens prefills in about <span data-fill="secsPrefill32"></span> seconds and decodes at <span data-fill="decode32"></span> tok/s. The hardware did not change; the bill did.</p>
+    <p>Concrete moves for local agents: summarize old turns instead of replaying them; retrieve the few passages a task needs instead of stuffing the window; keep tool output terse. When prefill dominates latency, the cheapest upgrade is usually a smaller transcript, not a bigger card.</p>
+  </section>
+
+  <section id="src" aria-labelledby="h-src">
+    <h2 id="h-src">Source &amp; method</h2>
+    <p>The entire evidence base is the embedded table below: one run of the BatchOne benchmark — one small local model, Q8_0 quantization, a single Tesla V100 16 GB — measured at four context lengths. <code>prefill_tps</code> is prompt-processing throughput; <code>decode_tps</code> and <code>prose_tps</code> are generation throughput on code and prose workloads.</p>
+    <table class="data-table" id="dataTable">
+      <caption>The embedded dataset — the only numbers on this page.</caption>
+      <thead>
+        <tr><th scope="col">context_tokens</th><th scope="col">prefill_tps</th><th scope="col">decode_tps</th><th scope="col">prose_tps</th></tr>
+      </thead>
+      <tbody id="dataTableBody"></tbody>
+    </table>
+    <p class="fine">Values are illustrative for this one setup — a single run on a single card, not a universal law. Every percentage and derived figure on this page is computed from the table at runtime; nothing is fetched, and no original value is rounded away. Single self-contained HTML file: inline CSS and JavaScript, no external resources.</p>
+  </section>
+</main>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------- dataset ---------- */
+var csv=document.getElementById('dataset').textContent.trim();
+var lines=csv.split(/\r?\n/).filter(Boolean);
+var rows=lines.slice(1).map(function(l){
+  var p=l.split(',');
+  return {
+    ctxRaw:p[0], ctx:+p[0],
+    prefillRaw:p[1], prefill:+p[1],
+    decodeRaw:p[2], decode:+p[2],
+    proseRaw:p[3], prose:+p[3]
+  };
+});
+var R0=rows[0], R3=rows[rows.length-1];
+
+var SERIES=[
+  {key:'prefill', label:'prefill',      rawKey:'prefillRaw', valKey:'prefill', color:'#1d1a14', tipColor:'#efe9db'},
+  {key:'decode',  label:'code decode',  rawKey:'decodeRaw',  valKey:'decode',  color:'#c2410c', tipColor:'#ff8a50'},
+  {key:'prose',   label:'prose decode', rawKey:'proseRaw',   valKey:'prose',   color:'#8a7d63', tipColor:'#cbbfa6'}
+];
+
+var visible={prefill:true,decode:true,prose:true};
+var hl260=false;
+var stickyMeta=null;
+
+var NS='http://www.w3.org/2000/svg';
+var svg=document.getElementById('taxChart');
+var wrap=document.getElementById('chartWrap');
+var tip=document.getElementById('tip');
+var readout=document.getElementById('readout');
+var DEFAULT_READ='Hover, tap, or press Tab to reach a point — exact context and tok/s appear here.';
+
+/* ---------- derived figures (all computed from the dataset) ---------- */
+function dropPct(a,b){return ((a-b)/a*100).toFixed(1);}
+var derived={
+  ctx32:R0.ctxRaw, ctx260:R3.ctxRaw,
+  prefill32:R0.prefillRaw, prefill260:R3.prefillRaw,
+  decode32:R0.decodeRaw, decode260:R3.decodeRaw,
+  prose32:R0.proseRaw, prose260:R3.proseRaw,
+  ratioCtx:'×'+(R3.ctx/R0.ctx).toFixed(1),
+  dropPrefill:'−'+dropPct(R0.prefill,R3.prefill)+'%',
+  dropDecode:'−'+dropPct(R0.decode,R3.decode)+'%',
+  dropProse:'−'+dropPct(R0.prose,R3.prose)+'%',
+  secsPrefill260:(R3.ctx/R3.prefill).toFixed(0),
+  secsPrefill32:(R0.ctx/R0.prefill).toFixed(1),
+  msTok260:(1000/R3.decode).toFixed(0)
+};
+Array.prototype.forEach.call(document.querySelectorAll('[data-fill]'),function(el){
+  var k=el.getAttribute('data-fill');
+  if(derived[k]!=null) el.textContent=derived[k];
+});
+
+/* ---------- stats + table (built from raw dataset strings) ---------- */
+var statsEl=document.getElementById('stats');
+SERIES.forEach(function(s){
+  var li=document.createElement('li');
+  var num=document.createElement('div');num.className='stat-num';
+  num.textContent='−'+dropPct(R0[s.valKey],R3[s.valKey])+'%';
+  var lbl=document.createElement('div');lbl.className='stat-lbl';lbl.textContent=s.label;
+  var val=document.createElement('div');val.className='stat-val';
+  val.textContent=R0[s.rawKey]+' → '+R3[s.rawKey]+' tok/s';
+  li.appendChild(num);li.appendChild(lbl);li.appendChild(val);
+  statsEl.appendChild(li);
+});
+var tbody=document.getElementById('dataTableBody');
+rows.forEach(function(r){
+  var tr=document.createElement('tr');
+  [r.ctxRaw,r.prefillRaw,r.decodeRaw,r.proseRaw].forEach(function(v,i){
+    var td=document.createElement(i===0?'th':'td');
+    if(i===0)td.setAttribute('scope','row');
+    td.textContent=v;tr.appendChild(td);
+  });
+  tbody.appendChild(tr);
+});
+
+/* ---------- chart ---------- */
+var Y_MIN=40,Y_MAX=12000,X_MIN=14.7,X_MAX=18.3;
+var yTicks=[100,200,500,1000,2000,5000,10000];
+var L10=Math.log10(Y_MIN),L10R=Math.log10(Y_MAX)-L10;
+var seriesDots={prefill:[],decode:[],prose:[]};
+
+function el(name,attrs,parent){
+  var e=document.createElementNS(NS,name);
+  for(var k in attrs)e.setAttribute(k,attrs[k]);
+  if(parent)parent.appendChild(e);
+  return e;
+}
+function txt(parent,x,y,str,attrs){
+  var a={x:x,y:y};for(var k in attrs)a[k]=attrs[k];
+  var t=el('text',a,parent);t.textContent=str;return t;
+}
+
+function renderChart(){
+  var W=Math.max(300,wrap.clientWidth-10); /* inside the wrap padding */
+  var mobile=W<560;
+  var H=mobile?384:408;
+  var M={l:mobile?46:64,r:mobile?22:40,t:mobile?26:30,b:mobile?54:58};
+  var pw=W-M.l-M.r, ph=H-M.t-M.b;
+  var fs=mobile?10:11.5;
+
+  function X(ctx){return M.l+(Math.log2(ctx)-X_MIN)/(X_MAX-X_MIN)*pw;}
+  function Y(v){return M.t+(1-(Math.log10(v)-L10)/L10R)*ph;}
+
+  svg.setAttribute('viewBox','0 0 '+W+' '+H);
+  svg.setAttribute('width',W);
+  svg.setAttribute('height',H);
+  svg.setAttribute('class',hl260?'hl':'');
+  while(svg.firstChild)svg.removeChild(svg.firstChild);
+  seriesDots={prefill:[],decode:[],prose:[]};
+
+  /* grid + y ticks */
+  var gGrid=el('g',{'aria-hidden':'true'},svg);
+  yTicks.forEach(function(v){
+    var y=Y(v);
+    el('line',{x1:M.l,x2:W-M.r,y1:y,y2:y,stroke:'rgba(29,26,20,.12)','stroke-width':1},gGrid);
+    txt(gGrid,M.l-8,y+4,v>=1000?(v/1000)+'k':String(v),
+      {'text-anchor':'end','font-size':fs-0.5,fill:'#7d7464'});
+  });
+  /* axis titles */
+  txt(gGrid,16,M.t+ph/2,'tokens per second (log scale)',
+    {'text-anchor':'middle','font-size':fs-0.5,fill:'#7d7464',
+     transform:'rotate(-90 16 '+(M.t+ph/2)+')'});
+  txt(gGrid,M.l+pw/2,H-(mobile?14:16),'context length (tokens) — log2 scale',
+    {'text-anchor':'middle','font-size':fs-0.5,fill:'#7d7464'});
+
+  /* axes */
+  el('line',{x1:M.l,x2:W-M.r,y1:M.t+ph,y2:M.t+ph,stroke:'rgba(29,26,20,.42)','stroke-width':1},gGrid);
+  el('line',{x1:M.l,x2:M.l,y1:M.t,y2:M.t+ph,stroke:'rgba(29,26,20,.42)','stroke-width':1},gGrid);
+
+  /* x ticks: exact token counts */
+  rows.forEach(function(r){
+    var x=X(r.ctx);
+    el('line',{x1:x,x2:x,y1:M.t+ph,y2:M.t+ph+5,stroke:'rgba(29,26,20,.42)','stroke-width':1},gGrid);
+    txt(gGrid,x,M.t+ph+(mobile?19:21),r.ctxRaw,
+      {'text-anchor':'middle','font-size':fs-0.5,fill:'#514a3d'});
+  });
+
+  /* 260K band + tax-peak annotation */
+  var bw=Math.min(64,pw*0.16);
+  el('rect',{'class':'band260',x:X(R3.ctx)-bw/2,y:M.t,width:bw,height:ph,fill:'#c2410c','fill-opacity':'0.09'},svg);
+  el('line',{x1:X(R3.ctx),x2:X(R3.ctx),y1:M.t,y2:M.t+ph,stroke:'#c2410c','stroke-width':1,
+    'stroke-dasharray':'3 4','stroke-opacity':'0.55','aria-hidden':'true'},svg);
+  txt(svg,X(R3.ctx)-9,M.t+14,'TAX PEAK · '+derived.ratioCtx+' CONTEXT',
+    {'text-anchor':'end','font-size':fs-1,'font-weight':'700',
+     fill:'#c2410c','letter-spacing':'0.08em',style:'paint-order:stroke',stroke:'#f5f1e6','stroke-width':3});
+
+  /* lines — prose last so its dashes stay visible where code decode and
+     prose decode nearly coincide (they differ by well under 1%) */
+  ['prefill','decode','prose'].forEach(function(key){
+    if(!visible[key])return;
+    var s=SERIES.filter(function(q){return q.key===key;})[0];
+    var gL=el('g',{'aria-hidden':'true'},svg);
+    var d='';
+    rows.forEach(function(r,i){d+=(i?'L':'M')+X(r.ctx).toFixed(2)+' '+Y(r[s.valKey]).toFixed(2)+' ';});
+    el('path',{d:d,fill:'none',stroke:s.color,'stroke-width':key==='prose'?2:2.5,
+      'stroke-dasharray':key==='prose'?'5 4':'none',
+      'stroke-linejoin':'round','stroke-linecap':'round'},gL);
+  });
+
+  /* points — prose first so decode/prefill dots sit on top */
+  ['prose','decode','prefill'].forEach(function(key){
+    if(!visible[key])return;
+    var s=SERIES.filter(function(q){return q.key===key;})[0];
+    var gS=el('g',{'data-series':key},svg);
+
+    rows.forEach(function(r,i){
+      var px=X(r.ctx),py=Y(r[s.valKey]);
+      var isLast=i===rows.length-1;
+      var gP=el('g',{'class':'pt'+(isLast?' at260':'')},gS);
+      el('circle',{'class':'halo',cx:px,cy:py,r:mobile?8:10,fill:s.color,'fill-opacity':'0.18',opacity:'0'},gP);
+      var dot=el('circle',{'class':'dot',cx:px,cy:py,r:mobile?4:4.5,fill:'#f5f1e6',
+        stroke:s.color,'stroke-width':2.5,tabindex:'0',role:'img',
+        'aria-label':r.ctxRaw+' tokens — '+s.label+' '+r[s.rawKey]+' tokens per second'},gP);
+      var meta={el:dot,g:gP,r:i,s:s};
+      seriesDots[key].push(meta);
+
+      dot.addEventListener('mouseenter',function(){gP.classList.add('focused');show(meta);});
+      dot.addEventListener('mouseleave',function(){gP.classList.remove('focused');if(stickyMeta!==meta)hideAll();});
+      dot.addEventListener('focus',function(){gP.classList.add('focused');show(meta);});
+      dot.addEventListener('blur',function(){gP.classList.remove('focused');if(stickyMeta!==meta)hideAll();});
+      dot.addEventListener('click',function(e){e.stopPropagation();stickyMeta=meta;show(meta);});
+      dot.addEventListener('keydown',function(e){
+        var arr=seriesDots[key],idx=arr.indexOf(meta),t=null;
+        if(e.key==='ArrowRight')t=arr[idx+1];
+        else if(e.key==='ArrowLeft')t=arr[idx-1];
+        else if(e.key==='Home')t=arr[0];
+        else if(e.key==='End')t=arr[arr.length-1];
+        if(t){e.preventDefault();t.el.focus();}
+      });
+
+      /* value labels */
+      var lab=null;
+      if(key==='prefill')lab={x:px,y:py-11,anchor:'middle'};
+      else if(key==='decode')lab=isLast?{x:px-9,y:py-11,anchor:'end'}:{x:px,y:py+19,anchor:'middle'};
+      else if(isLast)lab={x:px-9,y:py+16,anchor:'end'};
+      else if(i===0)lab={x:px,y:py+33,anchor:'middle'};
+      if(lab){
+        txt(gS,lab.x,lab.y,r[s.rawKey],{
+          'class':'vlab'+(isLast?' at260':''),'text-anchor':lab.anchor,
+          'font-size':fs,'font-weight':'600',fill:s.color,
+          style:'paint-order:stroke',stroke:'#f5f1e6','stroke-width':3
+        });
+      }
+    });
+  });
+}
+
+/* ---------- tooltip + readout ---------- */
+function show(meta){
+  var r=rows[meta.r];
+  var html='<div class="t-ctx">'+r.ctxRaw+' tokens</div>';
+  var any=false;
+  SERIES.forEach(function(s){
+    if(!visible[s.key])return;
+    any=true;
+    var mark=(s.key===meta.s.key)?' <span class="t-mark">▸</span>':'';
+    html+='<div class="t-row"><span class="t-sw" style="background:'+s.tipColor+'"></span>'+
+      s.label+' <b>'+r[s.rawKey]+'</b> tok/s'+mark+'</div>';
+  });
+  if(!any)html+='<div class="t-row">all series hidden</div>';
+  tip.innerHTML=html;
+  tip.classList.add('on');
+  placeTip(meta.el);
+  setReadout(meta.r);
+}
+function placeTip(dotEl){
+  var dr=dotEl.getBoundingClientRect(),wr=wrap.getBoundingClientRect();
+  var tw=tip.offsetWidth,th=tip.offsetHeight;
+  var x=dr.left-wr.left+dr.width/2-tw/2;
+  x=Math.max(4,Math.min(x,wr.width-tw-4));
+  var y=dr.top-wr.top-th-12;
+  if(y<4)y=dr.top-wr.top+dr.height+12;
+  tip.style.left=x+'px';tip.style.top=y+'px';
+}
+function hideAll(){
+  tip.classList.remove('on');
+  if(hl260)setReadout(rows.length-1,'context '+derived.ratioCtx+' vs '+R0.ctxRaw+' — the tax peak');
+  else setReadout(null);
+}
+function setReadout(ri,extra){
+  if(ri==null){readout.textContent=DEFAULT_READ;return;}
+  var r=rows[ri],parts=[];
+  SERIES.forEach(function(s){if(visible[s.key])parts.push(s.label+' '+r[s.rawKey]);});
+  if(!parts.length){readout.textContent='All series hidden — toggle one back on above the chart.';return;}
+  readout.textContent=r.ctxRaw+' tokens · '+parts.join(' · ')+' tok/s'+(extra?' · '+extra:'');
+}
+document.addEventListener('click',function(e){
+  if(!wrap.contains(e.target)){stickyMeta=null;hideAll();}
+});
+window.addEventListener('scroll',function(){if(tip.classList.contains('on')&&stickyMeta)placeTip(stickyMeta.el);},{passive:true});
+
+/* ---------- controls ---------- */
+SERIES.forEach(function(s){
+  var btn=document.getElementById('tg-'+s.key);
+  btn.addEventListener('click',function(){
+    visible[s.key]=!visible[s.key];
+    btn.setAttribute('aria-pressed',String(visible[s.key]));
+    stickyMeta=null;
+    renderChart();
+    if(hl260)setReadout(rows.length-1,'context '+derived.ratioCtx+' vs '+R0.ctxRaw+' — the tax peak');
+    else setReadout(null);
+  });
+});
+var tg260=document.getElementById('tg-260');
+tg260.addEventListener('click',function(){
+  hl260=!hl260;
+  tg260.setAttribute('aria-pressed',String(hl260));
+  svg.classList.toggle('hl',hl260);
+  stickyMeta=null;tip.classList.remove('on');
+  if(hl260)setReadout(rows.length-1,'context '+derived.ratioCtx+' vs '+R0.ctxRaw+' — the tax peak');
+  else setReadout(null);
+});
+
+/* ---------- canvas: dumbbell of the 32K → 260K drop ---------- */
+var canvas=document.getElementById('dumb');
+var cctx=canvas.getContext('2d');
+var MONO='"Cascadia Mono",ui-monospace,Menlo,Consolas,monospace';
+var INK='#1d1a14',ACCENT='#c2410c';
+
+function renderCanvas(){
+  var dpr=window.devicePixelRatio||1;
+  var cw=canvas.clientWidth||canvas.parentElement.clientWidth-36;
+  var mobile=cw<560;
+  var rowH=mobile?72:58,topPad=mobile?6:12,botPad=6;
+  var H=topPad+SERIES.length*rowH+botPad;
+  canvas.width=Math.round(cw*dpr);
+  canvas.height=Math.round(H*dpr);
+  canvas.style.height=H+'px';
+  cctx.setTransform(dpr,0,0,dpr,0,0);
+  cctx.clearRect(0,0,cw,H);
+
+  var labelW=mobile?0:148;
+  var trackL=labelW+8,trackR=cw-10;
+
+  cctx.font='500 10px '+MONO;
+  cctx.fillStyle='#7d7464';cctx.textAlign='end';cctx.textBaseline='alphabetic';
+  cctx.fillText('tok/s',cw-10,10);
+
+  SERIES.forEach(function(s,i){
+    var v32=R0[s.valKey],v260=R3[s.valKey];
+    var rowTop=topPad+i*rowH;
+    var cy=mobile?rowTop+42:rowTop+rowH/2;
+    var X=function(v){return trackL+(v/v32)*(trackR-trackL);};
+    var x32=X(v32),x260=X(v260);
+
+    cctx.font='600 11.5px '+MONO;
+    cctx.fillStyle=INK;cctx.textAlign='left';
+    cctx.fillText(s.label.toUpperCase(),2,mobile?rowTop+16:cy+4);
+
+    cctx.strokeStyle='rgba(194,65,12,.28)';cctx.lineWidth=7;cctx.lineCap='round';
+    cctx.beginPath();cctx.moveTo(x260,cy);cctx.lineTo(x32,cy);cctx.stroke();
+
+    cctx.fillStyle=ACCENT;
+    cctx.beginPath();cctx.arc(x260,cy,5.5,0,6.2832);cctx.fill();
+    cctx.fillStyle=INK;
+    cctx.beginPath();cctx.arc(x32,cy,5.5,0,6.2832);cctx.fill();
+
+    cctx.font='700 12px '+MONO;
+    cctx.fillStyle=INK;cctx.textAlign='end';
+    cctx.fillText(R0[s.rawKey],x32,cy-12);
+    cctx.fillStyle=ACCENT;cctx.textAlign='start';
+    cctx.fillText(R3[s.rawKey],x260+10,cy+(mobile?20:18));
+    cctx.textAlign='center';cctx.font='700 12.5px '+MONO;
+    cctx.fillText('−'+dropPct(v32,v260)+'%',(x260+x32)/2,cy-12);
+  });
+
+  canvas.setAttribute('aria-label',
+    'Dumbbell chart comparing the '+R0.ctxRaw+'-token and '+R3.ctxRaw+'-token runs. '+
+    'Prefill falls from '+R0.prefillRaw+' to '+R3.prefillRaw+' tok/s ('+derived.dropPrefill+'). '+
+    'Code decode falls from '+R0.decodeRaw+' to '+R3.decodeRaw+' tok/s ('+derived.dropDecode+'). '+
+    'Prose decode falls from '+R0.proseRaw+' to '+R3.proseRaw+' tok/s ('+derived.dropProse+').');
+}
+
+/* ---------- boot + resize ---------- */
+var rT, lastW=0;
+function onResize(){
+  var w=wrap.clientWidth;
+  if(w===lastW)return; /* guard: only re-render on real width change */
+  lastW=w;
+  clearTimeout(rT);
+  rT=setTimeout(function(){renderChart();renderCanvas();},120);
+}
+window.addEventListener('resize',onResize);
+if(window.ResizeObserver){
+  new ResizeObserver(onResize).observe(wrap);
+}
+renderChart();
+lastW=wrap.clientWidth;
+renderCanvas();
+setReadout(null);
+})();
+</script>
+</body>
+</html>

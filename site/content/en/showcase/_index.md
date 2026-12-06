@@ -7,4 +7,4 @@ draft: true
 
 One prompt, many models. Pick a prompt and a model; the result loads in the window below.
 
-This is a draft: the shown results are from the previous pass; P1, P2 and P5 are waiting for a run with the revised prompts. The prompt texts live [separately]({{< relref "prompts.md" >}}).
+This is a draft: the full BF16 pass on Alibaba Cloud Int. is wired; local quant comparisons come later. The prompt texts live [separately]({{< relref "prompts.md" >}}).
