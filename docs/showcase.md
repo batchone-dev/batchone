@@ -55,7 +55,7 @@ Lighthouse one-shot был пустым: состояние `running: true` за
 - Skills: **0**, memory/user profile выключены;
 - toolsets: только `file`, `terminal`, `browser`, `vision`;
 - `max_turns: 120`, `reasoning_effort: max`;
-- SOUL.md требует **один промпт за запуск**, писать только в `temp/showcase-cloud/` и не трогать сайт.
+- `SOUL.md` **пустой**; правило «один промпт за запуск» задаётся внешним промптом, а не профилем; писать только в `temp/showcase-cloud/`.
 
 Запуск одного промпта:
 
