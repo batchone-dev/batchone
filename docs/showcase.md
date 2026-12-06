@@ -19,6 +19,8 @@
 3. **Alchemy Sandbox** — falling sand: песок, вода, камень, огонь, кислота.
 4. **Orbital Garden** — гравитация, орбиты, trails, zoom/pan.
 5. **Clockwork Orrery** — механический планетарий, шестерни, время.
+6. **Circles into Waves** — интерактивное объяснение Фурье через эпициклы: текст, формула, ошибка реконструкции.
+7. **The Context Tax** — редакционная data story по встроенному датасету: контекст, prefill/decode, аннотации.
 
 Общий контракт: один self-contained HTML, без внешних библиотек/картинок/сети, интерактивность, responsive, high-DPI, `prefers-reduced-motion`, frame budget 16 ms, только HTML на выходе.
 

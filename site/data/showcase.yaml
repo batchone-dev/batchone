@@ -206,6 +206,87 @@ prompts:
       - keep the rendering under 16 ms per frame; prefer SVG/canvas over a heavy 3D engine;
       - return only the HTML file, starting with <!doctype html>. No markdown fences, no explanation.
 
+  - id: fourier
+    code: P6
+    label_en: "Circles into Waves"
+    label_ru: "Круги в волны"
+    tag_en: "Fourier · explanation · interaction"
+    tag_ru: "Фурье · объяснение · интерактив"
+    prompt: |
+      Create a single self-contained HTML experience called "Circles into Waves".
+
+      It is an explorable explanation of the Fourier series: how a complex wave can be rebuilt from a chain of rotating circles. This is not a dashboard, not a decorative animation, and not a generic hero section. All visible copy must be in English.
+
+      The first screen must already show the idea: a target waveform, a chain of circles (epicycles), and the reconstructed line. The page should feel like a short visual essay that happens to be alive.
+
+      Structure:
+      1. "The simple parts" — one circle produces a pure oscillation; the radius, speed and phase are visible.
+      2. "The chain" — add circles; each one contributes a frequency; the sum produces a recognizable wave.
+      3. "The reconstruction" — more harmonics reduce the error; the eye can compare the target, the current reconstruction and the gap.
+
+      Interaction:
+      - a harmonic-count control (1–40) with a live value;
+      - pause/resume and a speed control;
+      - toggle epicycles / target / error;
+      - drag inside the canvas to draw a custom waveform, then decompose it;
+      - a small formula panel that updates with the current harmonic count;
+      - keyboard equivalents for the main controls.
+
+      Visual direction: editorial and precise. Off-white paper or near-black stage, one warm and one cool accent, thin technical lines, crisp typography. Use SVG or Canvas; no external images or fonts. The composition must be readable at 1440×900 and on a 390 px phone.
+
+      Hard requirements:
+      - one complete HTML document with inline CSS and JavaScript; no external URLs, libraries, images, fonts or network requests;
+      - real animation through requestAnimationFrame; simulation time independent of frame rate;
+      - every visible number must come from the live simulation;
+      - no console errors; no fake loading state; no placeholder text;
+      - respect prefers-reduced-motion; pause when the document is hidden;
+      - accessible labels, visible focus and keyboard controls;
+      - return only the HTML file, starting with <!doctype html> and ending with </html>. No markdown fences, no explanation.
+
+  - id: context-tax
+    code: P7
+    label_en: "The Context Tax"
+    label_ru: "Налог на контекст"
+    tag_en: "data story · chart · editorial"
+    tag_ru: "история данных · график · редакционный"
+    prompt: |
+      Create a single self-contained HTML experience called "The Context Tax".
+
+      It is an editorial data story about how context length changes local LLM throughput. This is not a generic dashboard and not a collection of unrelated charts. All visible copy must be in English.
+
+      Use this exact embedded dataset (do not fetch anything, do not invent values):
+
+      context_tokens,prefill_tps,decode_tps,prose_tps
+      32768,8476.9,175.3,175.1
+      65536,6409.2,121.0,120.5
+      131072,4190.9,88.0,87.9
+      260288,2567.4,59.4,58.8
+
+      Context: one small local model, Q8_0, on a single Tesla V100 16 GB, BatchOne benchmark. The page may say it is one run, not a universal law.
+
+      Structure:
+      1. A strong opening: headline, one-sentence lede, and the main chart visible without scrolling.
+      2. "The tax" — a line chart of context tokens vs throughput; show prefill, code decode and prose decode, with units and a readable legend.
+      3. "What it costs" — annotations and a second small visual showing the percentage drop from 32K to 260K.
+      4. "What it means" — a short editorial conclusion for people running local agents; keep it concrete and avoid marketing language.
+      5. A source/method note with the dataset provenance and the fact that values are illustrative for one setup.
+
+      Interaction:
+      - toggle series (prefill / code / prose);
+      - hover or focus a point for exact context and tok/s values;
+      - a compact context filter or highlight for the 260K point;
+      - keyboard accessible controls; no animation required for the chart.
+
+      Visual direction: a technical magazine, not a SaaS dashboard. Off-white paper, ink-black type, one warm accent, restrained rules, generous margins, strong data labels. Use inline SVG or Canvas; no external libraries. The story must still make sense in a screenshot with no hover.
+
+      Hard requirements:
+      - one complete HTML document with inline CSS and JavaScript; no external URLs, libraries, images, fonts or network requests;
+      - all numbers rendered from the embedded dataset; do not round away the original values;
+      - responsive at 1440×900 and 390×844; no horizontal page overflow;
+      - semantic headings, accessible chart labels, visible focus;
+      - respect prefers-reduced-motion; no fake data, no fake API, no placeholder charts;
+      - return only the HTML file, starting with <!doctype html> and ending with </html>. No markdown fences, no explanation.
+
 models:
   - id: qwen4-35b-a3b
     label: "Qwen4 35B-A3B"
