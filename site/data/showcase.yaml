@@ -41,6 +41,7 @@ prompts:
     label_ru: "Последний маяк"
     tag_en: "pixel-art cutaway · mechanisms · day/night"
     tag_ru: "пиксельный разрез · механизмы · сутки"
+    aspect: 0.5625
     credit_en: "Prompt C — Lighthouse Cross-Section: idea by Loktar (@loktar00), via Unbiased Bob"
     credit_ru: "Prompt C — Lighthouse Cross-Section: идея Loktar (@loktar00), via Unbiased Bob"
     credit_url: "https://unbiasedbob.com/showcase/"

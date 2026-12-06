@@ -1311,7 +1311,7 @@ function resize(){
   canvas.height = Math.max(1, Math.floor(vh*dpr));
   canvas.style.width = vw + 'px';
   canvas.style.height = vh + 'px';
-  viewScale = Math.max(1, Math.floor(Math.min(canvas.width/W, canvas.height/H)));
+  viewScale = Math.max(1, Math.min(canvas.width/W, canvas.height/H));
   viewOX = Math.floor((canvas.width - W*viewScale)/2);
   viewOY = Math.floor((canvas.height - H*viewScale)/2);
   ctx.imageSmoothingEnabled = false;

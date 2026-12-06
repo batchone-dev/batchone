@@ -12,6 +12,7 @@
 
   var lang = (document.documentElement.lang || "en").toLowerCase().indexOf("ru") === 0 ? "ru" : "en";
   var frame = document.getElementById("showcase-frame");
+  var stage = document.querySelector(".showcase-stage");
   var empty = document.getElementById("showcase-empty");
   var meta = document.getElementById("showcase-meta");
   var promptButtons = Array.prototype.slice.call(document.querySelectorAll("[data-prompt]"));
@@ -52,6 +53,15 @@
     setPressed(promptButtons, "data-prompt", promptId);
     setPressed(modelButtons, "data-model", modelId);
 
+    if (prompt.aspect) {
+      var h = Math.max(260, Math.round(stage.clientWidth * prompt.aspect));
+      stage.style.height = h + "px";
+      frame.style.height = h + "px";
+    } else {
+      stage.style.height = "";
+      frame.style.height = "";
+    }
+
     var src = resultFor(model, prompt);
     if (src) {
       if (frame.getAttribute("data-src") !== src) {
@@ -84,6 +94,15 @@
       modelId = button.getAttribute("data-model");
       render();
     });
+  });
+
+  window.addEventListener("resize", function () {
+    var prompt = findPrompt(promptId);
+    if (prompt && prompt.aspect) {
+      var h = Math.max(260, Math.round(stage.clientWidth * prompt.aspect));
+      stage.style.height = h + "px";
+      frame.style.height = h + "px";
+    }
   });
 
   render();
