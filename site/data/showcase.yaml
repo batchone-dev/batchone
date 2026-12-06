@@ -216,15 +216,3 @@ models:
       sand: "/showcase/builds/sand/qwen4-35b-a3b.html"
       orbit: "/showcase/builds/orbit/qwen4-35b-a3b.html"
       clock: "/showcase/builds/clock/qwen4-35b-a3b.html"
-  - id: qwen38-27b
-    label: "Qwen3.8 27B"
-    detail: "llama.cpp · IQ3_S"
-    results: {}
-  - id: qwen38-flash-next
-    label: "Qwen3.8-Flash-Next"
-    detail: "Strata · GSQ-RCO"
-    results: {}
-  - id: qwen36-35b-a3b
-    label: "Qwen3.6 35B-A3B"
-    detail: "llama.cpp · UD-Q4_K_XL"
-    results: {}

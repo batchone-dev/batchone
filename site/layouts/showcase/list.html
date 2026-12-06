@@ -11,9 +11,8 @@
       <span class="showcase-control-label">Prompt</span>
       <div class="showcase-buttons" role="group" aria-label="Prompt">
         {{ range hugo.Data.showcase.prompts }}
-        <button type="button" class="showcase-button" data-prompt="{{ .id }}" title="{{ if eq $lang "ru" }}{{ .tag_ru }}{{ else }}{{ .tag_en }}{{ end }}">
+        <button type="button" class="showcase-button" data-prompt="{{ .id }}" title="{{ if eq $lang "ru" }}{{ .label_ru }} — {{ .tag_ru }}{{ else }}{{ .label_en }} — {{ .tag_en }}{{ end }}" aria-label="{{ if eq $lang "ru" }}{{ .label_ru }}{{ else }}{{ .label_en }}{{ end }}">
           <span class="showcase-key">{{ .code }}</span>
-          <span>{{ if eq $lang "ru" }}{{ .label_ru }}{{ else }}{{ .label_en }}{{ end }}</span>
         </button>
         {{ end }}
       </div>
