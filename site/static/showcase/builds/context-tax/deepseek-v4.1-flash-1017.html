@@ -1,0 +1,874 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>The Context Tax — context length and local throughput</title>
+<meta name="description" content="An editorial data story: how context length changes prefill and decode throughput on one local model, one V100, one run.">
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --paper:#f5f1e7;
+    --paper-deep:#eae2d1;
+    --ink:#16130e;
+    --ink-2:#2f2a22;
+    --muted:#6e6656;
+    --rule:#d7cdb9;
+    --rule-soft:#e4dccb;
+    --accent:#b2431b;
+    --accent-ink:#93330f;
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,"Times New Roman",serif;
+    --mono:ui-monospace,"SF Mono","Cascadia Mono","Segoe UI Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:var(--serif);
+    font-size:18px;
+    line-height:1.6;
+    overflow-x:clip;
+  }
+  ::selection{background:var(--accent);color:var(--paper)}
+  .wrap{max-width:1240px;margin:0 auto;padding-left:clamp(18px,3.2vw,42px);padding-right:clamp(18px,3.2vw,42px)}
+  .skip{position:absolute;left:-9999px;top:0;z-index:80;background:var(--ink);color:var(--paper);padding:10px 14px;font-family:var(--mono);font-size:12px;text-decoration:none}
+  .skip:focus{left:12px;top:12px}
+  a{color:var(--accent-ink)}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+  /* masthead */
+  .masthead{padding-top:22px}
+  .masthead .wrap{display:flex;align-items:baseline;justify-content:space-between;gap:18px;border-bottom:2px solid var(--ink);padding-bottom:10px}
+  .mast-mark{font-family:var(--mono);font-size:11px;letter-spacing:.22em;text-transform:uppercase;white-space:nowrap}
+  .mast-mark b{color:var(--accent);font-weight:500}
+  .mast-sub{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);text-align:right;line-height:1.7}
+
+  /* hero */
+  .hero{padding-top:clamp(20px,2.6vw,30px);padding-bottom:clamp(14px,1.8vw,20px)}
+  .kicker{display:flex;align-items:center;gap:12px;margin:0 0 6px;font-family:var(--mono);font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
+  .kicker::before{content:"";display:block;width:38px;height:2px;background:var(--accent);flex:none}
+  h1{font-size:clamp(44px,7.2vw,100px);line-height:.9;letter-spacing:-.03em;font-weight:700;margin:0}
+  h1 em{font-style:italic;font-weight:700}
+  h1 .stop{color:var(--accent)}
+  .hero-foot{display:flex;align-items:flex-end;justify-content:space-between;gap:16px 40px;margin-top:clamp(12px,1.6vw,18px)}
+  .lede{font-size:clamp(17px,1.5vw,21px);line-height:1.5;color:var(--ink-2);margin:0;max-width:59ch}
+  .lede b{font-weight:700;color:var(--ink)}
+  .meta{margin:0;display:flex;flex-wrap:wrap;gap:4px 0;justify-content:flex-end;max-width:330px;font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);line-height:1.7;text-align:right}
+  .meta span{white-space:nowrap}
+  .meta span + span::before{content:"·";margin:0 8px;color:var(--rule)}
+
+  /* sections */
+  .sec{border-top:1px solid var(--ink);padding-top:14px;margin-top:clamp(22px,3vw,30px)}
+  .sec-head{display:grid;grid-template-columns:1.02fr 1fr;gap:clamp(16px,3.6vw,56px);align-items:end;margin-bottom:10px}
+  .sec-id{display:flex;align-items:baseline;gap:14px;min-width:0}
+  .sec-no{font-family:var(--mono);font-size:11px;letter-spacing:.12em;color:var(--accent);line-height:1}
+  h2{font-size:clamp(27px,3vw,40px);line-height:1.02;letter-spacing:-.02em;margin:0;font-weight:700}
+  .standfirst{font-size:clamp(15px,1.28vw,17px);line-height:1.48;font-style:italic;margin:0;color:var(--ink-2);max-width:58ch}
+
+  /* controls */
+  .controls{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 22px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:8px 0;margin-bottom:6px}
+  .legend,.focusbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;min-width:0}
+  .ctl-lab{font-family:var(--mono);font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-right:3px;white-space:nowrap}
+  .tog{display:inline-flex;align-items:center;gap:7px;padding:5px 8px;border:1px solid transparent;background:none;border-radius:0;font-family:var(--mono);font-size:11px;line-height:1.2;color:var(--ink);cursor:pointer}
+  .tog:hover{border-color:var(--rule)}
+  .tog[aria-pressed="false"]{color:var(--muted);opacity:.6}
+  .tog[aria-pressed="false"] .tog-name{text-decoration:line-through}
+  .sw{display:inline-block;width:18px;height:3px;background:var(--ink);flex:none;vertical-align:middle}
+  .sw-prefill{background:var(--accent)}
+  .sw-decode{background:#1a1712}
+  .sw-prose{background:#a99e88;height:7px;opacity:.75}
+  .focusbar .ctl-lab{margin-left:6px}
+  #chips{display:inline-flex;flex-wrap:wrap;gap:4px;vertical-align:middle}
+  .chip{padding:5px 8px;border:1px solid var(--rule);background:transparent;border-radius:0;font-family:var(--mono);font-size:10.5px;letter-spacing:.02em;color:var(--ink-2);cursor:pointer}
+  .chip:hover{border-color:var(--ink)}
+  .chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+  .chip-hot::before{content:"";display:inline-block;width:5px;height:5px;background:var(--accent);margin-right:6px;vertical-align:1px}
+  .chip-hot[aria-pressed="true"]::before{background:var(--accent)}
+
+  /* chart */
+  .figure{margin:0}
+  .chart-wrap{position:relative;width:100%}
+  #chart{display:block;width:100%;height:auto;overflow:visible;touch-action:manipulation}
+  #chart text{font-family:var(--mono);font-size:10px;fill:var(--muted);font-variant-numeric:tabular-nums}
+  #chart .tick-y{font-size:9.5px}
+  #chart .tick-x{font-size:10.5px;fill:var(--ink-2)}
+  #chart .axis-title{font-size:9px;letter-spacing:.14em;fill:var(--muted)}
+  #chart .grid{stroke:var(--rule);stroke-width:1;stroke-dasharray:1.5 3.5}
+  #chart .axis{stroke:var(--ink);stroke-width:1}
+  #chart .axis-tick{stroke:#b9ae99;stroke-width:1}
+  #chart .ser-line{stroke-linejoin:round;stroke-linecap:round}
+  #chart .lbl{font-size:11.5px;font-weight:500;fill:var(--ink);paint-order:stroke;stroke:var(--paper);stroke-width:3.5px;stroke-linejoin:round}
+  #chart .lbl-dec{fill:var(--ink-2)}
+  #chart .prose-dot{fill:var(--paper);stroke-width:1.2}
+  #chart .anno{font-family:var(--serif);font-style:italic;font-size:13.5px;letter-spacing:0;fill:var(--ink)}
+  #chart .anno-sub{font-size:9.5px;letter-spacing:.02em;fill:var(--muted)}
+  #chart .anno-rule{stroke:var(--accent);stroke-width:2}
+  #chart .focus-band{fill:var(--accent);opacity:.075}
+  #chart .focus-line{stroke:var(--accent);stroke-width:1;stroke-dasharray:3 3;opacity:.55}
+  #chart .empty-note{font-family:var(--serif);font-size:14px;fill:var(--ink-2);display:none}
+  #chart.all-off .empty-note{display:block}
+  #chart .dot{fill:var(--paper);transition:stroke-width .12s ease}
+  #chart .pt{cursor:pointer}
+  #chart .pt:hover .dot,#chart .pt:focus .dot{stroke-width:3}
+  #chart .pt:focus{outline:none}
+  #chart .pt:focus .halo,#chart .pt:focus-visible .halo{opacity:1}
+  #chart.off-prefill .ser-prefill,
+  #chart.off-decode .ser-decode,
+  #chart.off-prose .ser-prose{display:none}
+  #chart.focus-mode .ser-line{opacity:.5}
+  #chart.focus-mode .pt:not(.is-focus){opacity:.18}
+  #chart.focus-mode .lbl:not(.is-focus){opacity:.25}
+  #chart.focus-mode .prose-dot:not(.is-focus){opacity:.18}
+
+  /* tooltip */
+  .tip{
+    position:absolute;left:0;top:0;z-index:6;
+    min-width:186px;max-width:236px;
+    background:#fbf8f0;border:1px solid var(--ink);
+    box-shadow:5px 5px 0 rgba(21,19,15,.07);
+    padding:9px 11px 10px;
+    opacity:0;visibility:hidden;transform:translateY(3px);
+    transition:opacity .12s ease,transform .12s ease,visibility .12s linear;
+    pointer-events:none;
+  }
+  .tip.is-on{opacity:1;visibility:visible;transform:none}
+  .tip-ctx{margin:0 0 6px;font-family:var(--mono);font-size:11.5px;letter-spacing:.04em;color:var(--ink);border-bottom:1px solid var(--rule);padding-bottom:5px}
+  .tip-row{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:2px 0;font-family:var(--mono);font-size:10.5px;color:var(--ink-2)}
+  .tip-name{display:flex;align-items:center;gap:6px;white-space:nowrap;color:var(--muted)}
+  .tip-val{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink)}
+  .tip-val span{font-size:8.5px;color:var(--muted)}
+  .tip-row.is-off{opacity:.35}
+  .tip-foot{margin:6px 0 0;padding-top:5px;border-top:1px solid var(--rule);font-family:var(--mono);font-size:9.5px;color:var(--accent-ink)}
+
+  /* readout */
+  .readout{
+    display:grid;grid-template-columns:minmax(150px,196px) 1fr;gap:0 20px;
+    border:1px solid var(--ink);margin-top:12px;padding:11px 16px 12px;
+    background:rgba(255,255,255,.24);
+  }
+  .ro-head{display:flex;flex-direction:column;justify-content:center;gap:2px;border-right:1px solid var(--rule);padding-right:16px}
+  .ro-lab{font-family:var(--mono);font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+  .ro-head b{font-family:var(--mono);font-size:11.5px;font-weight:500;letter-spacing:.01em;line-height:1.35;white-space:nowrap}
+  .ro-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 16px;align-items:center}
+  .ro-item{display:flex;flex-direction:column;gap:1px;border-left:1px solid var(--rule);padding-left:14px;min-width:0}
+  .ro-item:first-child{border-left:0;padding-left:0}
+  .ro-item.is-off{opacity:.4}
+  .ro-name{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+  .ro-name .sw{width:12px;height:2px}
+  .ro-name .sw-prose{height:5px}
+  .ro-val{font-family:var(--mono);font-size:11.5px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .ro-val .ro-unit{font-size:9px;color:var(--muted)}
+  .ro-delta{font-family:var(--mono);font-size:10px;color:var(--accent-ink)}
+
+  .caption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 26px;margin-top:9px;font-family:var(--mono);font-size:9.5px;line-height:1.6;color:var(--muted);letter-spacing:.01em}
+  .caption p{margin:0;max-width:74ch}
+  .caption .hint{max-width:34ch;text-align:right}
+
+  /* cost section */
+  .cost-grid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:clamp(22px,3.8vw,54px);align-items:start;margin-top:6px}
+  .copy p{font-size:17.5px;line-height:1.65;margin:0 0 15px;max-width:58ch;color:var(--ink-2)}
+  .copy p b{font-weight:700;color:var(--ink)}
+  .ttft{border-top:1px solid var(--ink);border-bottom:1px solid var(--rule);margin-top:18px;padding:12px 0 14px}
+  .ttft-lab{margin:0 0 9px;font-family:var(--mono);font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+  .ttft-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
+  .ttft-val{font-family:var(--mono);font-size:clamp(25px,2.7vw,36px);line-height:1;letter-spacing:-.02em}
+  .ttft-val.hi{color:var(--accent-ink)}
+  .ttft-arrow{font-family:var(--mono);font-size:20px;color:var(--accent)}
+  .ttft-note{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:.02em}
+  .ttft-sub{margin:9px 0 0;font-family:var(--mono);font-size:10px;color:var(--ink-2);letter-spacing:.01em}
+
+  .ret{margin:0;border:1px solid var(--ink);padding:18px 18px 14px;background:rgba(255,255,255,.2)}
+  .ret-pull{font-size:clamp(18px,1.7vw,21px);font-style:italic;line-height:1.32;margin:0 0 14px;max-width:32ch;letter-spacing:-.005em}
+  .bar-row{display:grid;grid-template-columns:104px minmax(0,1fr) 74px;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--rule)}
+  .bar-row:first-child{border-top:1px solid var(--ink)}
+  .bar-name{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink)}
+  .bar-exact{display:block;font-family:var(--mono);font-size:8.5px;color:var(--muted);margin-top:3px;white-space:nowrap}
+  .bar-track{height:9px;background:var(--paper-deep);position:relative;overflow:hidden;min-width:40px}
+  .bar-fill{display:block;height:100%;width:0;transition:width .95s cubic-bezier(.22,.7,.2,1)}
+  .bar-pct{font-family:var(--mono);font-size:13px;color:var(--accent-ink);text-align:right;line-height:1.1;white-space:nowrap}
+  .bar-pct small{display:block;font-size:8.5px;color:var(--muted);margin-top:2px;letter-spacing:.02em}
+  .ret-scale{display:flex;justify-content:space-between;gap:10px;font-family:var(--mono);font-size:8.5px;color:var(--muted);margin-top:9px;border-top:1px solid var(--rule);padding-top:7px}
+  .ret figcaption{margin-top:12px;font-family:var(--mono);font-size:9.5px;line-height:1.55;color:var(--muted);max-width:46ch}
+
+  .ledger{margin-top:clamp(26px,3vw,38px)}
+  .ledger h3{margin:0 0 8px;font-family:var(--mono);font-size:9.5px;font-weight:500;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+  table.data{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:11.5px;font-variant-numeric:tabular-nums}
+  table.data caption{caption-side:top;text-align:left;font-family:var(--mono);font-size:9.5px;color:var(--muted);padding-bottom:6px;letter-spacing:.01em}
+  table.data th,table.data td{padding:7px 8px;border-bottom:1px solid var(--rule);text-align:right;font-weight:400}
+  table.data thead th{border-bottom:1px solid var(--ink);font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+  table.data th[scope="row"]{text-align:left;color:var(--ink)}
+  table.data tbody tr:last-child td,table.data tbody tr:last-child th{border-bottom:1px solid var(--ink)}
+  table.data tbody td{color:var(--ink-2)}
+
+  /* what it means */
+  .means-grid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:clamp(22px,3.8vw,54px);align-items:start;margin-top:6px}
+  .num-list{list-style:none;margin:0;padding:0}
+  .num-list li{position:relative;padding:13px 0 14px 40px;border-top:1px solid var(--rule);counter-increment:n}
+  .num-list li:first-child{border-top:1px solid var(--ink)}
+  .num-list{counter-reset:n}
+  .num-list li::before{content:counter(n,decimal-leading-zero);position:absolute;left:0;top:16px;font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;color:var(--accent-ink)}
+  .num-list b{display:block;font-size:16px;letter-spacing:-.005em;margin-bottom:2px}
+  .num-list > li > span{display:block;font-size:15px;line-height:1.55;color:var(--ink-2);max-width:52ch}
+  .closer{margin:clamp(26px,3vw,38px) 0 0;padding-top:14px;border-top:1px solid var(--ink);font-size:clamp(19px,2.1vw,26px);font-style:italic;line-height:1.26;max-width:24ch;letter-spacing:-.015em}
+
+  /* source and method */
+  .foot{border-top:2px solid var(--ink);margin-top:clamp(34px,4.6vw,58px);padding-top:20px;padding-bottom:50px}
+  .foot-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:clamp(22px,4vw,56px);align-items:start}
+  .foot h2{font-size:clamp(24px,2.4vw,30px);margin:0 0 12px}
+  .foot p{font-size:13.5px;line-height:1.62;color:var(--ink-2);margin:0 0 11px;max-width:62ch}
+  .foot p b{font-weight:700;color:var(--ink)}
+  .foot .note{font-family:var(--mono);font-size:10px;line-height:1.7;color:var(--muted)}
+  .colophon{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 18px;border-top:1px solid var(--rule);margin-top:26px;padding-top:11px;font-family:var(--mono);font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+
+  noscript p{font-family:var(--mono);font-size:12px}
+
+  @keyframes rise{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+  .hero,.sec,.foot{animation:rise .6s cubic-bezier(.2,.7,.2,1) both}
+  .sec:nth-of-type(2){animation-delay:.05s}
+  .sec:nth-of-type(3){animation-delay:.09s}
+  .foot{animation-delay:.12s}
+
+  @media (max-width:900px){
+    .sec-head{grid-template-columns:1fr;gap:9px;align-items:start}
+    .cost-grid,.means-grid,.foot-grid{grid-template-columns:1fr;gap:26px}
+    .hero-foot{flex-direction:column;align-items:flex-start;gap:12px}
+    .meta{justify-content:flex-start;text-align:left;max-width:none}
+    .caption .hint{display:none}
+    .foot{padding-bottom:36px}
+  }
+  @media (max-width:700px){
+    #chart .lbl{font-size:10px}
+    #chart .tick-x{font-size:9.5px}
+    #chart .tick-y{font-size:8.5px}
+  }
+
+  @media (max-width:640px){
+    body{font-size:17px}
+    .mast-sub{display:none}
+    .kicker{font-size:9px;letter-spacing:.13em;gap:9px}
+    .kicker::before{width:26px}
+    .ctl-lab .unit{display:none}
+    .controls{gap:5px 12px;padding:6px 0}
+    .tog{padding:4px 6px;font-size:10px;gap:5px}
+    .tog .sw{width:14px}
+    .focusbar .ctl-lab{margin-left:0}
+    .readout{grid-template-columns:1fr;gap:10px;padding:11px 13px 12px}
+    .ro-head{border-right:0;border-bottom:1px solid var(--rule);padding:0 0 8px;flex-direction:row;align-items:baseline;gap:10px;flex-wrap:wrap}
+    .ro-grid{grid-template-columns:1fr;gap:7px}
+    .ro-item{border-left:0;padding-left:0;display:grid;grid-template-columns:1fr auto;gap:0 10px;align-items:baseline}
+    .ro-item .ro-name{grid-column:1/-1}
+    .ro-unit{display:none}
+    .ro-delta{text-align:right}
+    .bar-row{grid-template-columns:1fr auto;grid-template-areas:"id pct" "bar bar";gap:5px 10px;padding:10px 0}
+    .bar-id{grid-area:id}
+    .bar-track{grid-area:bar}
+    .bar-pct{grid-area:pct}
+    .bar-exact{white-space:normal}
+    .bar-pct{font-size:11.5px}
+    .ret{padding:15px 14px 12px}
+    .ttft-lab{font-size:8.5px;letter-spacing:.1em}
+    .ttft-note{width:100%}
+    .ledger table.data{font-size:10.5px}
+    table.data th,table.data td{padding:6px 5px}
+    table.data thead th{font-size:8.5px}
+    .closer{max-width:100%}
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    html{scroll-behavior:auto}
+    *,*::before,*::after{animation:none !important;transition:none !important}
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#the-tax">Skip to the chart</a>
+
+<header class="masthead">
+  <div class="wrap">
+    <span class="mast-mark">Bench <b>Notes</b></span>
+    <span class="mast-sub">One V100 · four context lengths · one run</span>
+  </div>
+</header>
+
+<main>
+  <section class="hero wrap" aria-labelledby="title">
+    <p class="kicker">An editorial data story · local inference</p>
+    <h1 id="title">The Context <em>Tax</em><span class="stop">.</span></h1>
+    <div class="hero-foot">
+      <p class="lede">A small Q8_0 model on one 16 GB V100 generates <b><span data-f="decFirst">175.3</span> tok/s</b> with <span data-f="ctxFirst">32,768</span> tokens of context in front of it — and <b><span data-f="decLast">59.4</span> tok/s</b> at <span data-f="ctxLast">260,288</span>.</p>
+      <p class="meta"><span>BatchOne</span><span>Q8_0</span><span>Tesla V100 · 16 GB</span><span>One run</span></p>
+    </div>
+  </section>
+
+  <section id="the-tax" class="sec wrap" aria-labelledby="h-tax">
+    <div class="sec-head">
+      <div class="sec-id"><span class="sec-no">01</span><h2 id="h-tax">The tax</h2></div>
+      <p class="standfirst">Throughput against context length, both axes logarithmic. Prefill is the cost of reading; decode the cost of writing.</p>
+    </div>
+
+    <div class="controls">
+      <div class="legend" role="group" aria-label="Chart series — toggle visibility">
+        <span class="ctl-lab">Series<span class="unit"> · tok/s</span></span>
+        <button type="button" class="tog" data-series="prefill" aria-pressed="true" title="Toggle the prefill series"><span class="sw sw-prefill" aria-hidden="true"></span><span class="tog-name">Prefill</span></button>
+        <button type="button" class="tog" data-series="decode" aria-pressed="true" title="Toggle the code decode series"><span class="sw sw-decode" aria-hidden="true"></span><span class="tog-name">Code decode</span></button>
+        <button type="button" class="tog" data-series="prose" aria-pressed="true" title="Toggle the prose decode series"><span class="sw sw-prose" aria-hidden="true"></span><span class="tog-name">Prose decode</span></button>
+      </div>
+      <div class="focusbar" role="group" aria-label="Highlight a context length">
+        <span class="ctl-lab">Context</span>
+        <span id="chips"></span>
+      </div>
+    </div>
+
+    <figure class="figure">
+      <div class="chart-wrap" id="chartWrap">
+        <svg id="chart" role="group" aria-labelledby="chartTitle" aria-describedby="chartDesc"></svg>
+        <div class="tip" id="tip" role="tooltip" aria-hidden="true"></div>
+      </div>
+      <div class="readout" id="readout" aria-live="polite" aria-atomic="true"></div>
+      <figcaption class="caption">
+        <p>Both axes are logarithmic, so a power law plots as a straight line. Every value is drawn from the four embedded rows; nothing is smoothed. Prose decode stays within <span data-f="diffMin">0.1</span>–<span data-f="diffMax">0.6</span> tok/s of code decode, so its line sits directly beneath it.</p>
+        <p class="hint">Tab to a point; ← → walk the series, ↑ ↓ switch series, Enter highlights the context.</p>
+      </figcaption>
+    </figure>
+  </section>
+
+  <section id="cost" class="sec wrap" aria-labelledby="h-cost">
+    <div class="sec-head">
+      <div class="sec-id"><span class="sec-no">02</span><h2 id="h-cost">What it costs</h2></div>
+      <p class="standfirst">A prompt eight times longer does not cost eight times as much. Reading it takes <span data-f="ttftMult">26.2</span> times longer, and writing is two-thirds slower.</p>
+    </div>
+
+    <div class="cost-grid">
+      <div class="copy">
+        <p>The drop is not linear. Decode loses roughly a quarter to a third of its throughput at each doubling of context — <span data-f="decFirst">175.3</span>, then <span data-f="decSecond">121.0</span>, <span data-f="decThird">88.0</span> and <span data-f="decLast">59.4</span> tok/s. Prefill falls faster at the long end, from <span data-f="preFirst">8,476.9</span> tok/s to <span data-f="preLast">2,567.4</span>.</p>
+        <p>Throughput hides the waiting. Reading a full <span data-f="ctxLast">260,288</span>-token prompt from scratch takes <b><span data-f="ttftLast">101.4</span> seconds</b> before the first token, against <span data-f="ttftFirst">3.9</span> seconds at <span data-f="ctxFirst">32,768</span> — <span data-f="ttftMult">26.2</span> times longer. When the prefix cache misses, an agent pays that before every turn.</p>
+
+        <div class="ttft" role="group" aria-label="Time to first token">
+          <p class="ttft-lab">Time to first token · context ÷ prefill</p>
+          <div class="ttft-row">
+            <span class="ttft-val"><span data-f="ttftFirst">3.9</span> s</span>
+            <span class="ttft-arrow" aria-hidden="true">→</span>
+            <span class="ttft-val hi"><span data-f="ttftLast">101.4</span> s</span>
+            <span class="ttft-note">at <span data-f="ctxFirst">32,768</span> → <span data-f="ctxLast">260,288</span> tokens</span>
+          </div>
+          <p class="ttft-sub">A cold 260K prompt waits <span data-f="ttftMult">26.2</span>× longer than a 32K prompt before it writes anything.</p>
+        </div>
+      </div>
+
+      <figure class="ret">
+        <p class="ret-pull">A third of the speed survives at <span data-f="ctxLast">260,288</span> tokens. Two-thirds is the tax.</p>
+        <div id="retBars"></div>
+        <div class="ret-scale"><span>0%</span><span>100% = <span data-f="ctxFirst">32,768</span>-token throughput</span></div>
+        <figcaption>Share of the 32,768-token rate retained at 260,288. The pale track is the throughput the longer context took away.</figcaption>
+      </figure>
+    </div>
+
+    <div class="ledger">
+      <h3>The four rows, unrounded</h3>
+      <table class="data">
+        <caption>All throughputs in tokens per second. context_tokens, prefill_tps, decode_tps, prose_tps — exactly as embedded.</caption>
+        <thead>
+          <tr>
+            <th scope="col">context_tokens</th>
+            <th scope="col">prefill</th>
+            <th scope="col">code decode</th>
+            <th scope="col">prose decode</th>
+          </tr>
+        </thead>
+        <tbody id="dtBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="meaning" class="sec wrap" aria-labelledby="h-meaning">
+    <div class="sec-head">
+      <div class="sec-id"><span class="sec-no">03</span><h2 id="h-meaning">What it means</h2></div>
+      <p class="standfirst">For a local agent, this is a budgeting problem before it is a speed problem.</p>
+    </div>
+
+    <div class="means-grid">
+      <div class="copy">
+        <p>A long window is not free. Every token left in the prompt is read again on the next turn and attended to on every generated token. The bill arrives as latency, and it arrives first: at <span data-f="ctxLast">260,288</span> tokens this machine spends <span data-f="ttftLast">101.4</span> seconds reading before it writes the first word.</p>
+        <p>That is the number an agent feels. The steady-state <span data-f="decLast">59.4</span> tok/s still sounds fast; the minute and a half in front of it does not.</p>
+        <p class="closer">Context is cheap to store and expensive to read.</p>
+      </div>
+      <ol class="num-list">
+        <li><b>Budget the window.</b><span>Retrieve four passages, not forty. Keep the last two turns verbatim and summarize the rest. A smaller working set is the only lever that helps prefill and decode at once.</span></li>
+        <li><b>Compact on a schedule.</b><span>Summarize when the transcript reaches a set share of the window — not when the model starts failing. Whatever you keep is re-read on every turn.</span></li>
+        <li><b>Watch time to first token.</b><span>On this run a cold <span data-f="ctxLast">260,288</span>-token prompt costs <span data-f="ttftLast">101.4</span> s before any output. Tool loops feel that, not the steady-state rate.</span></li>
+        <li><b>Re-measure, don’t extrapolate.</b><span>These four rows are one model, one quantization, one card. Your kernel, cache and batch size will move the curve; the direction is the part to trust.</span></li>
+      </ol>
+    </div>
+  </section>
+</main>
+
+<footer class="foot wrap" id="source">
+  <div class="foot-grid">
+    <div>
+      <div class="sec-id"><span class="sec-no">04</span><h2>Source &amp; method</h2></div>
+      <p><b>Dataset.</b> Four rows, embedded in this page and rendered at runtime. Nothing is fetched, and no value is rounded: the chart, the percentages and the table all read from the same array.</p>
+      <p><b>Setup.</b> One small local model at Q8_0, on a single Tesla V100 16 GB, BatchOne benchmark. <span class="note">context_tokens</span> is the prompt length; <span class="note">prefill_tps</span> is prompt-processing throughput; <span class="note">decode_tps</span> and <span class="note">prose_tps</span> are generation throughput for code and prose prompts.</p>
+      <p><b>Caveat.</b> This is one run on one machine with four context lengths. Values are illustrative for this setup, not a universal law; quantization, attention kernels, batch size and cache behaviour will move the curve.</p>
+    </div>
+    <div>
+      <p><b>Derived numbers.</b> Drops compare <span data-f="ctxLast">260,288</span> with <span data-f="ctxFirst">32,768</span> as (long − short) / short. Time to first token is context_tokens ÷ prefill_tps. Retained share is the same ratio, drawn as a bar. Log–log slopes are least-squares fits to the four points only: prefill <span data-f="slopePre">−0.58</span>, decode <span data-f="slopeDec">−0.52</span>.</p>
+      <p><b>Self-contained.</b> One HTML document, inline CSS and JavaScript, inline SVG, system fonts. No external scripts, stylesheets, fonts, images or network requests of any kind.</p>
+      <p class="note">Benchmark context supplied with the dataset: one small local model, Q8_0, single Tesla V100 16 GB, BatchOne. One run, not a universal law.</p>
+    </div>
+  </div>
+  <div class="colophon">
+    <span>The Context Tax</span>
+    <span>Set in system serif and monospace</span>
+    <span>One file · no network</span>
+  </div>
+</footer>
+
+<noscript><p>This page draws its chart with inline JavaScript from a four-row dataset. Enable JavaScript to read it.</p></noscript>
+
+<script>
+(function(){
+  'use strict';
+
+  /* The dataset, exactly as supplied. */
+  const DATA = [
+    { ctx: 32768,  prefill: 8476.9, decode: 175.3, prose: 175.1 },
+    { ctx: 65536,  prefill: 6409.2, decode: 121.0, prose: 120.5 },
+    { ctx: 131072, prefill: 4190.9, decode: 88.0,  prose: 87.9  },
+    { ctx: 260288, prefill: 2567.4, decode: 59.4,  prose: 58.8  }
+  ];
+
+  const SERIES = [
+    { key: 'prefill', name: 'Prefill',      color: '#b2431b', stroke: 2.6 },
+    { key: 'decode',  name: 'Code decode',  color: '#1a1712', stroke: 2.2 },
+    { key: 'prose',   name: 'Prose decode', color: '#a99e88', stroke: 9   }
+  ];
+
+  const first = DATA[0];
+  const last = DATA[DATA.length - 1];
+
+  const grp = s => s.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const fi = n => grp(String(n));
+  const f1 = n => { const p = n.toFixed(1).split('.'); return grp(p[0]) + '.' + p[1]; };
+  const rel = (v, b) => (v - b) / b * 100;
+  const dstr = v => (v < 0 ? '−' : '+') + Math.abs(v).toFixed(1) + '%';
+  const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
+  const slope = key => {
+    const xs = DATA.map(d => Math.log(d.ctx));
+    const ys = DATA.map(d => Math.log(d[key]));
+    const mx = mean(xs), my = mean(ys);
+    let num = 0, den = 0;
+    for (let i = 0; i < DATA.length; i++) {
+      num += (xs[i] - mx) * (ys[i] - my);
+      den += (xs[i] - mx) * (xs[i] - mx);
+    }
+    return num / den;
+  };
+  const signed = v => v.toFixed(2).replace('-', '−');
+
+  const drops = {
+    prefill: rel(last.prefill, first.prefill),
+    decode: rel(last.decode, first.decode),
+    prose: rel(last.prose, first.prose)
+  };
+  const ttft0 = first.ctx / first.prefill;
+  const ttft3 = last.ctx / last.prefill;
+  const diffs = DATA.map(d => d.decode - d.prose);
+
+  const F = {
+    ctxFirst: fi(first.ctx),
+    ctxLast: fi(last.ctx),
+    preFirst: f1(first.prefill),
+    preLast: f1(last.prefill),
+    decFirst: f1(first.decode),
+    decSecond: f1(DATA[1].decode),
+    decThird: f1(DATA[2].decode),
+    decLast: f1(last.decode),
+    proFirst: f1(first.prose),
+    proLast: f1(last.prose),
+    dropPre: dstr(drops.prefill),
+    dropDec: dstr(drops.decode),
+    dropPro: dstr(drops.prose),
+    retPre: (last.prefill / first.prefill * 100).toFixed(1),
+    retDec: (last.decode / first.decode * 100).toFixed(1),
+    retPro: (last.prose / first.prose * 100).toFixed(1),
+    ttftFirst: ttft0.toFixed(1),
+    ttftLast: ttft3.toFixed(1),
+    ttftMult: (ttft3 / ttft0).toFixed(1),
+    ratioFirst: (first.prefill / first.decode).toFixed(1),
+    ratioLast: (last.prefill / last.decode).toFixed(1),
+    slopePre: signed(slope('prefill')),
+    slopeDec: signed(slope('decode')),
+    diffMin: Math.min.apply(null, diffs).toFixed(1),
+    diffMax: Math.max.apply(null, diffs).toFixed(1)
+  };
+
+  document.querySelectorAll('[data-f]').forEach(el => {
+    const v = F[el.getAttribute('data-f')];
+    if (v !== undefined) el.textContent = v;
+  });
+
+  /* Ledger table */
+  document.getElementById('dtBody').innerHTML = DATA.map(d =>
+    '<tr><th scope="row">' + fi(d.ctx) + '</th><td>' + f1(d.prefill) + '</td><td>' + f1(d.decode) + '</td><td>' + f1(d.prose) + '</td></tr>'
+  ).join('');
+
+  /* Retention bars */
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const barHost = document.getElementById('retBars');
+  barHost.innerHTML = SERIES.map(sr => {
+    const pct = last[sr.key] / first[sr.key] * 100;
+    const fill = sr.key === 'prefill' ? 'var(--accent)' : (sr.key === 'decode' ? 'var(--ink)' : '#9a9080');
+    const label = sr.name + ': from ' + f1(first[sr.key]) + ' down to ' + f1(last[sr.key]) +
+      ' tokens per second, a drop of ' + dstr(rel(last[sr.key], first[sr.key])) +
+      '. ' + pct.toFixed(1) + '% of the ' + fi(first.ctx) + '-token rate remains at ' + fi(last.ctx) + ' tokens.';
+    return '<div class="bar-row" role="img" aria-label="' + label + '">' +
+      '<div class="bar-id"><span class="bar-name">' + sr.name + '</span><span class="bar-exact">' + f1(first[sr.key]) + ' → ' + f1(last[sr.key]) + ' tok/s</span></div>' +
+      '<div class="bar-track"><span class="bar-fill" data-w="' + pct.toFixed(2) + '" style="width:0;background:' + fill + '"></span></div>' +
+      '<div class="bar-pct">' + dstr(rel(last[sr.key], first[sr.key])) + '<small>' + pct.toFixed(1) + '% left</small></div>' +
+      '</div>';
+  }).join('');
+
+  if (reduceMotion) {
+    barHost.querySelectorAll('.bar-fill').forEach(b => { b.style.width = b.getAttribute('data-w') + '%'; });
+  } else {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      barHost.querySelectorAll('.bar-fill').forEach(b => { b.style.width = b.getAttribute('data-w') + '%'; });
+    }));
+  }
+
+  /* Chart */
+  const svg = document.getElementById('chart');
+  const chartWrap = document.getElementById('chartWrap');
+  const tip = document.getElementById('tip');
+  const state = { visible: { prefill: true, decode: true, prose: true }, focus: null };
+  let G = null;
+  let lastWidth = -1;
+
+  const descText = () =>
+    'Log–log line chart of throughput against context length. Prefill falls from ' + f1(first.prefill) +
+    ' tokens per second at ' + fi(first.ctx) + ' tokens to ' + f1(last.prefill) + ' at ' + fi(last.ctx) +
+    '. Code decode falls from ' + f1(first.decode) + ' to ' + f1(last.decode) +
+    '. Prose decode falls from ' + f1(first.prose) + ' to ' + f1(last.prose) + '.';
+
+  function render(){
+    const cw = chartWrap.clientWidth || 900;
+    const narrow = cw < 700;
+    const W = Math.max(272, Math.round(cw));
+    const H = narrow ? 306 : 350;
+    const m = narrow ? { t: 32, r: 16, b: 54, l: 40 } : { t: 38, r: 34, b: 58, l: 64 };
+    const pw = W - m.l - m.r;
+    const ph = H - m.t - m.b;
+    const xa = Math.log10(DATA[0].ctx);
+    const xb = Math.log10(DATA[DATA.length - 1].ctx);
+    const padX = (xb - xa) * 0.09;
+    const lo = xa - padX;
+    const hi = xb + padX;
+    const ylo = Math.log10(35);
+    const yhi = Math.log10(26000);
+    const X = ctx => m.l + ((Math.log10(ctx) - lo) / (hi - lo)) * pw;
+    const Y = v => m.t + ((yhi - Math.log10(v)) / (yhi - ylo)) * ph;
+    G = { W: W, H: H, m: m, pw: pw, ph: ph, X: X, Y: Y, narrow: narrow, band: narrow ? 20 : 28 };
+
+    const out = [];
+    out.push('<title id="chartTitle">Throughput against context length</title>');
+    out.push('<desc id="chartDesc">' + descText() + '</desc>');
+    out.push('<rect class="focus-band" x="0" y="' + m.t + '" width="0" height="' + ph + '" style="display:none"></rect>');
+
+    [50, 100, 200, 500, 1000, 2000, 5000, 10000].forEach(t => {
+      const y = Y(t);
+      out.push('<line class="grid" x1="' + m.l + '" y1="' + y.toFixed(1) + '" x2="' + (m.l + pw) + '" y2="' + y.toFixed(1) + '"></line>');
+      out.push('<text class="tick-y" x="' + (m.l - 9) + '" y="' + (y + 3.4).toFixed(1) + '" text-anchor="end">' + fi(t) + '</text>');
+    });
+
+    out.push('<line class="axis" x1="' + m.l + '" y1="' + m.t + '" x2="' + m.l + '" y2="' + (m.t + ph) + '"></line>');
+    out.push('<line class="axis" x1="' + m.l + '" y1="' + (m.t + ph) + '" x2="' + (m.l + pw) + '" y2="' + (m.t + ph) + '"></line>');
+
+    if (narrow) {
+      out.push('<text class="axis-title" x="' + m.l + '" y="' + (m.t - 14) + '">TOK/S · LOG</text>');
+    } else {
+      out.push('<text class="axis-title" text-anchor="middle" transform="translate(15 ' + (m.t + ph / 2) + ') rotate(-90)">THROUGHPUT · TOK/S · LOG SCALE</text>');
+    }
+
+    DATA.forEach(d => {
+      const x = X(d.ctx).toFixed(1);
+      out.push('<line class="axis-tick" x1="' + x + '" y1="' + (m.t + ph) + '" x2="' + x + '" y2="' + (m.t + ph + 5) + '"></line>');
+      out.push('<text class="tick-x" x="' + x + '" y="' + (m.t + ph + 19) + '" text-anchor="middle">' + fi(d.ctx) + '</text>');
+    });
+    out.push('<text class="axis-title" x="' + m.l + '" y="' + (H - 7) + '">CONTEXT LENGTH · TOKENS · LOG SCALE</text>');
+    out.push('<line class="focus-line" x1="0" y1="' + m.t + '" x2="0" y2="' + (m.t + ph) + '" style="display:none"></line>');
+
+    ['prose', 'decode', 'prefill'].forEach(key => {
+      const meta = SERIES.find(s => s.key === key);
+      out.push('<g class="ser ser-' + key + '">');
+      const pts = DATA.map(d => X(d.ctx).toFixed(1) + ',' + Y(d[key]).toFixed(1));
+      let path = 'M' + pts[0];
+      for (let i = 1; i < pts.length; i++) path += ' L' + pts[i];
+
+      if (key === 'prose') {
+        out.push('<path class="ser-line" d="' + path + '" fill="none" stroke="' + meta.color + '" stroke-width="9" stroke-opacity="0.32"></path>');
+        DATA.forEach(d => {
+          out.push('<circle class="prose-dot" cx="' + X(d.ctx).toFixed(1) + '" cy="' + Y(d[key]).toFixed(1) + '" r="6" stroke="' + meta.color + '"></circle>');
+        });
+      } else {
+        out.push('<path class="ser-line" d="' + path + '" fill="none" stroke="' + meta.color + '" stroke-width="' + meta.stroke + '"></path>');
+        DATA.forEach((d, i) => {
+          const x = X(d.ctx), y = Y(d[key]);
+          if (key === 'prefill') {
+            const edge = narrow && i === DATA.length - 1;
+            const dx = narrow ? (edge ? -8 : 8) : 0;
+            out.push('<text class="lbl" data-i="' + i + '" x="' + (x + dx).toFixed(1) + '" y="' + (y - (narrow ? 9 : 11)).toFixed(1) + '" text-anchor="' + (narrow ? (edge ? 'end' : 'start') : 'middle') + '">' + f1(d[key]) + '</text>');
+          } else {
+            const anchor = i === 0 ? 'start' : 'end';
+            const dx = i === 0 ? 12 : -12;
+            out.push('<text class="lbl lbl-dec" data-i="' + i + '" x="' + (x + dx).toFixed(1) + '" y="' + (y - 8).toFixed(1) + '" text-anchor="' + anchor + '">' + f1(d[key]) + '</text>');
+          }
+        });
+        DATA.forEach((d, i) => {
+          const x = X(d.ctx), y = Y(d[key]);
+          const label = meta.name + ' at ' + fi(d.ctx) + ' tokens: ' + f1(d[key]) + ' tokens per second. Press Enter to highlight this context.';
+          out.push('<g class="pt" data-s="' + key + '" data-i="' + i + '" tabindex="0" role="button" aria-pressed="false" aria-label="' + label + '">' +
+            '<circle class="halo" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="10" fill="none" stroke="' + meta.color + '" stroke-width="2" opacity="0"></circle>' +
+            '<circle class="hit" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="17" fill="transparent"></circle>' +
+            '<circle class="dot" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (key === 'prefill' ? 4.4 : 4) + '" stroke="' + meta.color + '" stroke-width="2"></circle>' +
+            '</g>');
+        });
+      }
+      out.push('</g>');
+    });
+
+    if (!narrow && W >= 1060) {
+      const ax = m.l + pw - 2;
+      out.push('<line class="anno-rule" x1="' + (ax - 28) + '" y1="' + (m.t + 10) + '" x2="' + ax + '" y2="' + (m.t + 10) + '"></line>');
+      out.push('<text class="anno" x="' + ax + '" y="' + (m.t + 33) + '" text-anchor="end">Reading is batched. Writing is serial.</text>');
+      out.push('<text class="anno-sub" x="' + ax + '" y="' + (m.t + 48) + '" text-anchor="end">prefill is ' + F.ratioFirst + '× faster than decode at ' + fi(first.ctx) + ' tokens</text>');
+    }
+
+    out.push('<text class="empty-note" x="' + (m.l + pw / 2) + '" y="' + (m.t + ph / 2) + '" text-anchor="middle">All three series are hidden — use the legend above to bring one back.</text>');
+
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    svg.setAttribute('width', W);
+    svg.setAttribute('height', H);
+    svg.innerHTML = out.join('');
+    lastWidth = Math.round(chartWrap.clientWidth);
+    hideTip();
+    applyFocus();
+    applyVisibility();
+  }
+
+  function showTip(p){
+    if (!G) return;
+    const i = +p.getAttribute('data-i');
+    const key = p.getAttribute('data-s');
+    const row = DATA[i];
+    const x = G.X(row.ctx), y = G.Y(row[key]);
+    const rows = SERIES.map(sr => {
+      const on = state.visible[sr.key];
+      return '<div class="tip-row' + (on ? '' : ' is-off') + '">' +
+        '<span class="tip-name"><span class="sw sw-' + sr.key + '" aria-hidden="true"></span>' + sr.name + '</span>' +
+        '<span class="tip-val">' + f1(row[sr.key]) + '<span> tok/s</span></span>' +
+        '</div>';
+    }).join('');
+    const foot = i === 0 ? 'baseline at ' + fi(first.ctx) + ' tokens' : dstr(rel(row[key], first[key])) + ' vs ' + fi(first.ctx);
+    tip.innerHTML = '<p class="tip-ctx">' + fi(row.ctx) + ' tokens</p>' + rows + '<p class="tip-foot">' + foot + '</p>';
+    tip.classList.add('is-on');
+    tip.setAttribute('aria-hidden', 'false');
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    let left = x + 20;
+    if (left + tw > G.W - 6) left = x - 20 - tw;
+    if (left < 6) left = 6;
+    let top = y - th / 2;
+    top = Math.max(8, Math.min(top, G.H - th - 8));
+    tip.style.left = Math.round(left) + 'px';
+    tip.style.top = Math.round(top) + 'px';
+  }
+
+  function hideTip(){
+    tip.classList.remove('is-on');
+    tip.setAttribute('aria-hidden', 'true');
+  }
+
+  function applyFocus(){
+    if (!G) return;
+    const band = svg.querySelector('.focus-band');
+    const line = svg.querySelector('.focus-line');
+    if (band && line) {
+      if (state.focus == null) {
+        band.style.display = 'none';
+        line.style.display = 'none';
+        svg.classList.remove('focus-mode');
+      } else {
+        const x = G.X(state.focus);
+        const a = Math.max(G.m.l, x - G.band);
+        const b = Math.min(G.m.l + G.pw, x + G.band);
+        band.setAttribute('x', a.toFixed(1));
+        band.setAttribute('width', (b - a).toFixed(1));
+        band.style.display = '';
+        line.setAttribute('x1', x.toFixed(1));
+        line.setAttribute('x2', x.toFixed(1));
+        line.style.display = '';
+        svg.classList.add('focus-mode');
+      }
+    }
+    svg.querySelectorAll('.pt').forEach(p => {
+      const on = state.focus != null && DATA[+p.getAttribute('data-i')].ctx === state.focus;
+      p.classList.toggle('is-focus', on);
+      p.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    svg.querySelectorAll('.lbl').forEach(l => {
+      const on = state.focus != null && DATA[+l.getAttribute('data-i')].ctx === state.focus;
+      l.classList.toggle('is-focus', on);
+    });
+  }
+
+  function updateReadout(){
+    const host = document.getElementById('readout');
+    const row = state.focus == null ? null : DATA.find(d => d.ctx === state.focus);
+    const head = row
+      ? '<span class="ro-lab">Highlighted context</span><b>' + fi(row.ctx) + ' tokens</b>'
+      : '<span class="ro-lab">All four rows</span><b>' + fi(first.ctx) + ' → ' + fi(last.ctx) + ' tokens</b>';
+    const items = SERIES.map(sr => {
+      const on = state.visible[sr.key];
+      const val = row ? f1(row[sr.key]) : f1(first[sr.key]) + ' → ' + f1(last[sr.key]);
+      const delta = row
+        ? (row.ctx === first.ctx ? 'baseline' : dstr(rel(row[sr.key], first[sr.key])))
+        : dstr(rel(last[sr.key], first[sr.key]));
+      return '<div class="ro-item' + (on ? '' : ' is-off') + '">' +
+        '<span class="ro-name"><span class="sw sw-' + sr.key + '" aria-hidden="true"></span>' + sr.name + '</span>' +
+        '<span class="ro-val">' + val + '<span class="ro-unit"> tok/s</span></span>' +
+        '<span class="ro-delta">' + delta + '</span></div>';
+    }).join('');
+    host.innerHTML = '<div class="ro-head">' + head + '</div><div class="ro-grid">' + items + '</div>';
+  }
+
+  function updateChips(){
+    document.querySelectorAll('.chip').forEach(c => {
+      const v = c.getAttribute('data-ctx');
+      const on = v === 'all' ? state.focus == null : Number(v) === state.focus;
+      c.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  function setFocus(ctx){
+    state.focus = ctx;
+    updateChips();
+    applyFocus();
+    updateReadout();
+  }
+
+  function applyVisibility(){
+    let any = false;
+    SERIES.forEach(sr => {
+      const on = !!state.visible[sr.key];
+      if (on) any = true;
+      svg.classList.toggle('off-' + sr.key, !on);
+      const b = document.querySelector('.tog[data-series="' + sr.key + '"]');
+      if (b) b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    svg.classList.toggle('all-off', !any);
+    if (!any) hideTip();
+    updateReadout();
+  }
+
+  /* chips, from the data */
+  document.getElementById('chips').innerHTML =
+    '<button type="button" class="chip" data-ctx="all" aria-pressed="true">All</button>' +
+    DATA.map((d, i) => {
+      const cls = i === DATA.length - 1 ? 'chip chip-hot' : 'chip';
+      return '<button type="button" class="' + cls + '" data-ctx="' + d.ctx + '" aria-pressed="false" title="Highlight this context">' + fi(d.ctx) + '</button>';
+    }).join('');
+
+  document.querySelectorAll('.chip').forEach(c => {
+    c.addEventListener('click', () => {
+      const v = c.getAttribute('data-ctx');
+      setFocus(v === 'all' ? null : Number(v));
+      hideTip();
+    });
+  });
+
+  document.querySelectorAll('.tog').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const k = btn.getAttribute('data-series');
+      state.visible[k] = !state.visible[k];
+      applyVisibility();
+      hideTip();
+    });
+  });
+
+  svg.addEventListener('pointerover', e => {
+    const p = e.target.closest ? e.target.closest('.pt') : null;
+    if (p) showTip(p);
+  });
+  svg.addEventListener('pointerout', e => {
+    const p = e.target.closest ? e.target.closest('.pt') : null;
+    if (p && !p.contains(e.relatedTarget)) hideTip();
+  });
+  svg.addEventListener('focusin', e => {
+    const p = e.target.closest ? e.target.closest('.pt') : null;
+    if (p) showTip(p);
+  });
+  svg.addEventListener('focusout', e => {
+    if (e.target.closest && e.target.closest('.pt')) hideTip();
+  });
+  svg.addEventListener('click', e => {
+    const p = e.target.closest ? e.target.closest('.pt') : null;
+    if (!p) return;
+    const ctx = DATA[+p.getAttribute('data-i')].ctx;
+    setFocus(state.focus === ctx ? null : ctx);
+  });
+  svg.addEventListener('keydown', e => {
+    const p = e.target.closest ? e.target.closest('.pt') : null;
+    if (!p) return;
+    const i = +p.getAttribute('data-i');
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+      e.preventDefault();
+      const ctx = DATA[i].ctx;
+      setFocus(state.focus === ctx ? null : ctx);
+      return;
+    }
+    if (e.key === 'Escape') { setFocus(null); return; }
+    let next = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      const ni = Math.max(0, Math.min(DATA.length - 1, i + (e.key === 'ArrowRight' ? 1 : -1)));
+      next = svg.querySelector('.pt[data-s="' + p.getAttribute('data-s') + '"][data-i="' + ni + '"]');
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      const order = ['prefill', 'decode'].filter(k => state.visible[k]);
+      if (order.length > 1) {
+        const cur = order.indexOf(p.getAttribute('data-s'));
+        const nk = order[(cur + (e.key === 'ArrowDown' ? 1 : order.length - 1)) % order.length];
+        next = svg.querySelector('.pt[data-s="' + nk + '"][data-i="' + i + '"]');
+      }
+    }
+    if (next) {
+      e.preventDefault();
+      next.focus();
+    }
+  });
+
+  /* resize */
+  function sizeCheck(){
+    const w = Math.round(chartWrap.clientWidth);
+    if (w === lastWidth) return;
+    render();
+  }
+  let roTimer = 0;
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(() => {
+      clearTimeout(roTimer);
+      roTimer = setTimeout(sizeCheck, 90);
+    });
+    ro.observe(chartWrap);
+  } else {
+    window.addEventListener('resize', () => {
+      clearTimeout(roTimer);
+      roTimer = setTimeout(sizeCheck, 120);
+    });
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>

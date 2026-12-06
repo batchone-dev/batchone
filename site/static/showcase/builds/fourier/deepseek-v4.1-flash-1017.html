@@ -1,0 +1,2020 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Circles into Waves — an explorable Fourier series</title>
+<meta name="description" content="An interactive visual essay: rebuild a repeating waveform from a chain of rotating circles. Draw a wave, add harmonics, and watch the error shrink.">
+<meta name="theme-color" content="#f2efe6">
+<link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABZklEQVR42u3avQ3CMBCG4VsAwXaswAaswAjUdPQR2zAFAwRRJLKi2PHP2T6Rt3BHuPseRVF8jhxOx3HPSwAAAAAAAAAAAAAAAAAAAAAAoO5638/z+nsAN2zs+guAnOA9IaRm+FbXdgfQbL41hFgK3wNBLD/VWyAUA9xew3h5PFeXJoI5gF/wafkANCBq3wVSO7x1hCSAKYwbPub3GhDdAZbhU5rRQKh1F0hqgNTwNRCaAiybLm2iBKE5wFqzGk3kInQDqNGEeYBQ+NwmPsN1XjkIJfV9dSTlAm2AVITc+qEaZgBiEHLqb/2/WHgSxyJohzcDENtsSu1YVLG0O9t6WYqpnfrCJda2p6EAW7Vz3jbF4pBibRMVqluy6RKLQwrfHsTdgWptu8X6AYcbfmv+0HQi1AphqlFr9CaW53W+GlrzRqbCnAtwMsTZIKfDfB/AFyJ8IwQAAAAAAAAAAAAAAAAAALA7gC+aiw9FbOz37QAAAABJRU5ErkJggg==">
+<style>
+:root{
+  --paper:#f2efe6;
+  --paper-2:#e9e5d8;
+  --paper-3:#dfdacb;
+  --ink:#191c18;
+  --ink-2:#555a51;
+  --ink-3:#696d62;
+  --rule:#d2ccbc;
+  --warm:#e8a05b;
+  --warm-bright:#f2b97e;
+  --warm-ink:#9a571f;
+  --cool:#79bcc5;
+  --cool-deep:#2e7d88;
+  --stage:#0d100f;
+  --stage-2:#121714;
+  --stage-ink:#eae6da;
+  --stage-mut:#969c92;
+  --stage-rule:rgba(234,230,218,.13);
+  --mono:ui-monospace,"SFMono-Regular","Cascadia Mono","Segoe UI Mono",Consolas,"Liberation Mono",monospace;
+  --serif:Georgia,"Iowan Old Style","Palatino Linotype","Book Antiqua","Times New Roman",serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--serif);font-size:16px;line-height:1.6;
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+}
+::selection{background:var(--warm);color:var(--ink)}
+a{color:inherit}
+button{font-family:inherit;color:inherit}
+svg{display:block}
+.wrap{width:min(1320px,calc(100% - clamp(28px,5vw,64px)));margin-inline:auto}
+.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+:focus-visible{outline:2px solid var(--warm-ink);outline-offset:3px}
+.skip-link{position:fixed;left:16px;top:-64px;z-index:100;background:var(--ink);color:var(--paper);padding:10px 14px;font:11px var(--mono);letter-spacing:.04em;text-decoration:none;border-radius:2px;transition:top .18s ease}
+.skip-link:focus{top:12px}
+
+/* ---------- masthead ---------- */
+.site-head{position:sticky;top:0;z-index:40;background:rgba(242,239,230,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--rule)}
+.head-row{height:62px;display:flex;align-items:center;justify-content:space-between;gap:24px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;font-size:17px;letter-spacing:-.012em;white-space:nowrap}
+.brand-mark{width:27px;height:27px;color:var(--ink);flex:none}
+.brand-mark .warm{stroke:var(--warm-ink)}
+.site-nav{display:flex;gap:26px;font:10px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase}
+.site-nav a{text-decoration:none;color:var(--ink-2);padding:7px 0;border-bottom:1px solid transparent;transition:color .18s,border-color .18s}
+.site-nav a span{color:var(--ink-3);margin-right:5px}
+.site-nav a:hover{color:var(--ink);border-bottom-color:var(--warm-ink)}
+.head-meta{font:9px var(--mono);letter-spacing:.15em;color:var(--ink-3);white-space:nowrap}
+
+/* ---------- hero ---------- */
+.hero{display:grid;grid-template-columns:minmax(280px,.78fr) minmax(0,1.9fr);gap:clamp(28px,4.5vw,64px);padding-top:clamp(28px,3.2vw,48px);padding-bottom:26px;align-items:stretch}
+.hero-copy{display:flex;flex-direction:column;align-items:flex-start;min-width:0;padding-top:8px}
+.kicker{display:flex;align-items:center;gap:10px;margin:0 0 24px;font:9.5px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--ink-3)}
+.kicker-rule{width:26px;height:1px;background:var(--warm-ink);flex:none}
+h1{margin:0;font-family:var(--serif);font-weight:400;font-size:clamp(44px,4.55vw,66px);line-height:.94;letter-spacing:-.035em;color:var(--ink)}
+.h1-a{display:block}
+.h1-b{display:block;white-space:nowrap}
+.h1-b em{font-style:italic;color:var(--ink-2)}
+.h1-b i{font-style:normal;color:var(--warm-ink)}
+.lede{margin:24px 0 0;max-width:33ch;font-size:17.5px;line-height:1.62;color:var(--ink-2)}
+.legend-list{list-style:none;margin:28px 0 0;padding:0;display:grid;gap:9px;font-family:var(--mono);font-size:9.5px;color:var(--ink-3)}
+.legend-list li{display:grid;grid-template-columns:25px 88px 1fr;align-items:center;gap:9px}
+.lg-swatch{display:block;width:24px}
+.swatch.target{height:2px;background:repeating-linear-gradient(90deg,var(--cool-deep) 0 4px,transparent 4px 7px)}
+.swatch.recon{height:2px;background:var(--warm-ink)}
+.swatch.gap{height:10px;border-bottom:1px solid rgba(46,125,136,.28);background:repeating-linear-gradient(90deg,rgba(46,125,136,.58) 0 1px,transparent 1px 3px)}
+.lg-k{font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink)}
+.lg-d{font-family:var(--sans);font-size:11px;letter-spacing:0;line-height:1.35;color:var(--ink-3)}
+.read-cue{display:inline-flex;align-items:center;gap:8px;margin-top:32px;padding-bottom:5px;font:9.5px var(--mono);letter-spacing:.13em;text-transform:uppercase;color:var(--ink-2);text-decoration:none;border-bottom:1px solid var(--rule);transition:color .18s,border-color .18s}
+.read-cue span{color:var(--warm-ink);font-size:14px;line-height:1}
+.read-cue:hover{color:var(--ink);border-color:var(--warm-ink)}
+.toc{margin-top:auto;width:100%;padding-top:26px;border-top:1px solid var(--rule)}
+.toc-label{margin:0;font:9px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--ink-3)}
+.toc ol{list-style:none;margin:8px 0 0;padding:0}
+.toc li{border-bottom:1px solid var(--rule)}
+.toc li:last-child{border-bottom:0}
+.toc a{display:flex;align-items:baseline;gap:12px;padding:9px 0;text-decoration:none;color:var(--ink-2);transition:color .18s}
+.toc a .num{font:8.5px var(--mono);letter-spacing:.08em;color:var(--ink-3);width:18px;flex:none}
+.toc a .name{font-size:15.5px;letter-spacing:-.01em}
+.toc a .arrow{margin-left:auto;font:11px var(--mono);color:var(--ink-3);transition:transform .18s,color .18s}
+.toc a:hover{color:var(--ink)}
+.toc a:hover .arrow{transform:translateX(3px);color:var(--warm-ink)}
+
+.hero-stage{min-width:0}
+
+/* ---------- stage ---------- */
+.stage{margin:0;background:var(--stage);color:var(--stage-ink);border:1px solid #080b09;border-bottom:0;border-radius:2px 2px 0 0;overflow:hidden;scroll-margin-top:78px}
+.stage-bar{height:44px;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 15px;border-bottom:1px solid var(--stage-rule);background:linear-gradient(180deg,#121714,#0f1311)}
+.stage-id{display:flex;align-items:center;gap:8px;min-width:0;font:8.5px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--stage-mut)}
+.engine-dot{width:6px;height:6px;flex:none;border-radius:50%;background:var(--warm);box-shadow:0 0 0 3px rgba(232,160,91,.13);transition:background .3s,box-shadow .3s}
+.stage.is-paused .engine-dot{background:#5e655d;box-shadow:none}
+.engine{white-space:nowrap}
+.slash{color:#4b534c}
+.target-name{color:var(--stage-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stage-stats{display:flex;align-items:center;gap:16px;white-space:nowrap;font:8.5px var(--mono);letter-spacing:.05em;color:var(--stage-mut)}
+.stat .k{color:#858c82;margin-right:5px;text-transform:uppercase;letter-spacing:.1em}
+.stat.live-x .k{text-transform:none;letter-spacing:.02em}
+.stat b{display:inline-block;color:var(--stage-ink);font-weight:400;font-variant-numeric:tabular-nums;letter-spacing:0}
+.stat .dim{color:#7d847a;margin-left:1px}
+.stat.live-x b{min-width:5.2em;text-align:right}
+.stat .n-val{min-width:1.6ch;text-align:right}
+.stat .err-val{min-width:4.3ch;text-align:right}
+
+.canvas-wrap{position:relative;height:480px;background:var(--stage)}
+#stageCanvas{display:block;width:100%;height:100%;touch-action:manipulation;outline:none}
+#stageCanvas:focus-visible{outline:2px solid rgba(232,160,91,.9);outline-offset:-4px}
+.stage-legend{position:absolute;top:13px;right:16px;z-index:3;display:flex;gap:14px;pointer-events:none;font:8px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--stage-mut)}
+.stage-legend .sl{display:inline-flex;align-items:center;gap:6px}
+.stage-legend .sl::before{content:"";display:block;width:16px;height:2px;background:var(--warm)}
+.stage-legend .target::before{height:0;background:none;border-top:1px dashed var(--cool)}
+.draw-surface{position:absolute;z-index:2;width:0;height:0;touch-action:none;cursor:crosshair;border-radius:1px}
+.draw-surface:hover{box-shadow:inset 0 0 0 1px rgba(234,230,218,.06)}
+.draw-hint{position:absolute;top:9px;right:9px;display:inline-flex;align-items:center;gap:5px;padding:4px 7px;border:1px solid rgba(234,230,218,.16);border-radius:1px;background:rgba(13,16,15,.72);backdrop-filter:blur(4px);color:#a6aca2;font:7.5px var(--mono);letter-spacing:.12em;text-transform:uppercase;pointer-events:none;transition:opacity .18s}
+.draw-hint svg{width:9px;height:9px;flex:none}
+.draw-surface.drawing .draw-hint{opacity:.22}
+.draw-surface.drawing{cursor:crosshair}
+
+/* ---------- console ---------- */
+.console{display:grid;grid-template-columns:1.02fr 1.04fr 1.18fr;gap:22px;padding:18px 20px;background:var(--paper-2);border:1px solid var(--rule);border-top:1px solid #1a1f1a;border-radius:0 0 2px 2px}
+.console-group{min-width:0;display:flex;flex-direction:column;gap:13px}
+.group-head{display:flex;align-items:flex-end;justify-content:space-between;gap:8px}
+.group-head.compact{align-items:center}
+.ctrl-label{font:8.5px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--ink-3)}
+.big-value{font:24px/.9 var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.05em;color:var(--ink)}
+.big-value::after{content:" / 40";font-size:8px;letter-spacing:.04em;color:var(--ink-3)}
+.small-value{font:10px var(--mono);font-variant-numeric:tabular-nums;color:var(--ink-2)}
+.range{--fill:var(--warm-ink);--p:29%;-webkit-appearance:none;appearance:none;display:block;width:100%;height:16px;margin:0;padding:0;background:transparent;cursor:pointer}
+.range::-webkit-slider-runnable-track{height:2px;border-radius:2px;background:linear-gradient(90deg,var(--fill) 0 var(--p),var(--rule) var(--p) 100%)}
+.range::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;margin-top:-4.5px;border-radius:50%;border:2px solid var(--ink);background:var(--paper);box-shadow:0 0 0 1px var(--paper);transition:background .15s}
+.range:hover::-webkit-slider-thumb{background:var(--warm)}
+.range:focus-visible{outline:none}
+.range:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 2px var(--paper),0 0 0 4px var(--warm-ink)}
+.range::-moz-range-track{height:2px;border-radius:2px;background:var(--rule)}
+.range::-moz-range-progress{height:2px;border-radius:2px;background:var(--fill)}
+.range::-moz-range-thumb{width:7px;height:7px;border:2px solid var(--ink);background:var(--paper);border-radius:50%}
+.range:focus-visible::-moz-range-thumb{box-shadow:0 0 0 2px var(--paper),0 0 0 4px var(--warm-ink)}
+#speedRange{--fill:var(--ink-3)}
+.ticks{display:flex;justify-content:space-between;margin-top:-7px;padding:0 1px;font:7.5px var(--mono);color:var(--ink-3)}
+.shape-block{display:flex;flex-direction:column;gap:6px;margin-top:1px}
+.shape-buttons{display:flex;flex-wrap:wrap;gap:4px}
+.shape-btn,.toggle{font:8.5px var(--mono);letter-spacing:.07em;text-transform:uppercase;background:transparent;border:1px solid var(--rule);border-radius:1px;padding:6px 8px;color:var(--ink-2);cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.shape-btn:hover,.toggle:hover{border-color:var(--ink-3);color:var(--ink)}
+.shape-btn[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.transport-row{display:flex;align-items:flex-start;gap:14px}
+.play-btn{width:42px;height:42px;flex:none;display:grid;place-items:center;padding:0;border-radius:50%;border:1px solid var(--ink);background:var(--ink);color:var(--paper);cursor:pointer;transition:background .2s,color .2s,border-color .2s}
+.play-btn svg{width:13px;height:13px;display:block}
+.play-btn .i-play{display:none}
+.play-btn:not(.is-playing){background:var(--warm);border-color:var(--warm-ink);color:var(--ink)}
+.play-btn:not(.is-playing) .i-play{display:block}
+.play-btn:not(.is-playing) .i-pause{display:none}
+.play-btn:hover{background:var(--ink-2);border-color:var(--ink-2)}
+.play-btn:not(.is-playing):hover{background:var(--warm-bright);border-color:var(--warm-ink)}
+.speed-block{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.micro{margin:0;font:7.5px var(--mono);letter-spacing:.04em;color:var(--ink-3)}
+.layer-block{display:flex;flex-direction:column;gap:6px}
+.toggles{display:flex;flex-wrap:wrap;gap:4px}
+.toggle{display:inline-flex;align-items:center;gap:6px;padding:5px 7px}
+.toggle i{width:5px;height:5px;flex:none;border-radius:50%;border:1px solid var(--ink-3);transition:background .15s,border-color .15s}
+.toggle[aria-pressed="true"]{border-color:var(--ink-3);background:var(--paper);color:var(--ink)}
+.toggle[aria-pressed="true"] i{background:var(--warm-ink);border-color:var(--warm-ink)}
+.motion-note{margin:0;padding-top:7px;border-top:1px dashed var(--rule);font:8px/1.5 var(--mono);color:var(--warm-ink)}
+.formula-card{display:flex;flex-direction:column;justify-content:space-between;gap:9px;min-height:130px;padding:13px 15px;border-radius:2px;background:var(--stage);color:var(--stage-ink)}
+.formula-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.formula-card .ctrl-label{color:#7d847a}
+.formula-badge{font:8.5px var(--mono);letter-spacing:.08em;color:#7d847a}
+.formula-badge b{color:var(--warm);font-weight:400}
+.formula-eq{display:flex;flex-wrap:wrap;align-items:center;gap:.16em .2em;font-family:var(--serif);font-size:17px;line-height:1.22;color:var(--stage-ink)}
+.formula-eq .fx{font-style:italic}
+.formula-eq .fop{color:#7e857b}
+.formula-eq sub{font-size:.56em;line-height:0}
+.fsum{display:inline-flex;align-items:center;gap:1px;white-space:nowrap}
+.fsum .sig{font-size:25px;line-height:1;color:var(--stage-ink)}
+.fsum-lim{display:flex;flex-direction:column;justify-content:center;font:7.5px/1.25 var(--mono);color:#848b81;margin-left:1px}
+.fsum-lim .sup-n{color:var(--warm);font-size:8.5px}
+.fterm{white-space:nowrap}
+.formula-foot{display:flex;gap:15px;font:8px var(--mono);letter-spacing:.04em;color:#81887e;border-top:1px solid var(--stage-rule);padding-top:7px}
+.formula-foot b{color:var(--stage-ink);font-weight:400;font-variant-numeric:tabular-nums;letter-spacing:0}
+.keys-strip{display:flex;flex-wrap:wrap;align-items:center;gap:7px 15px;margin-top:8px;padding-top:9px;border-top:1px solid var(--rule);font:8px var(--mono);letter-spacing:.05em;color:var(--ink-3)}
+.ks-label{letter-spacing:.15em;text-transform:uppercase;color:var(--ink-2)}
+.keys-strip span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+kbd{font:7.5px var(--mono);line-height:1;color:var(--ink-2);background:var(--paper);border:1px solid var(--rule);border-radius:2px;padding:2px 4px}
+
+/* ---------- chapters ---------- */
+.chapters{margin-top:clamp(62px,8vw,104px)}
+.chapter{padding:clamp(42px,5.5vw,70px) 0;border-top:1px solid var(--ink);scroll-margin-top:82px}
+.chapter:first-child{border-top-color:var(--rule)}
+.chapter-head{display:grid;grid-template-columns:52px minmax(0,7fr) minmax(238px,4fr);gap:clamp(16px,2.4vw,30px);align-items:end;margin-bottom:clamp(30px,4vw,46px)}
+.chapter-num{font-family:var(--serif);font-style:italic;font-size:32px;line-height:1;color:var(--ink-3);letter-spacing:-.03em;padding-top:3px}
+.chapter-title{min-width:0}
+.eyebrow{margin:0 0 9px;font:9px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--ink-3)}
+.chapter-title h2{margin:0;max-width:19ch;font-family:var(--serif);font-weight:400;font-size:clamp(32px,3.5vw,47px);line-height:1.04;letter-spacing:-.026em}
+.chapter-standfirst{margin:0 0 4px;max-width:34ch;justify-self:end;text-align:right;font-family:var(--serif);font-style:italic;font-size:15px;line-height:1.5;color:var(--ink-2)}
+.chapter-body{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(28px,4.5vw,54px);align-items:start}
+.chapter-body.flip{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
+.chapter-body .prose{max-width:46ch;font-size:16.5px;line-height:1.72;color:var(--ink-2)}
+.chapter-body.flip .prose{grid-column:2;grid-row:1}
+.chapter-body.flip .plate{grid-column:1;grid-row:1}
+.chapter-body .plate{grid-column:2;grid-row:1}
+.chapter-body.flip .prose{grid-column:2}
+.prose p{margin:0 0 1.02em}
+.prose p:last-child{margin-bottom:0}
+.prose em{font-style:italic;color:var(--ink)}
+.prose .first::first-letter{float:left;font-family:var(--serif);font-size:52px;line-height:.8;padding:7px 8px 0 0;color:var(--warm-ink)}
+.note{display:block;max-width:42ch;margin-top:24px;padding:3px 0 3px 13px;border-left:1px solid var(--warm);font:9px/1.7 var(--mono);letter-spacing:.025em;color:var(--ink-2)}
+.note b{display:block;margin-bottom:3px;font-size:8px;font-weight:400;letter-spacing:.13em;text-transform:uppercase;color:var(--ink)}
+.pull{margin:28px 0 0;padding:16px 0 0;border-top:1px solid var(--rule);font-family:var(--serif);font-style:italic;font-size:20px;line-height:1.4;letter-spacing:-.012em;color:var(--ink)}
+.pull span{display:block;margin-top:9px;font:8px var(--mono);font-style:normal;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3)}
+.plate{margin:0;background:var(--stage);color:var(--stage-ink);border:1px solid #080b09;border-radius:2px;overflow:hidden}
+.plate-bar{height:36px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 14px;border-bottom:1px solid var(--stage-rule);font:8px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:#858c82}
+.plate-state{display:inline-flex;align-items:center;gap:6px;color:#a2a89e;letter-spacing:.1em}
+.plate-state::before{content:"";width:4px;height:4px;border-radius:50%;background:var(--warm)}
+.plate-state.paused::before{background:#5c635b}
+.plate-quiet{color:#7d847a;letter-spacing:.1em}
+.plate-one canvas{display:block;width:100%;height:252px;background:var(--stage)}
+.plate-readouts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--stage-rule)}
+.readout{min-width:0;padding:10px 13px 12px;border-right:1px solid var(--stage-rule)}
+.readout:last-child{border-right:0}
+.readout .rk{display:flex;align-items:center;gap:5px;margin-bottom:5px;font:7.5px var(--mono);letter-spacing:.06em;text-transform:none;color:#7d847a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.readout .rv{font:15px/1 var(--mono);letter-spacing:-.03em;color:var(--stage-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.readout .rv small{font:8px var(--mono);letter-spacing:0;color:#7d847a;margin-left:2px}
+.readout > small{font:8px var(--mono);letter-spacing:0;color:#7d847a;margin-left:2px}
+.rd{width:4px;height:4px;flex:none;border-radius:50%}
+.rd.warm{background:var(--warm)}
+.rd.cool{background:var(--cool)}
+.spec-wrap{padding:14px 14px 0}
+.spec-bars{position:relative;display:flex;align-items:flex-end;gap:2px;height:190px;margin-top:14px;border-bottom:1px solid rgba(234,230,218,.28);isolation:isolate}
+.spec-bars::before{content:"";position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(to top,transparent 0 calc(25% - 1px),rgba(234,230,218,.065) calc(25% - 1px) 25%)}
+.spec-bars .bar{flex:1 1 0;min-width:0;min-height:2px;background:rgba(234,230,218,.13);transition:height .35s ease,background .35s ease}
+.spec-bars .bar.on{background:linear-gradient(to top,rgba(232,160,91,.28),rgba(232,160,91,.95))}
+.spec-bars .n-mark{position:absolute;top:-7px;bottom:0;width:1px;background:rgba(232,160,91,.55);pointer-events:none;z-index:2}
+.spec-axis{display:flex;justify-content:space-between;padding:5px 14px 0;font:7.5px var(--mono);color:#7d847a}
+.spec-wrap .plate-readouts{margin:12px -14px 0;grid-template-columns:repeat(4,minmax(0,1fr))}
+.plate-error .chart{display:block;width:100%;height:228px;background:var(--stage)}
+.chart .grid-line{stroke:rgba(234,230,218,.10);stroke-width:1;shape-rendering:crispEdges}
+.chart .ax{font-family:var(--mono);font-size:8px;fill:#7d847a;letter-spacing:.02em}
+.chart .curve-rms{fill:none;stroke:var(--warm);stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.chart .curve-peak{fill:none;stroke:var(--cool);stroke-width:1.2;stroke-dasharray:3 4;stroke-linejoin:round;stroke-linecap:round}
+.chart .marker{stroke:rgba(232,160,91,.38);stroke-width:1;stroke-dasharray:2 4}
+.chart .dot-rms{fill:var(--warm);stroke:#0d100f;stroke-width:2}
+.chart .dot-peak{fill:var(--cool);stroke:#0d100f;stroke-width:2}
+.plate-error .plate-readouts{grid-template-columns:repeat(3,minmax(0,1fr))}
+
+/* ---------- footer ---------- */
+.site-foot{margin-top:clamp(58px,8vw,96px);padding:clamp(40px,6vw,68px) 0 28px;background:var(--stage);color:var(--stage-ink);border-top:1px solid #080b09}
+.foot-top{display:flex;align-items:flex-end;justify-content:space-between;gap:28px;padding-bottom:26px;border-bottom:1px solid var(--stage-rule)}
+.foot-title{margin:0;font-family:var(--serif);font-weight:400;font-size:clamp(30px,3.4vw,46px);line-height:1;letter-spacing:-.028em}
+.foot-title i{font-style:normal;color:var(--warm)}
+.foot-top p{margin:9px 0 0;max-width:42ch;font-family:var(--sans);font-size:12px;line-height:1.6;color:#959b91}
+.site-foot .read-cue{display:inline-flex}
+.foot-cols{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:clamp(24px,5vw,64px);padding:26px 0 32px;border-bottom:1px solid var(--stage-rule)}
+.foot-cols h3{margin:0 0 11px;font:8px var(--mono);font-weight:400;letter-spacing:.16em;text-transform:uppercase;color:#7d847a}
+.foot-cols p{margin:0;max-width:48ch;font-family:var(--sans);font-size:11.5px;line-height:1.7;color:#a3a99f}
+.foot-cols p b{color:var(--stage-ink);font-weight:400}
+.key-list{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font:9px var(--mono);color:#9ba197}
+.key-list dt{color:var(--stage-ink);white-space:nowrap}
+.key-list dd{margin:0;color:#858c82}
+.site-foot kbd{background:#151a17;border-color:#2b322c;color:#d6d2c7}
+.stage-key{display:grid;gap:7px;margin:0;font:9px var(--mono);color:#9ba197}
+.stage-key span{display:flex;align-items:center;gap:7px}
+.stage-key i{width:18px;height:2px;flex:none;background:var(--warm)}
+.stage-key .target i{height:0;background:none;border-top:1px dashed var(--cool)}
+.stage-key .gap i{height:8px;background:repeating-linear-gradient(90deg,rgba(121,188,197,.6) 0 1px,transparent 1px 3px)}
+.foot-bottom{display:flex;align-items:baseline;justify-content:space-between;gap:20px;padding-top:20px;font:8px var(--mono);letter-spacing:.08em;color:#858c82}
+.foot-bottom a{color:#a3a99f;text-decoration:none;border-bottom:1px solid #333a33;padding-bottom:3px;transition:color .18s,border-color .18s}
+.foot-bottom a:hover{color:var(--stage-ink);border-color:var(--stage-mut)}
+
+/* ---------- responsive ---------- */
+@media (max-width:1180px){
+  .hero{grid-template-columns:1fr;gap:30px}
+  .hero-copy{max-width:760px;padding-top:0}
+  .hero-stage{width:100%}
+  h1{font-size:clamp(46px,7vw,66px)}
+  .toc{display:none}
+  .read-cue{margin-top:26px}
+}
+@media (max-width:1100px){
+  .head-meta{display:none}
+}
+@media (max-width:900px){
+  .console{grid-template-columns:1fr 1fr;gap:16px}
+  .formula-card{grid-column:1/-1;min-height:0}
+  .chapter-head{grid-template-columns:44px minmax(0,1fr);align-items:start}
+  .chapter-num{font-size:27px}
+  .chapter-standfirst{grid-column:2;justify-self:start;text-align:left;margin-top:12px}
+  .chapter-body,.chapter-body.flip{grid-template-columns:1fr;gap:26px}
+  .chapter-body .prose,.chapter-body.flip .prose{grid-column:1;grid-row:auto;max-width:none}
+  .chapter-body .plate,.chapter-body.flip .plate{grid-column:1;grid-row:auto;max-width:760px}
+  .foot-cols{grid-template-columns:1fr 1fr}
+  .foot-cols>div:last-child{grid-column:1/-1}
+}
+@media (max-width:820px){
+  .site-nav{display:none}
+}
+@media (max-width:700px){
+  .head-row{height:54px}
+  .brand{font-size:15px;gap:8px}
+  .brand-mark{width:22px;height:22px}
+  .hero{padding-top:22px;padding-bottom:18px;gap:22px}
+  .kicker{margin-bottom:16px;font-size:8.5px}
+  h1{font-size:clamp(38px,10.4vw,52px)}
+  .lede{margin-top:18px;font-size:15.5px;line-height:1.58;max-width:36ch}
+  .legend-list{display:none}
+  .read-cue{display:none}
+  .stage-bar{height:40px;padding:0 10px;gap:8px}
+  .stage-id{font-size:8px;letter-spacing:.1em;gap:6px}
+  .engine,.slash{display:none}
+  .stage-stats{gap:9px;font-size:8px;letter-spacing:0}
+  .stat .k{margin-right:3px}
+  .stat.live-x{display:none}
+  .canvas-wrap{height:clamp(340px,48vh,430px)}
+  .stage-legend{top:8px;right:10px;gap:9px;font-size:8px}
+  .stage-legend .sl::before{width:12px}
+  .console{grid-template-columns:1fr;padding:16px;gap:17px}
+  .formula-card{min-height:0;padding:12px 13px}
+  .formula-eq{font-size:16px}
+  .range{height:24px}
+  .range::-webkit-slider-thumb{width:15px;height:15px;margin-top:-6.5px}
+  .range::-moz-range-thumb{width:11px;height:11px}
+  .play-btn{width:46px;height:46px}
+  .shape-btn{padding:8px 9px;font-size:9px}
+  .toggle{padding:7px 9px;font-size:9px}
+  .keys-strip{font-size:7.5px;gap:6px 11px}
+  .chapter{padding:38px 0;scroll-margin-top:66px}
+  .chapter-head{grid-template-columns:1fr;gap:7px;margin-bottom:26px}
+  .chapter-num{font-size:22px;padding:0}
+  .chapter-standfirst{grid-column:1;margin-top:7px;font-size:14px;max-width:38ch}
+  .chapter-title h2{font-size:clamp(29px,8vw,38px);max-width:22ch}
+  .chapter-body{gap:22px}
+  .prose{font-size:16px;line-height:1.68}
+  .prose .first::first-letter{font-size:44px;padding-top:5px}
+  .plate-one canvas{height:220px}
+  .readout{padding:9px 11px 10px}
+  .spec-wrap{padding:12px 12px 0}
+  .spec-wrap .plate-readouts{margin:10px -12px 0}
+  .spec-bars{height:150px}
+  .plate-error .chart{height:200px}
+  .foot-top{flex-direction:column;align-items:flex-start;gap:8px}
+  .foot-cols{grid-template-columns:1fr;gap:24px}
+  .foot-cols>div:last-child{grid-column:auto}
+  .foot-bottom{flex-direction:column;gap:10px}
+}
+@media (max-width:420px){
+  .shape-btn{flex:1 1 auto;text-align:center;padding:6px 6px}
+  .stage-stats{gap:7px}
+  .spec-bars{gap:1px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#stageCanvas">Skip to the interactive stage</a>
+
+<header class="site-head">
+  <div class="wrap head-row">
+    <a class="brand" href="#top" aria-label="Circles into Waves — home">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <circle cx="13" cy="16" r="9.4" fill="none" stroke="currentColor" stroke-width="1.2"/>
+        <circle cx="13" cy="16" r="4.2" fill="none" stroke="currentColor" stroke-width="1.1" opacity=".45"/>
+        <path d="M18.4 16c2.8-7.2 5.8 7.2 8.6 0" fill="none" stroke-width="1.5" class="warm"/>
+        <circle cx="13" cy="16" r="1.45" fill="var(--warm-ink)"/>
+      </svg>
+      <span class="brand-text">Circles into Waves</span>
+    </a>
+    <nav class="site-nav" aria-label="Essay sections">
+      <a href="#simple"><span>01</span>The simple parts</a>
+      <a href="#chain"><span>02</span>The chain</a>
+      <a href="#reconstruction"><span>03</span>The reconstruction</a>
+    </nav>
+    <div class="head-meta" aria-hidden="true">FOURIER SERIES · INTERACTIVE</div>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero wrap" aria-label="Introduction">
+    <div class="hero-copy">
+      <p class="kicker"><span class="kicker-rule" aria-hidden="true"></span>An explorable explanation</p>
+      <h1><span class="h1-a">Circles</span><span class="h1-b"><em>into</em> waves<i>.</i></span></h1>
+      <p class="lede">Any repeating shape can be rebuilt from circles turning at different speeds. Change how many are in the chain, and watch a wave emerge.</p>
+      <ul class="legend-list" aria-label="How to read the stage">
+        <li><span class="lg-swatch swatch target" aria-hidden="true"></span><span class="lg-k">Target</span><span class="lg-d">the wave the chain is aiming at</span></li>
+        <li><span class="lg-swatch swatch recon" aria-hidden="true"></span><span class="lg-k">Reconstruction</span><span class="lg-d">what the circles draw right now</span></li>
+        <li><span class="lg-swatch swatch gap" aria-hidden="true"></span><span class="lg-k">Residual</span><span class="lg-d">the space left between them</span></li>
+      </ul>
+      <a class="read-cue" href="#simple">Read the essay <span aria-hidden="true">↓</span></a>
+      <nav class="toc" aria-label="Contents">
+        <p class="toc-label">In this essay</p>
+        <ol>
+          <li><a href="#simple"><span class="num">01</span><span class="name">The simple parts</span><span class="arrow" aria-hidden="true">→</span></a></li>
+          <li><a href="#chain"><span class="num">02</span><span class="name">The chain</span><span class="arrow" aria-hidden="true">→</span></a></li>
+          <li><a href="#reconstruction"><span class="num">03</span><span class="name">The reconstruction</span><span class="arrow" aria-hidden="true">→</span></a></li>
+        </ol>
+      </nav>
+    </div>
+
+    <div class="hero-stage">
+      <figure class="stage" id="stage">
+        <div class="stage-bar">
+          <div class="stage-id">
+            <span class="engine-dot" id="engineDot" aria-hidden="true"></span>
+            <span class="engine">Epicycle engine</span>
+            <span class="slash" aria-hidden="true">/</span>
+            <span class="target-name" id="stageTarget">—</span>
+          </div>
+          <div class="stage-stats">
+            <span class="stat live-x"><span class="k">x(t)</span><b id="liveVal">—</b></span>
+            <span class="stat"><span class="k">N</span><b class="n-val" id="headN">—</b><span class="dim">/40</span></span>
+            <span class="stat"><span class="k">RMS</span><b class="err-val" id="headErr">—</b><span class="dim">%</span></span>
+          </div>
+        </div>
+        <div class="canvas-wrap" id="canvasWrap">
+          <canvas id="stageCanvas" tabindex="0" role="img" aria-label="Interactive Fourier stage: a chain of rotating circles draws a reconstruction of the target waveform." aria-describedby="stageDesc"></canvas>
+          <div class="stage-legend" aria-hidden="true">
+            <span class="sl target">target</span>
+            <span class="sl recon">reconstruction</span>
+          </div>
+          <div class="draw-surface" id="drawSurface" aria-hidden="true">
+            <span class="draw-hint">
+              <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 10l1-3 5-5 2 2-5 5-3 1z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>
+              <span id="drawHintText">drag to draw</span>
+            </span>
+          </div>
+        </div>
+        <figcaption id="stageDesc" class="sr-only">A chain of rotating circles on the left. The tip of the chain is connected to a pen on the right, which traces one period of the reconstructed waveform in warm amber. The target waveform is a dashed cool line. The shaded spacing between the two lines is the residual error. Drag horizontally across the plot to replace the target with your own waveform.</figcaption>
+      </figure>
+
+      <section class="console" aria-label="Simulation controls">
+        <div class="console-group">
+          <div class="group-head">
+            <label class="ctrl-label" for="nRange">Harmonics</label>
+            <output class="big-value" id="nOut" for="nRange">12</output>
+          </div>
+          <input class="range" id="nRange" type="range" min="1" max="40" step="1" value="12" aria-valuetext="12 harmonics">
+          <div class="ticks" aria-hidden="true"><span>1</span><span>10</span><span>20</span><span>30</span><span>40</span></div>
+          <div class="shape-block">
+            <span class="ctrl-label" id="shapeLabel">Target</span>
+            <div class="shape-buttons" role="group" aria-labelledby="shapeLabel">
+              <button type="button" class="shape-btn" data-shape="saw" aria-pressed="false">Sawtooth</button>
+              <button type="button" class="shape-btn" data-shape="square" aria-pressed="true">Square</button>
+              <button type="button" class="shape-btn" data-shape="triangle" aria-pressed="false">Triangle</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="console-group">
+          <div class="transport-row">
+            <button type="button" class="play-btn is-playing" id="playBtn" aria-pressed="true" aria-label="Pause animation">
+              <svg class="i-pause" viewBox="0 0 14 14" aria-hidden="true"><rect x="3" y="2" width="2.6" height="10" fill="currentColor"/><rect x="8.4" y="2" width="2.6" height="10" fill="currentColor"/></svg>
+              <svg class="i-play" viewBox="0 0 14 14" aria-hidden="true"><path d="M4 2l8 5-8 5z" fill="currentColor"/></svg>
+            </button>
+            <div class="speed-block">
+              <div class="group-head compact">
+                <label class="ctrl-label" for="speedRange">Speed</label>
+                <output class="small-value" id="speedOut" for="speedRange">1.00×</output>
+              </div>
+              <input class="range" id="speedRange" type="range" min="0.25" max="2" step="0.05" value="1" aria-valuetext="1.00 times speed">
+              <p class="micro" id="cycleOut">— s / cycle</p>
+            </div>
+          </div>
+          <div class="layer-block">
+            <span class="ctrl-label" id="layerLabel">Layers</span>
+            <div class="toggles" role="group" aria-labelledby="layerLabel">
+              <button type="button" class="toggle" id="togEpi" aria-pressed="true"><i aria-hidden="true"></i>Epicycles</button>
+              <button type="button" class="toggle" id="togTarget" aria-pressed="true"><i aria-hidden="true"></i>Target</button>
+              <button type="button" class="toggle" id="togError" aria-pressed="true"><i aria-hidden="true"></i>Error</button>
+            </div>
+          </div>
+          <p class="motion-note" id="motionNote" hidden>Reduced motion is on. Press play to animate.</p>
+        </div>
+
+        <div class="formula-card">
+          <div class="formula-head">
+            <span class="ctrl-label">Partial sum</span>
+            <span class="formula-badge">N = <b data-n>12</b></span>
+          </div>
+          <div class="formula-eq" id="formulaEq" role="math" aria-label="x of t is approximately a zero over two plus the sum from k equals one to twelve of r sub k sine of k omega t plus phi sub k">
+            <span class="fx">x(t)</span><span class="fop">≈</span><span class="fdc">a<sub>0</sub>/2</span><span class="fop">+</span>
+            <span class="fsum"><span class="sig">∑</span><span class="fsum-lim"><span class="sup-n" data-n>12</span><span>k=1</span></span></span>
+            <span class="fterm">r<sub>k</sub>&thinsp;sin(kωt + φ<sub>k</sub>)</span>
+          </div>
+          <div class="formula-foot"><span>a₀ <b id="fA0">—</b></span><span>r₁ <b id="fR1">—</b></span></div>
+        </div>
+      </section>
+
+      <div class="keys-strip" aria-label="Keyboard shortcuts">
+        <span class="ks-label">Keys</span>
+        <span><kbd>Space</kbd> pause</span>
+        <span><kbd>←</kbd><kbd>→</kbd> harmonics</span>
+        <span><kbd>E</kbd> epicycles</span>
+        <span><kbd>T</kbd> target</span>
+        <span><kbd>R</kbd> residual</span>
+        <span><kbd>[</kbd><kbd>]</kbd> speed</span>
+        <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> shapes</span>
+      </div>
+      <p class="sr-only" id="announcer" aria-live="polite" aria-atomic="true"></p>
+    </div>
+  </section>
+
+  <div class="chapters wrap">
+    <section class="chapter" id="simple">
+      <div class="chapter-head">
+        <div class="chapter-num" aria-hidden="true">01</div>
+        <div class="chapter-title">
+          <p class="eyebrow">The simple parts</p>
+          <h2>One circle is already a wave.</h2>
+        </div>
+        <p class="chapter-standfirst">Radius, speed, phase — three numbers, one pure oscillation.</p>
+      </div>
+      <div class="chapter-body">
+        <div class="prose">
+          <p class="first">A point travels around a circle at a constant rate. Read its height as time passes and you get a sine wave: the cleanest oscillation there is.</p>
+          <p>The <em>radius</em> sets how tall it is. The <em>angular speed</em> sets how often it repeats. The <em>starting angle</em> sets where in its cycle it begins. Nothing else is hiding in there.</p>
+          <p>The plate in this section is the first harmonic of the waveform currently in the machine above. Change the target or draw your own shape, and the circle — and its three numbers — follow the data.</p>
+          <div class="note"><b>Try it</b>Pause with Space, then step the harmonic count with the arrow keys and watch the residual in the main plot. The first harmonic is the slowest circle; its radius is the first coefficient.</div>
+        </div>
+        <figure class="plate plate-one">
+          <div class="plate-bar"><span>Plate 01 — one rotation</span><span class="plate-state" id="oneState">LIVE</span></div>
+          <canvas id="oneCanvas" role="img" aria-label="A single rotating circle and its sine wave over one period."></canvas>
+          <div class="plate-readouts">
+            <div class="readout"><span class="rk">Radius r₁</span><span class="rv" id="oneR">—</span></div>
+            <div class="readout"><span class="rk">Angular speed ω</span><span class="rv" id="oneW">—</span><small>rad/s</small></div>
+            <div class="readout"><span class="rk">Phase φ₁</span><span class="rv" id="oneP">—</span><small>°</small></div>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <section class="chapter" id="chain">
+      <div class="chapter-head">
+        <div class="chapter-num" aria-hidden="true">02</div>
+        <div class="chapter-title">
+          <p class="eyebrow">The chain</p>
+          <h2>Each circle is one frequency.</h2>
+        </div>
+        <p class="chapter-standfirst">Put a smaller circle on the rim of a larger one, and the arithmetic becomes visible.</p>
+      </div>
+      <div class="chapter-body flip">
+        <div class="prose">
+          <p class="first">Stack a second circle on the first one's rim, spinning twice as fast. Add a third at three times the pace, then a fourth. Each new circle is smaller; each one adds a frequency the previous circles could not reach.</p>
+          <p>The free end of the chain is the sum. At first it wobbles like a sine. Keep adding circles and the sum begins to square its corners or climb like a sawtooth — the shape is being assembled one rotation at a time.</p>
+          <p>The bars here are the radii, one per frequency. Warm bars are in the chain now; pale bars are waiting. A square wave needs only its odd frequencies, which is why its spectrum looks like a comb. A sawtooth uses every one.</p>
+          <div class="note"><b>Reading the spectrum</b>The height of a bar is the amplitude that frequency contributes. The count <em>N</em> decides where the warm section ends.</div>
+        </div>
+        <figure class="plate plate-spec">
+          <div class="plate-bar"><span>Plate 02 — spectrum</span><span class="plate-quiet">computed live</span></div>
+          <div class="spec-wrap">
+            <div class="spec-bars" id="specBars" aria-hidden="true"><span class="n-mark" id="specMark"></span></div>
+            <div class="spec-axis" aria-hidden="true"><span>1</span><span>10</span><span>20</span><span>30</span><span>40</span></div>
+            <div class="plate-readouts">
+              <div class="readout"><span class="rk">r₁</span><span class="rv" id="specR1">—</span></div>
+              <div class="readout"><span class="rk">r₂</span><span class="rv" id="specR2">—</span></div>
+              <div class="readout"><span class="rk">r₃</span><span class="rv" id="specR3">—</span></div>
+              <div class="readout"><span class="rk">In chain</span><span class="rv" id="specCount">—</span><small>/40</small></div>
+            </div>
+          </div>
+          <p class="sr-only" id="specDesc"></p>
+        </figure>
+      </div>
+    </section>
+
+    <section class="chapter" id="reconstruction">
+      <div class="chapter-head">
+        <div class="chapter-num" aria-hidden="true">03</div>
+        <div class="chapter-title">
+          <p class="eyebrow">The reconstruction</p>
+          <h2>The error lives in the gap.</h2>
+        </div>
+        <p class="chapter-standfirst">More circles, less distance — with one stubborn exception at the edge.</p>
+      </div>
+      <div class="chapter-body">
+        <div class="prose">
+          <p class="first">The reconstruction is the target minus whatever the chain has failed to capture. Shade the space between the two curves and the error becomes a shape: a band that thins almost everywhere as harmonics are added.</p>
+          <p>At a jump, the band never fully closes. The partial sum overshoots the corner and rings around it — the Gibbs phenomenon. More terms make the ringing narrower, not shorter.</p>
+          <blockquote class="pull">“A jump is not a failure of the method. It is the limit of any finite sum of smooth rotations.”<span>The Gibbs phenomenon</span></blockquote>
+          <p>Draw your own wave in the stage above: press and drag across the plot. The chain, the spectrum and this curve are all recomputed from your stroke.</p>
+          <div class="note"><b>Try it</b>Lower the harmonics with the square target and the error curve’s peak stays high at the jumps even while its RMS error falls away.</div>
+        </div>
+        <figure class="plate plate-error">
+          <div class="plate-bar"><span>Plate 03 — error curve</span><span class="plate-quiet">computed live</span></div>
+          <svg class="chart" id="errSvg" viewBox="0 0 520 228" role="img" aria-labelledby="errTitle errDesc">
+            <title id="errTitle">Error by harmonic count</title>
+            <desc id="errDesc">Error curves for the current target, from one to forty harmonics.</desc>
+            <g id="errGrid" aria-hidden="true">
+              <line class="grid-line"/><line class="grid-line"/><line class="grid-line"/><line class="grid-line"/>
+            </g>
+            <g id="errYLabels" aria-hidden="true">
+              <text class="ax" text-anchor="end"></text><text class="ax" text-anchor="end"></text><text class="ax" text-anchor="end"></text><text class="ax" text-anchor="end"></text>
+            </g>
+            <g id="errXLabels" aria-hidden="true">
+              <text class="ax" text-anchor="middle">1</text><text class="ax" text-anchor="middle">10</text><text class="ax" text-anchor="middle">20</text><text class="ax" text-anchor="middle">30</text><text class="ax" text-anchor="middle">40</text>
+            </g>
+            <path id="errPeakPath" class="curve-peak"/>
+            <path id="errRmsPath" class="curve-rms"/>
+            <line id="errMarker" class="marker"/>
+            <circle id="errPeakDot" class="dot-peak" r="3.2" cx="-10" cy="-10"/>
+            <circle id="errRmsDot" class="dot-rms" r="3.4" cx="-10" cy="-10"/>
+          </svg>
+          <div class="plate-readouts">
+            <div class="readout"><span class="rk"><i class="rd warm"></i>RMS error</span><span class="rv" id="errRmsVal">—</span><small>%</small></div>
+            <div class="readout"><span class="rk"><i class="rd cool"></i>Peak error</span><span class="rv" id="errPeakVal">—</span><small>%</small></div>
+            <div class="readout"><span class="rk">Harmonics</span><span class="rv" id="errNVal">—</span><small>/40</small></div>
+          </div>
+        </figure>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="foot-top">
+      <div>
+        <p class="foot-title">Circles into Waves<i>.</i></p>
+        <p>An explorable explanation of the Fourier series, built to be handled rather than watched.</p>
+      </div>
+      <a class="read-cue" href="#stage" style="margin:0;border-color:#3a423a;color:#a3a99f">Back to the stage <span aria-hidden="true" style="color:var(--warm)">↑</span></a>
+    </div>
+    <div class="foot-cols">
+      <div>
+        <h3>Keyboard</h3>
+        <dl class="key-list">
+          <dt><kbd>Space</kbd></dt><dd>pause / resume</dd>
+          <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>harmonics, one step</dd>
+          <dt><kbd>Shift</kbd> + arrows</dt><dd>harmonics, five steps</dd>
+          <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>slower / faster</dd>
+          <dt><kbd>E</kbd> <kbd>T</kbd> <kbd>R</kbd></dt><dd>epicycles, target, residual</dd>
+          <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>sawtooth, square, triangle</dd>
+        </dl>
+      </div>
+      <div>
+        <h3>Reading the stage</h3>
+        <div class="stage-key">
+          <span class="target"><i></i>target waveform</span>
+          <span><i></i>sum of the circles</span>
+          <span class="gap"><i></i>residual, exaggerated by proximity</span>
+        </div>
+        <p style="margin-top:12px">The circles are drawn to fit their panel; the plot has its own vertical scale. Both are driven by the same coefficients at every moment.</p>
+      </div>
+      <div>
+        <h3>Method</h3>
+        <p>The target is sampled over one period and decomposed with a discrete Fourier transform. The chain is the partial sum. Every reading on this page — radius, phase, harmonic value, error — is computed from the current coefficients; nothing is staged.</p>
+        <p style="margin-top:8px">Canvas and requestAnimationFrame. No libraries, no network requests, no external fonts. Motion starts paused when the system asks for reduced motion.</p>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>No libraries · no network · one document</span>
+      <span>Made to be drawn on.</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function(){
+'use strict';
+
+/* ---------- elements ---------- */
+const $ = (s, root) => (root || document).querySelector(s);
+const $$ = (s, root) => Array.from((root || document).querySelectorAll(s));
+const byId = id => document.getElementById(id);
+
+const el = {
+  stage: byId('stage'),
+  stageCanvas: byId('stageCanvas'),
+  drawSurface: byId('drawSurface'),
+  drawHintText: byId('drawHintText'),
+  stageTarget: byId('stageTarget'),
+  headN: byId('headN'),
+  headErr: byId('headErr'),
+  liveVal: byId('liveVal'),
+  nRange: byId('nRange'),
+  nOut: byId('nOut'),
+  speedRange: byId('speedRange'),
+  speedOut: byId('speedOut'),
+  cycleOut: byId('cycleOut'),
+  playBtn: byId('playBtn'),
+  togEpi: byId('togEpi'),
+  togTarget: byId('togTarget'),
+  togError: byId('togError'),
+  motionNote: byId('motionNote'),
+  formulaEq: byId('formulaEq'),
+  fA0: byId('fA0'),
+  fR1: byId('fR1'),
+  oneCanvas: byId('oneCanvas'),
+  oneR: byId('oneR'),
+  oneW: byId('oneW'),
+  oneP: byId('oneP'),
+  oneState: byId('oneState'),
+  specBars: byId('specBars'),
+  specMark: byId('specMark'),
+  specR1: byId('specR1'),
+  specR2: byId('specR2'),
+  specR3: byId('specR3'),
+  specCount: byId('specCount'),
+  specDesc: byId('specDesc'),
+  errSvg: byId('errSvg'),
+  errGrid: byId('errGrid'),
+  errYLabels: byId('errYLabels'),
+  errXLabels: byId('errXLabels'),
+  errRmsPath: byId('errRmsPath'),
+  errPeakPath: byId('errPeakPath'),
+  errMarker: byId('errMarker'),
+  errRmsDot: byId('errRmsDot'),
+  errPeakDot: byId('errPeakDot'),
+  errRmsVal: byId('errRmsVal'),
+  errPeakVal: byId('errPeakVal'),
+  errNVal: byId('errNVal'),
+  errDesc: byId('errDesc'),
+  announcer: byId('announcer')
+};
+
+/* ---------- constants ---------- */
+const TAU = Math.PI * 2;
+const NS = 256;
+const MAXN = 40;
+const PERIOD = 6;
+const VMAX = 1.3;
+const MIN_SPEED = 0.25;
+const MAX_SPEED = 2;
+const reduceMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const mod1 = v => ((v % 1) + 1) % 1;
+const signed = (v, d) => (v < 0 ? '\u2212' : '+') + Math.abs(v).toFixed(d);
+
+const SHAPES = {
+  saw: { name: 'Sawtooth', fn: u => 1 - 2 * u },
+  square: { name: 'Square', fn: u => Math.sin(TAU * u) >= 0 ? 0.9 : -0.9 },
+  triangle: { name: 'Triangle', fn: u => 1 - 4 * Math.abs(u - 0.5) }
+};
+
+/* ---------- state ---------- */
+const state = {
+  n: 12,
+  speed: 1,
+  phase: 0.32,
+  playing: true,
+  showEpi: true,
+  showTarget: true,
+  showError: true,
+  targetName: 'Square',
+  target: new Float32Array(NS),
+  coeffs: null,
+  reconAll: [],
+  recon: null,
+  errors: { rms: [], peak: [] },
+  ampRef: 1,
+  chainScale: 0,
+  reduced: reduceMQ.matches,
+  stage: null,
+  layout: null,
+  one: null,
+  chartCfg: null
+};
+
+let simTime = 0.32 * PERIOD;
+let raf = 0;
+let lastNow = 0;
+let announceTimer = 0;
+let drawRaf = 0;
+let stroke = null;
+
+/* ---------- trig tables ---------- */
+const SIN = [];
+const COS = [];
+for (let k = 0; k <= MAXN; k++) {
+  const s = new Float32Array(NS);
+  const c = new Float32Array(NS);
+  for (let i = 0; i < NS; i++) {
+    const a = TAU * k * (i + 0.5) / NS;
+    s[i] = Math.sin(a);
+    c[i] = Math.cos(a);
+  }
+  SIN.push(s);
+  COS.push(c);
+}
+
+/* ---------- math ---------- */
+function analyze() {
+  const f = state.target;
+  let mean = 0;
+  for (let i = 0; i < NS; i++) mean += f[i];
+  mean /= NS;
+  const a = new Float32Array(MAXN + 1);
+  const b = new Float32Array(MAXN + 1);
+  const r = new Float32Array(MAXN + 1);
+  const phi = new Float32Array(MAXN + 1);
+  let sumR = 0;
+  for (let k = 1; k <= MAXN; k++) {
+    const S = SIN[k];
+    const C = COS[k];
+    let sa = 0;
+    let sb = 0;
+    for (let i = 0; i < NS; i++) {
+      const fi = f[i];
+      sa += fi * S[i];
+      sb += fi * C[i];
+    }
+    a[k] = 2 * sa / NS;
+    b[k] = 2 * sb / NS;
+    r[k] = Math.hypot(a[k], b[k]);
+    phi[k] = Math.atan2(b[k], a[k]);
+    sumR += r[k];
+  }
+  return { mean, a, b, r, phi, sumR };
+}
+
+function buildModel() {
+  const A = analyze();
+  state.coeffs = A;
+  const all = [];
+  const base = new Float32Array(NS);
+  for (let i = 0; i < NS; i++) base[i] = A.mean;
+  all[0] = base;
+  for (let k = 1; k <= MAXN; k++) {
+    const prev = all[k - 1];
+    const cur = new Float32Array(NS);
+    const ak = A.a[k];
+    const bk = A.b[k];
+    const S = SIN[k];
+    const C = COS[k];
+    for (let i = 0; i < NS; i++) cur[i] = prev[i] + ak * S[i] + bk * C[i];
+    all[k] = cur;
+  }
+  state.reconAll = all;
+  state.recon = all[state.n];
+
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i < NS; i++) {
+    const v = state.target[i];
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  state.ampRef = Math.max(0.15, (hi - lo) / 2);
+
+  const rms = new Float32Array(MAXN + 1);
+  const peak = new Float32Array(MAXN + 1);
+  for (let n = 1; n <= MAXN; n++) {
+    const rec = all[n];
+    let se = 0;
+    let pk = 0;
+    for (let i = 0; i < NS; i++) {
+      const e = state.target[i] - rec[i];
+      se += e * e;
+      const ae = Math.abs(e);
+      if (ae > pk) pk = ae;
+    }
+    rms[n] = 100 * Math.sqrt(se / NS) / state.ampRef;
+    peak[n] = 100 * pk / state.ampRef;
+  }
+  state.errors = { rms, peak };
+}
+
+function valueAtPhase(u) {
+  const A = state.coeffs;
+  if (!A) return 0;
+  let v = A.mean;
+  for (let k = 1; k <= state.n; k++) {
+    v += A.r[k] * Math.sin(TAU * k * u + A.phi[k]);
+  }
+  return v;
+}
+
+function sampleAt(arr, u) {
+  const p = clamp(u, 0, 1) * (NS - 1);
+  const i0 = Math.floor(p);
+  const i1 = Math.min(NS - 1, i0 + 1);
+  const t = p - i0;
+  return arr[i0] * (1 - t) + arr[i1] * t;
+}
+
+function degOf(a) {
+  let d = a * 180 / Math.PI;
+  d = ((d + 180) % 360 + 360) % 360 - 180;
+  return d;
+}
+
+/* ---------- canvas sizing ---------- */
+function fitCanvas(canvas, fallbackW, fallbackH) {
+  const r = canvas.getBoundingClientRect();
+  const w = Math.round(r.width) || fallbackW;
+  const h = Math.round(r.height) || fallbackH;
+  if (w < 8 || h < 8) return null;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const bw = Math.round(w * dpr);
+  const bh = Math.round(h * dpr);
+  if (canvas.width !== bw || canvas.height !== bh) {
+    canvas.width = bw;
+    canvas.height = bh;
+  }
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w, h };
+}
+
+function layoutStage(w, h) {
+  const narrow = w < 560;
+  if (narrow) {
+    const chainR = Math.min(h * 0.215, w * 0.245);
+    const chainX = w * 0.30;
+    const chainY = h * 0.255;
+    const x0 = w * 0.075;
+    const x1 = w * 0.935;
+    const plotY = h * 0.675;
+    const amp = Math.min(h * 0.175, (x1 - x0) * 0.30);
+    return { w, h, narrow, chainR, chainX, chainY, x0, x1, plotY, amp, pad: 14 };
+  }
+  const chainR = Math.min(h * 0.43, w * 0.22);
+  const chainX = w * 0.24;
+  const chainY = h * 0.50;
+  const x0 = w * 0.525;
+  const x1 = w - Math.max(24, w * 0.045);
+  const plotY = h * 0.50;
+  const amp = Math.min(h * 0.31, (x1 - x0) * 0.42);
+  return { w, h, narrow, chainR, chainX, chainY, x0, x1, plotY, amp, pad: 22 };
+}
+
+function positionSurface() {
+  const L = state.layout;
+  if (!L) return;
+  el.drawSurface.style.left = L.x0 + 'px';
+  el.drawSurface.style.top = (L.plotY - L.amp) + 'px';
+  el.drawSurface.style.width = Math.max(0, L.x1 - L.x0) + 'px';
+  el.drawSurface.style.height = Math.max(0, 2 * L.amp) + 'px';
+}
+
+function resizeStage() {
+  const fit = fitCanvas(el.stageCanvas, 860, 480);
+  if (!fit) return;
+  state.stage = fit;
+  state.layout = layoutStage(fit.w, fit.h);
+  positionSurface();
+  renderStage(true, 0.016);
+}
+
+function resizeOne() {
+  const fit = fitCanvas(el.oneCanvas, 620, 252);
+  if (!fit) return;
+  state.one = fit;
+  renderOne();
+}
+
+/* ---------- drawing helpers ---------- */
+function drawLabel(ctx, text, x, y, color, align, size) {
+  ctx.save();
+  ctx.font = (size || 8) + 'px ui-monospace, "Cascadia Mono", Consolas, monospace';
+  ctx.fillStyle = color;
+  ctx.textAlign = align || 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
+
+function yForValue(v, L) {
+  return L.plotY - (v / VMAX) * L.amp;
+}
+
+/* ---------- stage render ---------- */
+function renderStage(instant, dt) {
+  const S = state.stage;
+  if (!S || !state.layout || !state.coeffs) return;
+  const ctx = S.ctx;
+  const w = S.w;
+  const h = S.h;
+  const L = state.layout;
+  const A = state.coeffs;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#0d100f';
+  ctx.fillRect(0, 0, w, h);
+
+  const g1 = ctx.createRadialGradient(L.chainX, L.chainY, 0, L.chainX, L.chainY, Math.max(80, L.chainR * 1.7));
+  g1.addColorStop(0, 'rgba(232,160,91,0.055)');
+  g1.addColorStop(1, 'rgba(232,160,91,0)');
+  ctx.fillStyle = g1;
+  ctx.fillRect(0, 0, w, h);
+  const g2 = ctx.createRadialGradient((L.x0 + L.x1) / 2, L.plotY, 0, (L.x0 + L.x1) / 2, L.plotY, Math.max(140, L.amp * 3));
+  g2.addColorStop(0, 'rgba(121,188,197,0.04)');
+  g2.addColorStop(1, 'rgba(121,188,197,0)');
+  ctx.fillStyle = g2;
+  ctx.fillRect(0, 0, w, h);
+
+  /* grid */
+  ctx.save();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(234,230,218,0.075)';
+  for (let i = 0; i <= 4; i++) {
+    const x = Math.round(L.x0 + (L.x1 - L.x0) * i / 4) + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(x, L.plotY - L.amp);
+    ctx.lineTo(x, L.plotY + L.amp);
+    ctx.stroke();
+  }
+  for (let i = -1; i <= 1; i += 0.5) {
+    const y = Math.round(yForValue(i, L)) + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(L.x0, y);
+    ctx.lineTo(L.x1, y);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(234,230,218,0.20)';
+  ctx.beginPath();
+  ctx.moveTo(L.x0, Math.round(L.plotY) + 0.5);
+  ctx.lineTo(L.x1, Math.round(L.plotY) + 0.5);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(234,230,218,0.14)';
+  ctx.strokeRect(Math.round(L.x0) + 0.5, Math.round(L.plotY - L.amp) + 0.5, Math.round(L.x1 - L.x0), Math.round(2 * L.amp));
+  ctx.restore();
+
+  if (!L.narrow) {
+    drawLabel(ctx, 'CHAIN', L.chainX, 23, 'rgba(234,230,218,0.42)', 'center');
+    drawLabel(ctx, 'RECONSTRUCTION', L.x0, L.plotY - L.amp - 12, 'rgba(234,230,218,0.40)');
+    /* short tick marks on the period axis */
+    ctx.strokeStyle = 'rgba(234,230,218,0.25)';
+    for (let i = 0; i <= 4; i++) {
+      const x = Math.round(L.x0 + (L.x1 - L.x0) * i / 4) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(x, L.plotY + L.amp);
+      ctx.lineTo(x, L.plotY + L.amp + 4);
+      ctx.stroke();
+    }
+    drawLabel(ctx, 'ONE PERIOD', L.x0, L.plotY + L.amp + 17, 'rgba(234,230,218,0.35)');
+  } else {
+    drawLabel(ctx, 'CHAIN', L.pad, 13, 'rgba(234,230,218,0.38)', 'left', 7);
+    ctx.strokeStyle = 'rgba(121,188,197,0.18)';
+    ctx.beginPath();
+    ctx.moveTo(L.x0, L.plotY + L.amp);
+    ctx.lineTo(L.x1, L.plotY + L.amp);
+    ctx.stroke();
+  }
+
+  const target = state.target;
+  const recon = state.recon || state.reconAll[state.n];
+  if (!recon) return;
+
+  /* clip the plot contents */
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(L.x0 - 2, L.plotY - L.amp - 14, L.x1 - L.x0 + 4, 2 * L.amp + 28);
+  ctx.clip();
+
+  /* residual: fill + vertical hatch */
+  if (state.showError) {
+    ctx.beginPath();
+    for (let i = 0; i < NS; i++) {
+      const x = L.x0 + (i / (NS - 1)) * (L.x1 - L.x0);
+      const y = yForValue(target[i], L);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    for (let i = NS - 1; i >= 0; i--) {
+      const x = L.x0 + (i / (NS - 1)) * (L.x1 - L.x0);
+      const y = yForValue(recon[i], L);
+      ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(121,188,197,0.065)';
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(121,188,197,0.30)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    const step = Math.max(4, Math.round((L.x1 - L.x0) / 72));
+    for (let x = L.x0 + 2; x < L.x1 - 1; x += step) {
+      const u = (x - L.x0) / (L.x1 - L.x0);
+      const tv = sampleAt(target, u);
+      const rv = sampleAt(recon, u);
+      const yt = yForValue(tv, L);
+      const yr = yForValue(rv, L);
+      if (Math.abs(yt - yr) < 0.35) continue;
+      ctx.moveTo(Math.round(x) + 0.5, yt);
+      ctx.lineTo(Math.round(x) + 0.5, yr);
+    }
+    ctx.stroke();
+  }
+
+  /* dim full reconstruction */
+  ctx.beginPath();
+  for (let i = 0; i < NS; i++) {
+    const x = L.x0 + (i / (NS - 1)) * (L.x1 - L.x0);
+    const y = yForValue(recon[i], L);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = 'rgba(232,160,91,0.52)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  /* bright trail up to the playhead */
+  const headX = L.x0 + state.phase * (L.x1 - L.x0);
+  const headVal = valueAtPhase(state.phase);
+  const headY = yForValue(headVal, L);
+  const headIdx = Math.min(NS - 1, Math.floor(state.phase * (NS - 1)));
+  ctx.beginPath();
+  for (let i = 0; i <= headIdx; i++) {
+    const x = L.x0 + (i / (NS - 1)) * (L.x1 - L.x0);
+    const y = yForValue(recon[i], L);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.lineTo(headX, headY);
+  ctx.strokeStyle = 'rgba(242,185,126,0.96)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  /* target on top, so the reference stays readable */
+  if (state.showTarget) {
+    ctx.save();
+    ctx.beginPath();
+    for (let i = 0; i < NS; i++) {
+      const x = L.x0 + (i / (NS - 1)) * (L.x1 - L.x0);
+      const y = yForValue(target[i], L);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = 'rgba(139,216,226,0.95)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 4]);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+
+  /* playhead */
+  ctx.save();
+  ctx.strokeStyle = 'rgba(121,188,197,0.27)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([2, 4]);
+  ctx.beginPath();
+  ctx.moveTo(Math.round(headX) + 0.5, L.plotY - L.amp);
+  ctx.lineTo(Math.round(headX) + 0.5, L.plotY + L.amp);
+  ctx.stroke();
+  ctx.restore();
+
+  /* chain */
+  if (state.showEpi) {
+    const scaleTarget = L.chainR / Math.max(0.001, A.sumR + Math.abs(A.mean));
+    if (!state.chainScale) state.chainScale = scaleTarget;
+    if (instant || !state.playing) state.chainScale = scaleTarget;
+    else {
+      const k = 1 - Math.exp(-clamp(dt || 0.016, 0, 0.1) * 8);
+      state.chainScale += (scaleTarget - state.chainScale) * k;
+    }
+    const s = state.chainScale;
+    const anchorY = L.chainY - A.mean * s;
+    let px = L.chainX;
+    let py = anchorY;
+    const nodes = [{ x: px, y: py, r: 0, cx: px, cy: py }];
+    for (let k = 1; k <= state.n; k++) {
+      const rad = A.r[k] * s;
+      const ang = TAU * k * state.phase + A.phi[k];
+      const nx = px + rad * Math.cos(ang);
+      const ny = py - rad * Math.sin(ang);
+      nodes.push({ x: nx, y: ny, r: rad, cx: px, cy: py, ang });
+      px = nx;
+      py = ny;
+    }
+
+    /* zero axis for the chain */
+    ctx.strokeStyle = 'rgba(234,230,218,0.09)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(L.chainX - L.chainR - 8, Math.round(L.chainY) + 0.5);
+    ctx.lineTo(L.chainX + L.chainR + 8, Math.round(L.chainY) + 0.5);
+    ctx.stroke();
+
+    /* measurement field: concentric reaches of the chain */
+    const envelopeR = A.sumR * s;
+    if (envelopeR > 12) {
+      const cx0 = L.chainX;
+      const cy0 = anchorY;
+      for (let ring = 1; ring <= 3; ring++) {
+        const rr = envelopeR * ring / 3;
+        ctx.save();
+        ctx.setLineDash(ring === 3 ? [2, 7] : [1, 9]);
+        ctx.strokeStyle = ring === 3 ? 'rgba(121,188,197,0.11)' : 'rgba(121,188,197,0.055)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(cx0, cy0, rr, 0, TAU);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.strokeStyle = 'rgba(121,188,197,0.055)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(Math.round(cx0) + 0.5, cy0 - envelopeR);
+      ctx.lineTo(Math.round(cx0) + 0.5, cy0 + envelopeR);
+      ctx.stroke();
+      ctx.restore();
+      for (let q = 0; q < 4; q++) {
+        const a = q * Math.PI / 2;
+        const rx = cx0 + (envelopeR - 3) * Math.cos(a);
+        const ry = cy0 - (envelopeR - 3) * Math.sin(a);
+        const tx = cx0 + (envelopeR + 3) * Math.cos(a);
+        const ty = cy0 - (envelopeR + 3) * Math.sin(a);
+        ctx.strokeStyle = 'rgba(121,188,197,0.20)';
+        ctx.beginPath();
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+      }
+    }
+
+    /* the chain of radii itself */
+    ctx.beginPath();
+    ctx.moveTo(nodes[0].x, nodes[0].y);
+    for (let j = 1; j < nodes.length; j++) ctx.lineTo(nodes[j].x, nodes[j].y);
+    ctx.strokeStyle = 'rgba(234,230,218,0.42)';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    for (let j = 1; j < nodes.length; j++) {
+      const nd = nodes[j];
+      const alpha = 0.11 + Math.min(0.24, (nd.r / Math.max(1, L.chainR)) * 0.6);
+      if (nd.r > 1.2) {
+        ctx.beginPath();
+        ctx.arc(nd.cx, nd.cy, nd.r, 0, TAU);
+        ctx.strokeStyle = j === 1 ? 'rgba(232,160,91,0.42)' : 'rgba(234,230,218,' + alpha.toFixed(3) + ')';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+      }
+      if (nd.r > 1.4 && j < nodes.length - 1) {
+        ctx.beginPath();
+        ctx.arc(nd.x, nd.y, 1.3, 0, TAU);
+        ctx.fillStyle = 'rgba(232,160,91,0.55)';
+        ctx.fill();
+      }
+    }
+
+    /* anchor cross */
+    ctx.strokeStyle = 'rgba(234,230,218,0.35)';
+    ctx.lineWidth = 1;
+    const ax = L.chainX;
+    const ay = anchorY;
+    ctx.beginPath();
+    ctx.moveTo(ax - 4, ay); ctx.lineTo(ax + 4, ay);
+    ctx.moveTo(ax, ay - 4); ctx.lineTo(ax, ay + 4);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(ax, ay, 1.3, 0, TAU);
+    ctx.fillStyle = 'rgba(234,230,218,0.55)';
+    ctx.fill();
+
+    /* chain tip */
+    ctx.beginPath();
+    ctx.arc(px, py, 6.5, 0, TAU);
+    ctx.fillStyle = 'rgba(232,160,91,0.14)';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(px, py, 2.7, 0, TAU);
+    ctx.fillStyle = 'rgba(242,185,126,0.96)';
+    ctx.fill();
+  }
+
+  /* pen head */
+  ctx.beginPath();
+  ctx.arc(headX, headY, 8.5, 0, TAU);
+  ctx.fillStyle = 'rgba(232,160,91,0.12)';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(headX, headY, 5.6, 0, TAU);
+  ctx.strokeStyle = 'rgba(232,160,91,0.42)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(headX, headY, 2.8, 0, TAU);
+  ctx.fillStyle = 'rgba(242,185,126,0.98)';
+  ctx.fill();
+
+  syncLiveValue(headVal);
+}
+
+function syncLiveValue(v) {
+  const s = signed(v, 3);
+  if (el.liveVal.textContent !== s) el.liveVal.textContent = s;
+}
+
+/* ---------- single circle plate ---------- */
+function renderOne() {
+  const S = state.one;
+  const A = state.coeffs;
+  if (!S || !A) return;
+  const ctx = S.ctx;
+  const w = S.w;
+  const h = S.h;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#0d100f';
+  ctx.fillRect(0, 0, w, h);
+
+  const r1 = A.r[1];
+  const phi1 = A.phi[1];
+  const narrow = w < 470;
+  const maxR = Math.min(h * 0.38, w * 0.20);
+  const R = Math.max(7, Math.min(maxR, r1 * maxR));
+  const cx = w * (narrow ? 0.27 : 0.26);
+  const cy = h * 0.46;
+  const x0 = w * (narrow ? 0.48 : 0.47);
+  const x1 = w - (narrow ? 12 : 18);
+  const amp = R;
+  const pw = x1 - x0;
+
+  /* faint guides */
+  ctx.strokeStyle = 'rgba(234,230,218,0.08)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx - R - 18, Math.round(cy) + 0.5);
+  ctx.lineTo(x1, Math.round(cy) + 0.5);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(Math.round(cx) + 0.5, cy - R - 18);
+  ctx.lineTo(Math.round(cx) + 0.5, cy + R + 18);
+  ctx.stroke();
+
+  /* sine plot frame */
+  ctx.strokeStyle = 'rgba(234,230,218,0.07)';
+  ctx.beginPath();
+  ctx.moveTo(Math.round(x0) + 0.5, cy - amp);
+  ctx.lineTo(Math.round(x0) + 0.5, cy + amp);
+  ctx.stroke();
+
+  /* sine trace */
+  ctx.beginPath();
+  for (let i = 0; i < NS; i++) {
+    const u = i / (NS - 1);
+    const x = x0 + u * pw;
+    const y = cy - R * Math.sin(TAU * u + phi1);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = 'rgba(232,160,91,0.55)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  /* current sine point */
+  const sx = x0 + state.phase * pw;
+  const sv = Math.sin(TAU * state.phase + phi1);
+  const sy = cy - R * sv;
+  ctx.save();
+  ctx.setLineDash([2, 4]);
+  ctx.strokeStyle = 'rgba(121,188,197,0.22)';
+  ctx.beginPath();
+  ctx.moveTo(Math.round(sx) + 0.5, cy - R);
+  ctx.lineTo(Math.round(sx) + 0.5, cy + R);
+  ctx.stroke();
+  ctx.restore();
+
+  /* phase reference */
+  const phiX = cx + R * Math.cos(phi1);
+  const phiY = cy - R * Math.sin(phi1);
+  ctx.save();
+  ctx.setLineDash([2, 3]);
+  ctx.strokeStyle = 'rgba(121,188,197,0.45)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(phiX, phiY);
+  ctx.stroke();
+  ctx.restore();
+  if (R > 16) {
+    drawLabel(ctx, 'φ₁', cx + (phiX - cx) * 0.55 + 4, cy + (phiY - cy) * 0.55 - 4, 'rgba(121,188,197,0.8)', 'left', 8);
+  }
+
+  /* orbit */
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, TAU);
+  ctx.strokeStyle = 'rgba(234,230,218,0.20)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  /* swept arc */
+  const sweep = TAU * state.phase;
+  const arcR = R * 0.58;
+  const steps = Math.max(2, Math.ceil(sweep / (TAU / 72)));
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i++) {
+    const a = phi1 + sweep * (i / steps);
+    const x = cx + arcR * Math.cos(a);
+    const y = cy - arcR * Math.sin(a);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = 'rgba(232,160,91,0.38)';
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+  if (R > 18 && sweep > 0.25) {
+    const midA = phi1 + sweep * 0.5;
+    drawLabel(ctx, 'ωt', cx + (arcR + 8) * Math.cos(midA), cy - (arcR + 8) * Math.sin(midA) + 3, 'rgba(234,230,218,0.45)', 'center', 8);
+  }
+
+  /* current radius */
+  const ang = phi1 + sweep;
+  const px = cx + R * Math.cos(ang);
+  const py = cy - R * Math.sin(ang);
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(px, py);
+  ctx.strokeStyle = 'rgba(242,185,126,0.92)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  if (R > 18) {
+    drawLabel(ctx, 'r₁', cx + (px - cx) * 0.55 + 5, cy + (py - cy) * 0.55 - 5, 'rgba(242,185,126,0.85)', 'left', 8);
+  }
+  ctx.beginPath();
+  ctx.arc(cx, cy, 1.8, 0, TAU);
+  ctx.fillStyle = 'rgba(234,230,218,0.7)';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(px, py, 3.4, 0, TAU);
+  ctx.fillStyle = 'rgba(242,185,126,0.98)';
+  ctx.fill();
+
+  /* horizontal value guide */
+  ctx.save();
+  ctx.setLineDash([2, 5]);
+  ctx.strokeStyle = 'rgba(232,160,91,0.16)';
+  ctx.beginPath();
+  ctx.moveTo(px, sy);
+  ctx.lineTo(sx, sy);
+  ctx.stroke();
+  ctx.restore();
+
+  /* sine dot */
+  ctx.beginPath();
+  ctx.arc(sx, sy, 3.2, 0, TAU);
+  ctx.fillStyle = 'rgba(242,185,126,0.98)';
+  ctx.fill();
+
+  drawLabel(ctx, 'one period', x0, cy + amp + 18, 'rgba(234,230,218,0.26)', 'left', 7.5);
+  if (narrow) drawLabel(ctx, 'ONE ROTATION', cx - R, cy - R - 10, 'rgba(234,230,218,0.25)', 'left', 7.5);
+}
+
+/* ---------- UI sync ---------- */
+function setRangeFill(input, pct) {
+  input.style.setProperty('--p', clamp(pct, 0, 100).toFixed(2) + '%');
+}
+
+function syncN() {
+  const n = state.n;
+  el.nRange.value = String(n);
+  el.nOut.textContent = String(n);
+  el.headN.textContent = String(n);
+  $$('[data-n]').forEach(node => { node.textContent = String(n); });
+  el.nRange.setAttribute('aria-valuetext', n + (n === 1 ? ' harmonic' : ' harmonics'));
+  setRangeFill(el.nRange, (n - 1) / (MAXN - 1) * 100);
+
+  const rms = state.errors.rms[n] || 0;
+  const peak = state.errors.peak[n] || 0;
+  el.headErr.textContent = rms.toFixed(2);
+  el.errRmsVal.textContent = rms.toFixed(2);
+  el.errPeakVal.textContent = peak.toFixed(2);
+  el.errNVal.textContent = String(n);
+
+  el.specCount.textContent = String(n);
+  el.specMark.style.left = Math.min(99.9, n / MAXN * 100) + '%';
+  $$('#specBars .bar').forEach((bar, i) => {
+    bar.classList.toggle('on', i < n);
+  });
+
+  el.formulaEq.setAttribute('aria-label',
+    'x of t is approximately a zero over two plus the sum from k equals one to ' + n +
+    ' of r sub k sine of k omega t plus phi sub k. Current a zero is ' +
+    (state.coeffs ? state.coeffs.mean.toFixed(3) : 'zero') + ', r one is ' +
+    (state.coeffs ? state.coeffs.r[1].toFixed(3) : 'zero') + '.');
+  updateStageAria();
+  placeErrorMarker();
+}
+
+function syncTargetAndValues() {
+  el.stageTarget.textContent = state.targetName;
+  const A = state.coeffs;
+  if (!A) return;
+  el.fA0.textContent = A.mean.toFixed(3);
+  el.fR1.textContent = A.r[1].toFixed(3);
+  el.oneR.textContent = A.r[1].toFixed(3);
+  el.oneP.textContent = signed(degOf(A.phi[1]), 1);
+  el.oneW.textContent = (TAU / (PERIOD / state.speed)).toFixed(2);
+  updateStageAria();
+  updateOneAria();
+}
+
+function syncSpeed() {
+  el.speedRange.value = String(state.speed);
+  el.speedOut.textContent = state.speed.toFixed(2) + '×';
+  el.speedRange.setAttribute('aria-valuetext', state.speed.toFixed(2) + ' times speed');
+  el.cycleOut.textContent = (PERIOD / state.speed).toFixed(2) + ' s / cycle';
+  setRangeFill(el.speedRange, (state.speed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED) * 100);
+  if (state.coeffs) el.oneW.textContent = (TAU / (PERIOD / state.speed)).toFixed(2);
+}
+
+function updateStageAria() {
+  const rms = state.errors.rms[state.n] || 0;
+  el.stageCanvas.setAttribute('aria-label',
+    state.targetName + ' target, ' + state.n + (state.n === 1 ? ' harmonic' : ' harmonics') +
+    ', RMS error ' + rms.toFixed(2) + ' percent. A chain of rotating circles on the left draws the warm reconstruction; the dashed cool line is the target.');
+}
+
+function updateOneAria() {
+  const A = state.coeffs;
+  if (!A) return;
+  el.oneCanvas.setAttribute('aria-label',
+    'A single circle of radius ' + A.r[1].toFixed(3) + ' rotating at one frequency, and its sine wave over one period.');
+}
+
+function syncSpecDesc() {
+  const A = state.coeffs;
+  if (!A) return;
+  el.specDesc.textContent = 'Spectrum of harmonic amplitudes for the ' + state.targetName +
+    ' target. The largest radius is ' + A.r[1].toFixed(3) +
+    '; ' + state.n + ' of ' + MAXN + ' harmonics are in the chain.';
+}
+
+function refreshSpectrum() {
+  const A = state.coeffs;
+  if (!A) return;
+  const bars = $$('#specBars .bar');
+  let max = 0.001;
+  for (let k = 1; k <= MAXN; k++) if (A.r[k] > max) max = A.r[k];
+  bars.forEach((bar, i) => {
+    const v = A.r[i + 1];
+    bar.style.height = Math.max(1.2, (v / max) * 100) + '%';
+  });
+  el.specR1.textContent = A.r[1].toFixed(3);
+  el.specR2.textContent = A.r[2].toFixed(3);
+  el.specR3.textContent = A.r[3].toFixed(3);
+  syncSpecDesc();
+}
+
+function buildSpectrum() {
+  const frag = document.createDocumentFragment();
+  for (let k = 0; k < MAXN; k++) {
+    const bar = document.createElement('i');
+    bar.className = 'bar';
+    bar.setAttribute('aria-hidden', 'true');
+    frag.appendChild(bar);
+  }
+  el.specBars.insertBefore(frag, el.specMark);
+}
+
+function refreshErrorChart() {
+  const rect = el.errSvg.getBoundingClientRect();
+  const w = Math.max(280, Math.round(rect.width) || 520);
+  const h = Math.max(160, Math.round(rect.height) || 228);
+  el.errSvg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+  const L = 42;
+  const R = 16;
+  const T = 18;
+  const B = 26;
+  const plotH = h - T - B;
+  const plotW = w - L - R;
+  const rms = state.errors.rms;
+  const peak = state.errors.peak;
+  let maxV = 0;
+  for (let n = 1; n <= MAXN; n++) {
+    if (rms[n] > maxV) maxV = rms[n];
+    if (peak[n] > maxV) maxV = peak[n];
+  }
+  maxV = Math.max(10, Math.ceil(maxV / 5) * 5);
+  const X = n => L + (n - 1) / (MAXN - 1) * plotW;
+  const Y = v => T + (1 - Math.min(v, maxV) / maxV) * plotH;
+
+  const gridLines = $$('#errGrid line');
+  const yLabels = $$('#errYLabels text');
+  for (let i = 0; i < 4; i++) {
+    const v = maxV * i / 3;
+    const y = Math.round(Y(v)) + 0.5;
+    const line = gridLines[i];
+    line.setAttribute('x1', L);
+    line.setAttribute('x2', w - R);
+    line.setAttribute('y1', y);
+    line.setAttribute('y2', y);
+    const label = yLabels[i];
+    label.textContent = Math.round(v) + '%';
+    label.setAttribute('x', L - 8);
+    label.setAttribute('y', y + 3);
+  }
+  const xLabels = $$('#errXLabels text');
+  const xVals = [1, 10, 20, 30, 40];
+  xLabels.forEach((label, i) => {
+    label.setAttribute('x', X(xVals[i]));
+    label.setAttribute('y', h - B + 14);
+  });
+
+  let dp = '';
+  let dr = '';
+  for (let n = 1; n <= MAXN; n++) {
+    const x = X(n).toFixed(2);
+    dp += (n === 1 ? 'M' : 'L') + x + ' ' + Y(peak[n]).toFixed(2);
+    dr += (n === 1 ? 'M' : 'L') + x + ' ' + Y(rms[n]).toFixed(2);
+  }
+  el.errPeakPath.setAttribute('d', dp);
+  el.errRmsPath.setAttribute('d', dr);
+  state.chartCfg = { w, h, L, R, T, B, maxV, X, Y };
+  placeErrorMarker();
+}
+
+function placeErrorMarker() {
+  const cfg = state.chartCfg;
+  if (!cfg) return;
+  const n = state.n;
+  const x = cfg.X(n);
+  const rms = state.errors.rms[n] || 0;
+  const peak = state.errors.peak[n] || 0;
+  el.errMarker.setAttribute('x1', x.toFixed(2));
+  el.errMarker.setAttribute('x2', x.toFixed(2));
+  el.errMarker.setAttribute('y1', cfg.T);
+  el.errMarker.setAttribute('y2', cfg.h - cfg.B);
+  el.errRmsDot.setAttribute('cx', x.toFixed(2));
+  el.errRmsDot.setAttribute('cy', cfg.Y(rms).toFixed(2));
+  el.errPeakDot.setAttribute('cx', x.toFixed(2));
+  el.errPeakDot.setAttribute('cy', cfg.Y(peak).toFixed(2));
+  el.errRmsVal.textContent = rms.toFixed(2);
+  el.errPeakVal.textContent = peak.toFixed(2);
+  el.errNVal.textContent = String(n);
+  el.errDesc.textContent = 'Error curve for the ' + state.targetName + ' target. At ' + n +
+    (n === 1 ? ' harmonic' : ' harmonics') + ', the RMS error is ' + rms.toFixed(2) +
+    ' percent and the peak error is ' + peak.toFixed(2) + ' percent.';
+}
+
+function setShapePressed(key) {
+  $$('.shape-btn').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.shape === key));
+  });
+}
+
+function syncPlayUI() {
+  el.playBtn.classList.toggle('is-playing', state.playing);
+  el.playBtn.setAttribute('aria-pressed', String(state.playing));
+  el.playBtn.setAttribute('aria-label', state.playing ? 'Pause animation' : 'Play animation');
+  el.stage.classList.toggle('is-paused', !state.playing);
+  el.motionNote.hidden = !(state.reduced && !state.playing);
+  el.oneState.textContent = state.playing ? 'LIVE' : 'PAUSED';
+  el.oneState.classList.toggle('paused', !state.playing);
+}
+
+function syncToggle(btn, on) {
+  btn.setAttribute('aria-pressed', String(on));
+}
+
+function announceNow() {
+  if (!el.announcer) return;
+  clearTimeout(announceTimer);
+  const rms = state.errors.rms[state.n] || 0;
+  el.announcer.textContent = state.n + (state.n === 1 ? ' harmonic. ' : ' harmonics. ') +
+    'RMS error ' + rms.toFixed(2) + ' percent.';
+}
+
+function announceLater() {
+  clearTimeout(announceTimer);
+  announceTimer = setTimeout(announceNow, 500);
+}
+
+/* ---------- mutations ---------- */
+function setN(n, announce) {
+  n = clamp(Math.round(n), 1, MAXN);
+  if (n !== state.n) {
+    state.n = n;
+    state.recon = state.reconAll[n] || state.reconAll[0];
+    syncN();
+    renderAll(!state.playing, 0.016);
+    if (announce) announceLater();
+  } else {
+    syncN();
+  }
+}
+
+function setSpeed(v) {
+  state.speed = clamp(Math.round(v / 0.05) * 0.05, MIN_SPEED, MAX_SPEED);
+  syncSpeed();
+  if (!state.playing) renderOne();
+}
+
+function setPlaying(on) {
+  state.playing = !!on;
+  syncPlayUI();
+  if (state.playing) {
+    startLoop();
+  } else {
+    stopLoop();
+    renderAll(true, 0.016);
+  }
+}
+
+function applyShape(key, announce) {
+  const shape = SHAPES[key];
+  if (!shape) return;
+  const target = state.target;
+  for (let i = 0; i < NS; i++) target[i] = clamp(shape.fn((i + 0.5) / NS), -VMAX, VMAX);
+  state.targetName = shape.name;
+  setShapePressed(key);
+  state.chainScale = 0;
+  buildModel();
+  syncTargetAndValues();
+  refreshSpectrum();
+  refreshErrorChart();
+  syncN();
+  el.drawHintText.textContent = 'drag to draw';
+  renderAll(!state.playing, 0.016);
+  if (announce) announceNow();
+}
+
+function startDrawn() {
+  const target = state.target;
+  for (let i = 0; i < NS; i++) target[i] = 0;
+  state.targetName = 'Drawn';
+  state.chainScale = 0;
+  setShapePressed(null);
+  el.stageTarget.textContent = 'Drawn';
+  el.drawHintText.textContent = 'redraw';
+}
+
+function commitStroke(points, final) {
+  if (!points || !points.length) return;
+  const sorted = points.slice().sort((a, b) => a.u - b.u);
+  const firstU = sorted[0].u;
+  const lastU = sorted[sorted.length - 1].u;
+  const target = state.target;
+  let seg = 0;
+  for (let i = 0; i < NS; i++) {
+    const u = (i + 0.5) / NS;
+    let v = 0;
+    if (u >= firstU && u <= lastU) {
+      while (seg < sorted.length - 2 && sorted[seg + 1].u < u) seg++;
+      const a = sorted[seg];
+      const b = sorted[Math.min(seg + 1, sorted.length - 1)];
+      const t = b.u === a.u ? 0 : clamp((u - a.u) / (b.u - a.u), 0, 1);
+      v = a.v + (b.v - a.v) * t;
+    }
+    target[i] = clamp(v, -VMAX, VMAX);
+  }
+  buildModel();
+  syncTargetAndValues();
+  if (final) {
+    refreshSpectrum();
+    refreshErrorChart();
+    syncN();
+  } else {
+    const rms = state.errors.rms[state.n] || 0;
+    el.headErr.textContent = rms.toFixed(2);
+    syncNLight();
+  }
+  renderAll(!state.playing, 0.016);
+}
+
+function syncNLight() {
+  const n = state.n;
+  el.fA0.textContent = state.coeffs ? state.coeffs.mean.toFixed(3) : '—';
+  el.fR1.textContent = state.coeffs ? state.coeffs.r[1].toFixed(3) : '—';
+  el.oneR.textContent = state.coeffs ? state.coeffs.r[1].toFixed(3) : '—';
+  el.oneP.textContent = state.coeffs ? signed(degOf(state.coeffs.phi[1]), 1) : '—';
+  const rms = state.errors.rms[n] || 0;
+  el.headErr.textContent = rms.toFixed(2);
+  updateStageAria();
+  updateOneAria();
+}
+
+/* ---------- drawing interaction ---------- */
+function surfacePoint(e) {
+  const r = el.drawSurface.getBoundingClientRect();
+  if (r.width < 8 || r.height < 8) return null;
+  const u = clamp((e.clientX - r.left) / r.width, 0, 1);
+  const v = ((clamp((r.bottom - e.clientY) / r.height, 0, 1) * 2 - 1) * VMAX);
+  return { u, v };
+}
+
+function onPointerDown(e) {
+  if (e.button !== undefined && e.button !== 0) return;
+  const p = surfacePoint(e);
+  if (!p) return;
+  e.preventDefault();
+  el.drawSurface.classList.add('drawing');
+  try { el.drawSurface.setPointerCapture(e.pointerId); } catch (err) {}
+  stroke = { points: [p], started: false, id: e.pointerId };
+}
+
+function onPointerMove(e) {
+  if (!stroke || e.pointerId !== stroke.id) return;
+  const p = surfacePoint(e);
+  if (!p) return;
+  e.preventDefault();
+  const last = stroke.points[stroke.points.length - 1];
+  if (!stroke.started) {
+    const r = el.drawSurface.getBoundingClientRect();
+    const dist = Math.hypot((p.u - last.u) * r.width, (p.v - last.v) * r.height);
+    if (dist < 6) return;
+    stroke.started = true;
+    startDrawn();
+  }
+  stroke.points.push(p);
+  if (!drawRaf) {
+    drawRaf = requestAnimationFrame(() => {
+      drawRaf = 0;
+      if (stroke) commitStroke(stroke.points, false);
+    });
+  }
+}
+
+function endStroke(e) {
+  if (!stroke) return;
+  if (e && e.pointerId !== undefined && e.pointerId !== stroke.id) return;
+  const pts = stroke.points;
+  const started = stroke.started;
+  try {
+    if (el.drawSurface.hasPointerCapture && el.drawSurface.hasPointerCapture(stroke.id)) {
+      el.drawSurface.releasePointerCapture(stroke.id);
+    }
+  } catch (err) {}
+  stroke = null;
+  if (drawRaf) { cancelAnimationFrame(drawRaf); drawRaf = 0; }
+  el.drawSurface.classList.remove('drawing');
+  if (started) {
+    commitStroke(pts, true);
+    announceNow();
+  }
+}
+
+/* ---------- animation ---------- */
+function tick(now) {
+  raf = 0;
+  if (!state.playing || document.hidden) return;
+  if (!lastNow) lastNow = now;
+  let dt = (now - lastNow) / 1000;
+  lastNow = now;
+  dt = clamp(dt, 0, 0.1);
+  simTime += dt * state.speed;
+  state.phase = mod1(simTime / PERIOD);
+  renderAll(false, dt);
+  raf = requestAnimationFrame(tick);
+}
+
+function startLoop() {
+  if (raf || !state.playing || document.hidden) return;
+  lastNow = 0;
+  raf = requestAnimationFrame(tick);
+}
+
+function stopLoop() {
+  if (raf) cancelAnimationFrame(raf);
+  raf = 0;
+  lastNow = 0;
+}
+
+function renderAll(instant, dt) {
+  renderStage(instant, dt);
+  renderOne();
+}
+
+/* ---------- events ---------- */
+el.nRange.addEventListener('input', () => {
+  setN(Number(el.nRange.value), true);
+});
+el.nRange.addEventListener('change', announceNow);
+el.speedRange.addEventListener('input', () => setSpeed(Number(el.speedRange.value)));
+el.playBtn.addEventListener('click', () => setPlaying(!state.playing));
+
+$$('.shape-btn').forEach(btn => {
+  btn.addEventListener('click', () => applyShape(btn.dataset.shape, true));
+});
+
+el.togEpi.addEventListener('click', () => {
+  state.showEpi = !state.showEpi;
+  syncToggle(el.togEpi, state.showEpi);
+  renderAll(true, 0.016);
+});
+el.togTarget.addEventListener('click', () => {
+  state.showTarget = !state.showTarget;
+  syncToggle(el.togTarget, state.showTarget);
+  renderAll(true, 0.016);
+});
+el.togError.addEventListener('click', () => {
+  state.showError = !state.showError;
+  syncToggle(el.togError, state.showError);
+  renderAll(true, 0.016);
+});
+
+el.drawSurface.addEventListener('pointerdown', onPointerDown);
+el.drawSurface.addEventListener('pointermove', onPointerMove);
+el.drawSurface.addEventListener('pointerup', endStroke);
+el.drawSurface.addEventListener('pointercancel', endStroke);
+el.drawSurface.addEventListener('lostpointercapture', endStroke);
+
+document.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = (e.target && e.target.tagName ? e.target.tagName : '').toLowerCase();
+  const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable);
+  const button = tag === 'button' || tag === 'a';
+  if (e.key === ' ' || e.key === 'Spacebar') {
+    if (!typing && !button) {
+      e.preventDefault();
+      setPlaying(!state.playing);
+    }
+    return;
+  }
+  if (typing) return;
+  if ((e.key === 'Enter') && button) return;
+  switch (e.key) {
+    case 'ArrowLeft':
+      e.preventDefault();
+      setN(state.n - (e.shiftKey ? 5 : 1), true);
+      break;
+    case 'ArrowRight':
+      e.preventDefault();
+      setN(state.n + (e.shiftKey ? 5 : 1), true);
+      break;
+    case 'e': case 'E':
+      state.showEpi = !state.showEpi;
+      syncToggle(el.togEpi, state.showEpi);
+      renderAll(true, 0.016);
+      break;
+    case 't': case 'T':
+      state.showTarget = !state.showTarget;
+      syncToggle(el.togTarget, state.showTarget);
+      renderAll(true, 0.016);
+      break;
+    case 'r': case 'R':
+      state.showError = !state.showError;
+      syncToggle(el.togError, state.showError);
+      renderAll(true, 0.016);
+      break;
+    case '[':
+      e.preventDefault();
+      setSpeed(state.speed - 0.05);
+      break;
+    case ']':
+      e.preventDefault();
+      setSpeed(state.speed + 0.05);
+      break;
+    case '1':
+      applyShape('saw', true);
+      break;
+    case '2':
+      applyShape('square', true);
+      break;
+    case '3':
+      applyShape('triangle', true);
+      break;
+    default:
+      break;
+  }
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    stopLoop();
+  } else if (state.playing) {
+    startLoop();
+  }
+});
+
+if (reduceMQ.addEventListener) {
+  reduceMQ.addEventListener('change', (e) => {
+    state.reduced = e.matches;
+    if (state.reduced) setPlaying(false);
+    syncPlayUI();
+  });
+}
+
+/* ---------- resize ---------- */
+let resizeRaf = 0;
+function requestResize() {
+  if (resizeRaf) return;
+  resizeRaf = requestAnimationFrame(() => {
+    resizeRaf = 0;
+    resizeStage();
+    resizeOne();
+    refreshErrorChart();
+  });
+}
+window.addEventListener('resize', requestResize);
+
+if (window.ResizeObserver) {
+  const ro = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.target === el.stageCanvas) resizeStage();
+      else if (entry.target === el.oneCanvas) resizeOne();
+      else if (entry.target === el.errSvg) refreshErrorChart();
+    }
+  });
+  ro.observe(el.stageCanvas);
+  ro.observe(el.oneCanvas);
+  ro.observe(el.errSvg);
+}
+
+/* ---------- boot ---------- */
+buildSpectrum();
+state.playing = !state.reduced;
+syncPlayUI();
+syncSpeed();
+applyShape('square', false);
+resizeStage();
+resizeOne();
+refreshErrorChart();
+syncN();
+requestAnimationFrame(() => {
+  resizeStage();
+  resizeOne();
+  refreshErrorChart();
+});
+if (state.playing) startLoop();
+
+if (document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(() => {
+    resizeStage();
+    resizeOne();
+    refreshErrorChart();
+  });
+}
+
+})();
+</script>
+</body>
+</html>
