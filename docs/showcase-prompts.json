@@ -1,0 +1,66 @@
+{
+ "models": [
+  {
+   "detail": "Strata · UD-Q4_K_XL · 16 GB V100",
+   "id": "qwen4-35b-a3b",
+   "label": "Qwen4 35B-A3B",
+   "results": {
+    "clock": "/showcase/builds/clock/qwen4-35b-a3b.html",
+    "fluid": "/showcase/builds/fluid/qwen4-35b-a3b.html",
+    "lighthouse": "/showcase/builds/lighthouse/qwen4-35b-a3b.html",
+    "orbit": "/showcase/builds/orbit/qwen4-35b-a3b.html",
+    "sand": "/showcase/builds/sand/qwen4-35b-a3b.html"
+   }
+  }
+ ],
+ "prompts": [
+  {
+   "code": "P1",
+   "id": "fluid",
+   "label_en": "Fluid Ink",
+   "label_ru": "Жидкие чернила",
+   "prompt": "Create a single self-contained HTML experience called \"Fluid Ink\".\n\nIt is a real-time Navier–Stokes fluid simulation, not a decorative background. The canvas should feel like ink dropped into water: a stable velocity field, vorticity confinement, advected dye, soft bloom and a restrained palette that shifts with the pointer.\n\nInteraction:\n- drag or swipe anywhere to inject velocity and dye;\n- Space pauses, C clears, R reseeds the palette;\n- a compact control panel exposes viscosity, vorticity, bloom and brush size;\n- pointer movement should affect the scene even before the first drag.\n\nVisual direction: editorial, cinematic, near-black background, one warm accent and one cool accent. Fine grain, subtle trails, no neon rainbow. The UI should look like a scientific instrument, not a game HUD.\n\nHard rendering requirement:\n- the output must not look like an upscaled low-resolution simulation; at 1440×900 no individual simulation cells may be discernible;\n- render dye at full device resolution, or at least at 2× the simulation grid, with smooth interpolation; use an offscreen high-resolution buffer and a soft bloom pass;\n- prefer smooth gradients, fine filaments and subpixel motion over a chunky cell look; keep DPR at 2 and 60 fps;\n- acceptance: a fresh frame at 1440×900 must show no visible pixel blocks and no hard grid edges.\n\nOutput contract:\n- one complete HTML document, inline CSS and JavaScript, no external URLs, images, fonts, libraries or network requests;\n- full-viewport canvas; handle resize, devicePixelRatio, touch and reduced motion;\n- use typed arrays and a fixed simulation budget; keep the frame loop under 16 ms on a mid-range GPU;\n- pause the simulation when the document is hidden;\n- include a short keyboard legend and a visible pause/reset control;\n- return only the HTML file, starting with <!doctype html>. No markdown fences, no explanation.\n",
+   "tag_en": "Navier–Stokes · dye · vortices",
+   "tag_ru": "Навье–Стокс · краска · вихри"
+  },
+  {
+   "code": "P2",
+   "credit_en": "Prompt C — Lighthouse Cross-Section: idea by Loktar (@loktar00), via Unbiased Bob",
+   "credit_ru": "Prompt C — Lighthouse Cross-Section: идея Loktar (@loktar00), via Unbiased Bob",
+   "credit_url": "https://unbiasedbob.com/showcase/",
+   "id": "lighthouse",
+   "label_en": "The Last Lighthouse",
+   "label_ru": "Последний маяк",
+   "prompt": "Build a single self-contained HTML file: an animated pixel-art cutaway\n(cross-section) of a 19th-century lighthouse on a rock at sea. It runs on its\nown through a continuous day/night cycle, like a living diagram.\n\nHARD CONSTRAINTS\n- One file, index.html, with inline CSS and JS. No network requests of any\n  kind: no libraries, CDNs, web fonts, images, or audio. All art is drawn\n  procedurally in code (Canvas 2D or WebGL).\n- Works by opening the file from disk in current Chrome, Firefox, and Safari.\n  No build step. No console errors.\n- Render to a low-resolution internal buffer (about 480x270) and scale it up by\n  whole-number factors with nearest-neighbour sampling so pixels stay crisp.\n  Letterbox to fit any window size and handle resize.\n- Pixel-art discipline: a small, deliberate palette. Shading and light come\n  from palette shifts, banding, and dithering, not smooth alpha gradients or\n  blur.\n- Animate with requestAnimationFrame and delta time. Simulation speed must not\n  depend on frame rate. Target 60 fps on a mid-range laptop.\n- Deterministic: use a seeded PRNG, never Math.random. The scene's state must\n  be a function of simulated time, so that jumping to any time of day shows the\n  correct state everywhere (keeper position, drive weight height, lamp on or\n  off, sky).\n- URL parameters: ?t=HH:MM starts at that simulated time, ?paused=1 starts\n  paused, ?seed=N sets the seed.\n\nTHE SCENE\n- The tower is shown in cutaway: the near wall is removed to reveal the\n  interior, with the wall's thickness visible at the cut edges and exterior\n  masonry still visible at the sides.\n- Four floors, bottom to top:\n  1. Oil store: casks, oil cans, shelves.\n  2. Keeper's quarters: bunk, stove with a fire, table with logbook, pendulum\n     clock.\n  3. Watch room: weight-driven clockwork with meshing gears, and a drive weight\n     on a chain that hangs down through the floors below.\n  4. Lantern room: a Fresnel lens rotating around a lamp, glazing, a gallery\n     with a railing, a domed copper roof with a vent and a weathervane.\n- A spiral stair connects all floors.\n- Outside: a rock base with breaking waves, sea to the horizon, a distant\n  headland, sky with stars, moon, sun, and clouds, and a keeper's cottage\n  beside the tower with lit windows and chimney smoke.\n\nANIMATION (the mechanisms must be coupled, not independent loops)\n- Gears: at least four, with visible teeth. Adjacent gears turn in opposite\n  directions at speeds inversely proportional to their tooth counts.\n- Drive weight: descends at a rate tied to the gear train. When it nears the\n  bottom, the keeper winds it back up.\n- Lens: its rotation is driven by the same gear train. Because the view is\n  side-on, the beam should lengthen, shorten, and flash as it sweeps past the\n  viewer, and it should light whatever it crosses (sea, clouds, rock).\n- Pendulum clock: swings steadily, and its hands show the simulated time.\n- Keeper: a small character with a daily routine. He walks and climbs the\n  stair along its actual geometry (no teleporting), checks the oil, winds the\n  clockwork, lights the lamp at dusk, puts it out at dawn, writes the log, and\n  sleeps.\n- Day/night: a full 24 hours passes in about 3 minutes. The sky palette moves\n  through dawn, day, dusk, and night. Stars fade in and out, the sun and moon\n  travel, and warm interior light (stove, lamp, windows) dominates at night.\n- Weather: a wind value that drifts over time and drives the weathervane, the\n  chimney smoke, cloud speed, and wave height together.\n- Sea: animated waves, foam on the rocks, and reflections of the moon and the\n  beam.\n\nOVERLAY UI (use a bitmap pixel font defined in the file)\n- Title: invent a name, location, and founding year for the lighthouse.\n- A numbered callout for each floor and for the stair, with a leader line to\n  the room and a one-line subtitle naming its contents.\n- Status panel: simulated time, wind, lamp state, and lens rotation rate. Every\n  value is read live from the simulation.\n- Keeper's log: one or two lines describing what the keeper is doing right\n  now, changing as his activity changes.\n- Timeline scrubber: drag to set the time of day. The whole scene responds\n  consistently.\n- Keys: space pauses, left and right arrows change simulation speed.\n\nReply with the complete contents of index.html and nothing else.\n",
+   "tag_en": "pixel-art cutaway · mechanisms · day/night",
+   "tag_ru": "пиксельный разрез · механизмы · сутки"
+  },
+  {
+   "code": "P3",
+   "id": "sand",
+   "label_en": "Alchemy Sandbox",
+   "label_ru": "Алхимическая песочница",
+   "prompt": "Create a single self-contained HTML experience called \"Alchemy Sandbox\".\n\nIt is a falling-sand cellular automaton with a small, readable set of materials: sand, water, stone, fire, acid and steam. Materials should interact in ways a player can discover: water puts out fire, acid dissolves stone slowly, fire boils water, steam rises and condenses. The grid should be large enough to build something, but still run at 60 fps.\n\nInteraction:\n- choose a material from a compact palette, then draw with the pointer;\n- brush size and gravity controls;\n- pause, step one frame, clear, and a \"rule card\" that explains interactions;\n- the simulation should continue to look alive when idle (smoke, waves, sparks).\n\nVisual direction: warm paper background, mineral colors, crisp 1–2 px cells, no gradients per particle. The interface should read like a printed lab card, not a dashboard.\n\nOutput contract:\n- one complete HTML document with inline CSS and JavaScript; no external URLs, images, fonts or libraries;\n- canvas 2D with a typed-array grid; responsive sizing to the available viewport;\n- cap particle updates per frame and pause when hidden; respect reduced motion;\n- keyboard shortcuts for pause, clear and brush size;\n- return only the HTML file, starting with <!doctype html>. No markdown fences, no explanation.\n",
+   "tag_en": "cellular automata · materials · play",
+   "tag_ru": "клеточные автоматы · материалы · игра"
+  },
+  {
+   "code": "P4",
+   "id": "orbit",
+   "label_en": "Orbital Garden",
+   "label_ru": "Орбитальный сад",
+   "prompt": "Create a single self-contained HTML experience called \"Orbital Garden\".\n\nA small gravitational system grows from a single star: planets, moons, an asteroid belt and occasional comets. Orbits should be physically plausible enough to feel coherent, but the priority is beauty: long exposure trails, bloom, subtle chromatic aberration and a sense of scale.\n\nInteraction:\n- drag to pan, wheel to zoom;\n- click empty space to add a small mass, click a body to focus it;\n- time speed control from pause to 8x;\n- toggle labels and trails;\n- a reset returns to the same seed, so the scene is reproducible.\n\nVisual direction: deep indigo, warm star, desaturated planets, fine orbit lines, no cartoon icons. Use procedural circles and particles; no external images. Build a composition that looks good at both 1x and 4x zoom.\n\nOutput contract:\n- one complete HTML document with inline CSS and JavaScript; no external URLs, fonts, images or libraries;\n- canvas 2D or WebGL; high-DPI, responsive, pause when hidden;\n- stable integration (semi-implicit Euler is fine) and a fixed simulation step; cap bodies and trail length;\n- include keyboard controls and respect reduced motion;\n- return only the HTML file, starting with <!doctype html>. No markdown fences, no explanation.\n",
+   "tag_en": "gravity · trails · scale",
+   "tag_ru": "гравитация · следы · масштаб"
+  },
+  {
+   "code": "P5",
+   "id": "clock",
+   "label_en": "Clockwork Orrery",
+   "label_ru": "Часовой планетарий",
+   "prompt": "Create a single self-contained HTML experience called \"Clockwork Orrery\".\n\nA tabletop mechanical orrery: brass rings, a central sun, planets on arms, a small moon, an escapement and visible gear teeth. It should look like a museum object that happens to be alive. The mechanism should move with the real time and be legible as a machine, not an abstract animation.\n\nInteraction:\n- drag to rotate the view; wheel to zoom;\n- a cutaway toggle reveals the gear train and escapement;\n- speed control from 1x to 120x, plus pause;\n- hover a planet to reveal its name and orbital period;\n- a reset returns the mechanism to the current time.\n\nVisual direction: warm brass, graphite, ivory dial, deep green velvet background, thin engraved lines, soft shadows. Use SVG or canvas; no external images or 3D assets. Gears should look designed, with consistent teeth and sensible ratios.\n\nHard animation requirement:\n- all six planets, the Moon, the gear train, the escapement and the pendulum must be driven by the same simulation clock;\n- after 3 seconds at 1× every planet must visibly change screen position; after 15 seconds the inner and outer planets must be in clearly different positions;\n- do not freeze the planets while the pendulum or gears move; orbit lines alone do not count as planetary motion;\n- before returning the file, reason through a motion check: planet positions at t and t+5s must differ.\n\nOutput contract:\n- one complete HTML document with inline CSS and JavaScript; no external URLs, fonts, images or libraries;\n- responsive, high-DPI, touch and keyboard support; pause when hidden; respect reduced motion;\n- keep the rendering under 16 ms per frame; prefer SVG/canvas over a heavy 3D engine;\n- return only the HTML file, starting with <!doctype html>. No markdown fences, no explanation.\n",
+   "tag_en": "mechanism · time · geometry",
+   "tag_ru": "механизм · время · геометрия"
+  }
+ ]
+}

@@ -55,13 +55,32 @@ Lighthouse one-shot был пустым: состояние `running: true` за
 - Skills: **0**, memory/user profile выключены;
 - toolsets: только `file`, `terminal`, `browser`, `vision`;
 - `max_turns: 999`, `reasoning_effort: max`;
-- `SOUL.md` **пустой**; правило «один промпт за запуск» задаётся внешним промптом, а не профилем; писать только в `temp/showcase-cloud/`.
+- скопированы таймауты/ретраи из `light`: `api_max_retries: 10`, `local_stream_stale_timeout: 28800`, `terminal.timeout: 18000000001`, провайдерные `request_timeout_seconds/stale_timeout_seconds: 28800`;
+- провайдеры `strata` и `unsloth` перенесены из `light`;
+- `SOUL.md` **пустой**; память и skills выключены.
 
-Запуск одного промпта:
+## Изолированный runner
+
+`scripts/showcase_run.py` делает отдельный run на каждый промпт:
+
+- создаёт `showcase-runs/active/<run-id>/` и кладёт туда **только** `input/prompt.txt`;
+- запускает агента с `--in <run-dir>`, чтобы он не работал из папки с другими промптами;
+- после завершения копирует результат в `showcase-runs/results/<model>/<prompt>/` и удаляет активную папку;
+- лог — в `showcase-runs/logs/`;
+- `showcase-runs/` в `.gitignore`.
 
 ```bash
-hermes -p showcase --cli --yolo -t file,terminal,browser,vision -z "..."
+# один промпт, облако
+python scripts/showcase_run.py --prompt P1 --model deepseek-v4.1-flash:1017 --provider ollama-cloud
+
+# три облачных параллельно (лимит Ollama), локальные всегда по одному
+python scripts/showcase_run.py --all --model deepseek-v4.1-flash:1017 --provider ollama-cloud --parallel 3
+
+# локальная модель: параллельность принудительно 1
+python scripts/showcase_run.py --prompt P1 --model qwen4-35b-a3b --provider strata
 ```
+
+Это изоляция рабочего каталога, не OS-sandbox: в run-каталоге нет чужих промптов и результатов, но отдельный Windows-пользователь/контейнер не создаётся.
 
 ## Как добавить результат
 

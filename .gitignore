@@ -3,6 +3,8 @@ temp/
 hf/
 # личные прогоны showcase
 showcase-user/
+# изолированные прогоны showcase
+showcase-runs/
 # личная папка автора (не трогать, не коммитить)
 user_folder/
 # окружение
