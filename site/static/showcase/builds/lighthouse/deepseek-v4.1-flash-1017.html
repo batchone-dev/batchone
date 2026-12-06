@@ -1884,7 +1884,6 @@ function frame(now){
 }
 function resize(){
   var s=Math.min(window.innerWidth/W, window.innerHeight/H);
-  if(s>=1) s=Math.floor(s);
   s=Math.max(0.2,s);
   cv.style.width=Math.round(W*s)+'px';
   cv.style.height=Math.round(H*s)+'px';
