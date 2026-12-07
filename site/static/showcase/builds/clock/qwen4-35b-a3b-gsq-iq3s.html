@@ -1,0 +1,1090 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clockwork Orrery</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --brass:#c99a4b; --brass-hi:#ecc879; --brass-lo:#6e4f1e;
+    --ivory:#f2e9d3; --graphite:#26292e; --velvet:#0d2417;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; height:100%; overflow:hidden; background:#0a1c12; }
+  body{ font-family:Georgia,'Times New Roman',serif; color:var(--ivory); }
+  #scene{ position:fixed; inset:0; display:block; touch-action:none; cursor:grab; }
+  #scene.dragging{ cursor:grabbing; }
+  #scene.hovering{ cursor:pointer; }
+  .hud{ position:fixed; z-index:5; }
+  #plate{
+    top:18px; left:18px; max-width:360px; padding:14px 18px 12px;
+    background:linear-gradient(160deg, rgba(26,21,12,.84), rgba(12,10,6,.86));
+    border:1px solid rgba(201,154,75,.45); border-radius:10px;
+    box-shadow:0 10px 30px rgba(0,0,0,.45), inset 0 1px 0 rgba(236,200,121,.16);
+  }
+  #plate h1{
+    margin:0; font-size:20px; letter-spacing:.16em; font-variant:small-caps;
+    color:var(--brass-hi); font-weight:600; text-shadow:0 1px 0 rgba(0,0,0,.6);
+  }
+  #plate .sub{ margin:7px 0 0; font-size:12px; line-height:1.55; color:rgba(242,233,211,.72); font-style:italic; }
+  #status{
+    margin:10px 0 0; font-family:ui-monospace,Menlo,Consolas,monospace;
+    font-size:11px; letter-spacing:.04em; color:rgba(236,200,121,.85);
+  }
+  #controls{
+    bottom:16px; left:50%; transform:translateX(-50%);
+    display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:center;
+    padding:10px 14px; max-width:calc(100vw - 24px);
+    background:linear-gradient(160deg, rgba(26,21,12,.86), rgba(12,10,6,.88));
+    border:1px solid rgba(201,154,75,.45); border-radius:12px;
+    box-shadow:0 10px 30px rgba(0,0,0,.45), inset 0 1px 0 rgba(236,200,121,.16);
+  }
+  #controls button{
+    font:inherit; font-variant:small-caps; letter-spacing:.1em; font-size:13px;
+    color:var(--ivory); background:linear-gradient(180deg,#3a3122,#241d12);
+    border:1px solid rgba(201,154,75,.55); border-radius:8px;
+    padding:7px 14px; cursor:pointer;
+  }
+  #controls button:hover{ border-color:var(--brass-hi); color:var(--brass-hi); }
+  #controls button:focus-visible{ outline:2px solid var(--brass-hi); outline-offset:2px; }
+  #controls button[aria-pressed="true"]{
+    background:linear-gradient(180deg,#5a4423,#3a2c15);
+    color:var(--brass-hi); border-color:var(--brass-hi);
+  }
+  #speedWrap{ display:flex; align-items:center; gap:8px; font-size:12px; letter-spacing:.08em; font-variant:small-caps; color:rgba(242,233,211,.8); }
+  #speed{ width:150px; accent-color:var(--brass); }
+  #speedVal{ font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; color:var(--brass-hi); min-width:46px; text-align:right; }
+  #hint{ font-size:11px; color:rgba(242,233,211,.5); font-style:italic; letter-spacing:.03em; }
+  #tooltip{
+    position:fixed; z-index:9; pointer-events:none; padding:8px 12px;
+    background:linear-gradient(160deg, rgba(242,233,211,.97), rgba(224,211,182,.97));
+    color:#2a2416; border:1px solid rgba(110,79,30,.65); border-radius:8px;
+    box-shadow:0 8px 22px rgba(0,0,0,.45); font-size:12.5px; line-height:1.45; max-width:250px;
+  }
+  #tooltip b{ display:block; font-variant:small-caps; letter-spacing:.12em; font-size:13px; color:#5a4423; margin-bottom:2px; }
+  #tooltip .per{ font-family:ui-monospace,Menlo,Consolas,monospace; font-size:11px; color:#6a5a3a; }
+  @media (max-width:900px){
+    #hint{ display:none; }
+  }
+  @media (max-width:640px){
+    #plate{ max-width:calc(100vw - 36px); padding:10px 14px; }
+    #plate h1{ font-size:16px; }
+    #plate .sub{ display:none; }
+    #speed{ width:110px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene" role="img" aria-label="Animated mechanical orrery: brass rings, a central sun, six planets on arms, a moon, a gear train, an escapement and a pendulum, driven by one simulation clock"></canvas>
+
+<div class="hud" id="plate">
+  <h1>Clockwork Orrery</h1>
+  <p class="sub">A tabletop movement in brass and ivory &mdash; six planets, a moon, a going train, an escapement and a pendulum, all upon one clock.</p>
+  <p id="status"></p>
+</div>
+
+<div class="hud" id="controls">
+  <button id="btnPause" type="button" aria-pressed="false">Pause</button>
+  <button id="btnCut" type="button" aria-pressed="false">Cutaway</button>
+  <button id="btnReset" type="button">Reset</button>
+  <span id="speedWrap">speed
+    <input id="speed" type="range" min="1" max="120" step="1" value="1" aria-label="Simulation speed, 1x to 120x">
+    <span id="speedVal">1&times;</span>
+  </span>
+  <span id="hint">drag rotate &middot; wheel zoom &middot; hover a planet &middot; space pause &middot; C cutaway &middot; R reset &middot; &plusmn; speed</span>
+</div>
+
+<div id="tooltip" hidden></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   CLOCKWORK ORRERY
+   One simulation clock (state.simTime, in sim-seconds) drives everything:
+   six planets, the Moon, the gear train, the escapement and the pendulum.
+   1x  =  6 sim-days per real second  (Earth year ~= 61 s)
+   Orbital rates use a gentle period^0.65 display compression so that even
+   the outer planets remain visibly mobile at 1x; true periods are shown
+   on hover. Phases are initialised from the real current date, and Reset
+   returns the mechanism to the current time.
+   ===================================================================== */
+
+/* ---------- error collection (for verification) ---------- */
+window.__orreryErrors = [];
+window.addEventListener('error', function(e){ window.__orreryErrors.push(String(e.message || e)); });
+window.addEventListener('unhandledrejection', function(e){ window.__orreryErrors.push('rejection: ' + String(e.reason)); });
+
+/* ---------- constants ---------- */
+var TAU = Math.PI * 2;
+var J2000 = Date.UTC(2000, 0, 1, 12, 0, 0);
+var DAY_MS = 86400000;
+var DAYS_PER_SEC = 6;        // sim days per sim-second at 1x
+var COMPRESS = 0.65;         // display compression exponent on orbital periods
+var PEND_PERIOD = 2.4;       // pendulum period, sim-seconds
+var BEAT = PEND_PERIOD / 2;  // escapement beat, sim-seconds
+var PEND_AMP = 0.227;        // pendulum amplitude, radians (~13 deg)
+var FORK_AMP = 0.16;         // pallet fork amplitude, radians
+var MODULE = 1.55;           // gear module: one tooth size for the whole train
+
+/* ---------- planets (true mean elements at J2000) ---------- */
+var PLANETS = [
+  { name:'Mercury', T:87.9691,  L0:252.250323, rate:4.09233445, orbit:78,  size:6,    hue:'#9a948b', lo:'#57524a' },
+  { name:'Venus',   T:224.701,  L0:181.979099, rate:1.60213034, orbit:108, size:8.5,  hue:'#e6d2a2', lo:'#9a8455' },
+  { name:'Earth',   T:365.256,  L0:100.464353, rate:0.98560910, orbit:138, size:9,    hue:'#7ba493', lo:'#3d584e', moon:true },
+  { name:'Mars',    T:686.980,  L0:355.453320, rate:0.52405910, orbit:170, size:7.5,  hue:'#b56a48', lo:'#6e3c26' },
+  { name:'Jupiter', T:4332.59,  L0:34.404015,  rate:0.08308529, orbit:208, size:16,   hue:'#dcbd8d', lo:'#8a6a3f' },
+  { name:'Saturn',  T:10759.2,  L0:49.944320,  rate:0.03346290, orbit:242, size:13.5, hue:'#e4ca8e', lo:'#94794a', ring:true }
+];
+var MOON = { name:'Moon', T:27.3217, L0:218.316, rate:13.176396, orbit:16, size:3.2, hue:'#cfc8bd', lo:'#7d766c' };
+var SUN  = { name:'Sol', T:0, orbit:0, size:26, hue:'#fff3d8', lo:'#c8862e', y:78 };
+
+/* display periods (days), compressed for legibility */
+PLANETS.forEach(function(p){ p.Td = 365.256 * Math.pow(p.T / 365.256, COMPRESS); });
+MOON.Td = 365.256 * Math.pow(MOON.T / 365.256, COMPRESS);
+
+/* arm heights above the dial */
+var ARM_Y = PLANETS.map(function(_, i){ return 12 + i * 7; });
+
+/* ---------- state ---------- */
+var state = {
+  az: -0.62, el: 0.42, zoom: 1,
+  tAz: -0.62, tEl: 0.42, tZoom: 1,
+  simTime: 0, speed: 1, paused: false,
+  cutaway: false, cut: 0, savedEl: 0.42,
+  reduced: false
+};
+try { state.reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+if (state.reduced) state.paused = true;
+
+var phase0 = [];      // mean longitudes (deg) at load / reset
+var moonPhase0 = 0;
+
+function computePhases(){
+  var d = (Date.now() - J2000) / DAY_MS;
+  phase0 = PLANETS.map(function(p){ return ((p.L0 + p.rate * d) % 360 + 360) % 360; });
+  moonPhase0 = ((MOON.L0 + MOON.rate * d) % 360 + 360) % 360;
+}
+computePhases();
+
+/* ---------- gear train layout & meshing ----------
+   Consistent module => pitch radius r = MODULE*N/2.
+   Centre distances are exact sums of pitch radii; angular velocities follow
+   w(i+1) = -w(i)*N(i)/N(i+1); meshing phases are set so a tooth of one wheel
+   always meets a gap of the next along the line of centres.
+   The train is geared so the escape wheel advances exactly one tooth per beat. */
+var TRAIN = [
+  { N:64 }, { N:44, dir:20 }, { N:32, dir:60 }, { N:24, dir:100 }, { N:24, dir:80, esc:true }
+];
+(function layoutTrain(){
+  var px = -110, pz = -40, i, a;
+  TRAIN[0].x = px; TRAIN[0].z = pz;
+  for (i = 1; i < TRAIN.length; i++){
+    var r0 = MODULE * TRAIN[i-1].N / 2, r1 = MODULE * TRAIN[i].N / 2;
+    a = TRAIN[i].dir * Math.PI / 180;
+    px += (r0 + r1) * Math.cos(a);
+    pz += (r0 + r1) * Math.sin(a);
+    TRAIN[i].x = px; TRAIN[i].z = pz;
+  }
+  var OMEGA0 = TAU / (TRAIN[0].N * BEAT);   // great wheel: 1 rev / 76.8 sim-s at 1x
+  for (i = 0; i < TRAIN.length; i++){
+    var g = TRAIN[i];
+    g.r = MODULE * g.N / 2;
+    g.p = TAU / g.N;
+    if (i === 0){
+      g.w = OMEGA0;
+      g.phi = TRAIN[1].dir * Math.PI / 180;   // a tooth points at the next wheel
+    } else {
+      g.w = -TRAIN[i-1].w * TRAIN[i-1].N / g.N;
+      g.phi = TRAIN[i].dir * Math.PI / 180 + Math.PI + g.p / 2;
+    }
+  }
+})();
+
+/* gear tooth profiles (local coordinates, precomputed once) */
+function gearOutline(N, r){
+  var p = TAU / N, rTip = r + MODULE * 0.95, rRoot = r - MODULE * 1.15;
+  var pts = [], k, c, s, a0, a1, a;
+  for (k = 0; k < N; k++){
+    c = k * p;
+    pts.push([rRoot * Math.cos(c - 0.30 * p), rRoot * Math.sin(c - 0.30 * p)]);
+    pts.push([rTip  * Math.cos(c - 0.155 * p), rTip  * Math.sin(c - 0.155 * p)]);
+    pts.push([rTip  * Math.cos(c + 0.155 * p), rTip  * Math.sin(c + 0.155 * p)]);
+    pts.push([rRoot * Math.cos(c + 0.30 * p), rRoot * Math.sin(c + 0.30 * p)]);
+    a0 = c + 0.30 * p; a1 = c + 0.70 * p;
+    for (s = 1; s < 3; s++){ a = a0 + (a1 - a0) * s / 3; pts.push([rRoot * Math.cos(a), rRoot * Math.sin(a)]); }
+  }
+  return pts;
+}
+function escapeOutline(N, r){
+  var p = TAU / N, rTip = r + MODULE * 1.0, rRoot = r - MODULE * 1.1;
+  var pts = [], k, c, s, a0, a1, a;
+  for (k = 0; k < N; k++){
+    c = k * p;
+    pts.push([rRoot * Math.cos(c), rRoot * Math.sin(c)]);
+    pts.push([rTip  * Math.cos(c + 0.12 * p), rTip  * Math.sin(c + 0.12 * p)]);
+    pts.push([rRoot * Math.cos(c + 0.50 * p), rRoot * Math.sin(c + 0.50 * p)]);
+    a0 = c + 0.50 * p; a1 = c + p;
+    for (s = 1; s < 3; s++){ a = a0 + (a1 - a0) * s / 3; pts.push([rRoot * Math.cos(a), rRoot * Math.sin(a)]); }
+  }
+  return pts;
+}
+TRAIN.forEach(function(g){
+  g.outline = g.esc ? escapeOutline(g.N, g.r) : gearOutline(g.N, g.r);
+  g.spokes = [];
+  if (!g.esc){
+    var n = g.N >= 48 ? 6 : (g.N >= 30 ? 5 : 4);
+    for (var i = 0; i < n; i++){
+      var a = i / n * TAU + 0.3;
+      var ca = Math.cos(a), sa = Math.sin(a);
+      var w0 = g.r * 0.15, w1 = g.r * 0.09, r0 = g.r * 0.20, r1 = g.r * 0.76;
+      g.spokes.push([
+        [r0 * ca - w0 * sa, r0 * sa + w0 * ca],
+        [r1 * ca - w1 * sa, r1 * sa + w1 * ca],
+        [r1 * ca + w1 * sa, r1 * sa + w1 * ca],
+        [r0 * ca + w0 * sa, r0 * sa + w0 * ca]
+      ]);
+    }
+  }
+});
+
+/* ---------- static world geometry (precomputed once) ---------- */
+function circlePts(y, r, n, ox, oz){
+  ox = ox || 0; oz = oz || 0;
+  var a = [];
+  for (var i = 0; i < n; i++){
+    var t = i / n * TAU;
+    a.push([ox + r * Math.cos(t), y, oz + r * Math.sin(t)]);
+  }
+  return a;
+}
+var DIAL_R = 268, DIAL_Y = 8, DRUM_R = 205, DRUM_Y0 = -70, DRUM_Y1 = 0;
+var FLOOR_Y = -56, GEAR_Y = -48, FORK_Y = -38;
+
+var DIAL_RINGS = PLANETS.map(function(p){ return circlePts(DIAL_Y, p.orbit, 96, 0, 0); });
+DIAL_RINGS.push(circlePts(DIAL_Y, 40, 72, 0, 0));
+DIAL_RINGS.push(circlePts(DIAL_Y, 256, 96, 0, 0));
+
+var DIAL_TICKS = [];   // [x1,y,z1, x2,y,z2]
+(function(){
+  for (var i = 0; i < 60; i++){
+    var a = i / 60 * TAU;
+    var long = (i % 5 === 0);
+    var r0 = long ? 248 : 252, r1 = 266;
+    DIAL_TICKS.push([r0 * Math.cos(a), DIAL_Y, r0 * Math.sin(a), r1 * Math.cos(a), DIAL_Y, r1 * Math.sin(a)]);
+  }
+})();
+var DIAL_RADIALS = [];
+(function(){
+  for (var i = 0; i < 12; i++){
+    var a = i / 12 * TAU;
+    DIAL_RADIALS.push([34 * Math.cos(a), DIAL_Y, 34 * Math.sin(a), 246 * Math.cos(a), DIAL_Y, 246 * Math.sin(a)]);
+  }
+})();
+var FLUTES = [];   // drum wall engraving lines
+(function(){
+  for (var i = 0; i < 24; i++){
+    var a = i / 24 * TAU;
+    FLUTES.push([DRUM_R * Math.cos(a), DRUM_Y0, DRUM_R * Math.sin(a), DRUM_R * Math.cos(a), DRUM_Y1, DRUM_R * Math.sin(a)]);
+  }
+})();
+var LEGS = [20, 140, 260].map(function(deg){
+  var a = deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+  var tx = 200 * ca, tz = 200 * sa, fx = 238 * ca, fz = 238 * sa;
+  var w = 8;
+  return {
+    quad: [[tx - w * ca, DRUM_Y0, tz - w * sa], [tx + w * ca, DRUM_Y0, tz + w * sa],
+           [fx + w * 0.6 * ca, -250, fz + w * 0.6 * sa], [fx - w * 0.6 * ca, -250, fz - w * 0.6 * sa]],
+    foot: circlePts(-250, 15, 24, fx, fz),
+    mid: [(tx + fx) / 2, (DRUM_Y0 - 250) / 2, (tz + fz) / 2]
+  };
+});
+var SHADOW_RINGS = [
+  { r: 345, a: 0.06 }, { r: 305, a: 0.08 }, { r: 265, a: 0.10 }, { r: 225, a: 0.14 }
+].map(function(s){ return { pts: circlePts(-252, s.r, 64, 0, 0), a: s.a }; });
+
+/* ---------- canvas / projection ---------- */
+var canvas = document.getElementById('scene');
+var ctx = canvas.getContext('2d', { alpha: false });
+var W = 0, H = 0, DPR = 1, S = 1, cx = 0, cy = 0;
+var cosAz = 1, sinAz = 0, cosEl = 1, sinEl = 0;
+var noisePattern = null;
+
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  var ctrl = document.getElementById('controls');
+  var bot = 84;
+  if (ctrl) { var cr = ctrl.getBoundingClientRect(); bot = Math.round(cr.height + 24); }
+  S = Math.min((W - 24) / 560, (H - bot - 14) / 490.7);
+  cx = W * 0.5; cy = 14 + 160 * S;
+  makeNoise();
+}
+function makeNoise(){
+  var n = document.createElement('canvas'); n.width = n.height = 160;
+  var nc = n.getContext('2d');
+  var id = nc.createImageData(160, 160);
+  for (var i = 0; i < id.data.length; i += 4){
+    var v = 120 + (Math.random() * 135 | 0);
+    id.data[i] = v; id.data[i+1] = v; id.data[i+2] = v;
+    id.data[i+3] = Math.random() < 0.5 ? 16 : 34;
+  }
+  nc.putImageData(id, 0, 0);
+  noisePattern = ctx.createPattern(n, 'repeat');
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* project world (x,y,z) -> screen; returns {x,y,d} with d = depth (larger = nearer) */
+function proj(x, y, z, out){
+  var x1 = x * cosAz - z * sinAz;
+  var z1 = x * sinAz + z * cosAz;
+  out.x = cx + x1 * S * state.zoom;
+  out.y = cy - (y * cosEl - z1 * sinEl) * S * state.zoom;
+  out.d = z1 * cosEl + y * sinEl;
+  return out;
+}
+var _p = { x:0, y:0, d:0 };
+function depthOf(x, y, z){
+  var z1 = x * sinAz + z * cosAz;
+  return z1 * cosEl + y * sinEl;
+}
+function projPoly(points){
+  var n = points.length, xs = new Array(n), ys = new Array(n), ds = new Array(n);
+  for (var i = 0; i < n; i++){
+    var x = points[i][0], y = points[i][1], z = points[i][2];
+    var x1 = x * cosAz - z * sinAz;
+    var z1 = x * sinAz + z * cosAz;
+    xs[i] = cx + x1 * S * state.zoom;
+    ys[i] = cy - (y * cosEl - z1 * sinEl) * S * state.zoom;
+    ds[i] = z1 * cosEl + y * sinEl;
+  }
+  return { xs: xs, ys: ys, ds: ds };
+}
+function pathFrom(p){
+  ctx.beginPath();
+  ctx.moveTo(p.xs[0], p.ys[0]);
+  for (var i = 1; i < p.xs.length; i++) ctx.lineTo(p.xs[i], p.ys[i]);
+  ctx.closePath();
+}
+function segPath(p, i0, i1){
+  ctx.beginPath();
+  ctx.moveTo(p.xs[i0], p.ys[i0]);
+  for (var i = i0 + 1; i <= i1; i++) ctx.lineTo(p.xs[i], p.ys[i]);
+}
+
+/* ---------- colours ---------- */
+var LIGHT = (function(){ var v = [-0.52, 0.60, 0.61]; var L = Math.hypot(v[0], v[1], v[2]); return [v[0]/L, v[1]/L, v[2]/L]; })();
+function lerp(a, b, t){ return a + (b - a) * t; }
+function brassShade(t){
+  t = Math.max(0, Math.min(1, t));
+  return 'rgb(' + Math.round(lerp(0x6e, 0xec, t)) + ',' + Math.round(lerp(0x4f, 0xc8, t)) + ',' + Math.round(lerp(0x1e, 0x79, t)) + ')';
+}
+function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
+
+/* ---------- background, shadow ---------- */
+function drawBackground(){
+  var g = ctx.createRadialGradient(W * 0.5, H * 0.40, 10, W * 0.5, H * 0.5, Math.max(W, H) * 0.8);
+  g.addColorStop(0, '#1c4029'); g.addColorStop(0.5, '#12301d'); g.addColorStop(1, '#07160d');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  if (noisePattern){
+    ctx.save(); ctx.globalAlpha = 0.5; ctx.fillStyle = noisePattern; ctx.fillRect(0, 0, W, H); ctx.restore();
+  }
+  var v = ctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.35, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.45)');
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+}
+function drawShadow(){
+  var i, s, P;
+  for (i = 0; i < SHADOW_RINGS.length; i++){
+    s = SHADOW_RINGS[i];
+    P = projPoly(s.pts);
+    pathFrom(P);
+    ctx.fillStyle = 'rgba(0,0,0,' + s.a + ')';
+    ctx.fill();
+  }
+  for (i = 0; i < LEGS.length; i++){
+    P = projPoly(LEGS[i].foot);
+    ctx.save(); ctx.translate(0, 3); pathFrom(P);
+    ctx.fillStyle = 'rgba(0,0,0,0.30)'; ctx.fill(); ctx.restore();
+  }
+}
+
+/* ---------- drum (movement chamber wall) ---------- */
+function drawDrum(){
+  var alpha = 1 - 0.85 * state.cut;
+  var NSEG = 36, i, segs = [];
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  for (i = 0; i < NSEG; i++){
+    var a0 = i / NSEG * TAU, a1 = (i + 1) / NSEG * TAU, am = (a0 + a1) / 2;
+    var nx = Math.cos(am), nz = Math.sin(am);
+    segs.push({
+      d: depthOf(DRUM_R * nx, (DRUM_Y0 + DRUM_Y1) / 2, DRUM_R * nz),
+      a0: a0, a1: a1,
+      bright: Math.max(0, nx * LIGHT[0] + nz * LIGHT[2])
+    });
+  }
+  segs.sort(function(p, q){ return p.d - q.d; });
+  for (i = 0; i < segs.length; i++){
+    var s = segs[i];
+    var pts = [
+      [DRUM_R * Math.cos(s.a0), DRUM_Y0, DRUM_R * Math.sin(s.a0)],
+      [DRUM_R * Math.cos(s.a1), DRUM_Y0, DRUM_R * Math.sin(s.a1)],
+      [DRUM_R * Math.cos(s.a1), DRUM_Y1, DRUM_R * Math.sin(s.a1)],
+      [DRUM_R * Math.cos(s.a0), DRUM_Y1, DRUM_R * Math.sin(s.a0)]
+    ];
+    pathFrom(projPoly(pts));
+    ctx.fillStyle = brassShade(0.18 + 0.62 * s.bright);
+    ctx.fill();
+  }
+  /* fluting: only the lines on the camera-facing half */
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(58,40,14,0.5)';
+  for (i = 0; i < FLUTES.length; i++){
+    var f = FLUTES[i];
+    var nx = Math.cos(i / 24 * TAU), nz = Math.sin(i / 24 * TAU);
+    if (nx * LIGHT[0] + nz * LIGHT[2] < -0.15) continue;
+    var a = proj(f[0], f[1], f[2], {x:0,y:0,d:0}), b = proj(f[3], f[4], f[5], {x:0,y:0,d:0});
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  /* brass rim rings (top under the dial, bottom visible) */
+  strokeRing(212, 3, 10, alpha);
+  strokeRing(212, -73, 10, alpha);
+  ctx.restore();
+}
+function strokeRing(r, y, w, alpha){
+  var P = projPoly(circlePts(y, r, 72, 0, 0));
+  ctx.save();
+  ctx.globalAlpha = (alpha === undefined ? 1 : alpha);
+  ctx.lineWidth = Math.max(1.5, w * S * state.zoom);
+  ctx.strokeStyle = '#4a3413';
+  ctx.beginPath();
+  ctx.moveTo(P.xs[0], P.ys[0]);
+  for (var i = 1; i < P.xs.length; i++) ctx.lineTo(P.xs[i], P.ys[i]);
+  ctx.closePath(); ctx.stroke();
+  ctx.lineWidth = Math.max(1, w * S * state.zoom * 0.55);
+  ctx.strokeStyle = '#d9b06a';
+  ctx.beginPath();
+  ctx.moveTo(P.xs[0], P.ys[0] - 1.5);
+  for (var j = 1; j < P.xs.length; j++) ctx.lineTo(P.xs[j], P.ys[j] - 1.5);
+  ctx.closePath(); ctx.stroke();
+  ctx.restore();
+}
+
+/* ---------- floor, gears, escapement (internal; revealed by cutaway) ---------- */
+function drawFloor(){
+  var P = projPoly(circlePts(FLOOR_Y - 8, DRUM_R - 4, 72, 0, 0));
+  pathFrom(P); ctx.fillStyle = '#171a1e'; ctx.fill();
+  var T = projPoly(circlePts(FLOOR_Y, DRUM_R - 4, 72, 0, 0));
+  pathFrom(T);
+  var g = ctx.createLinearGradient(T.xs[0], T.ys[0], T.xs[36], T.ys[36]);
+  g.addColorStop(0, '#2c3036'); g.addColorStop(1, '#1e2226');
+  ctx.fillStyle = g; ctx.fill();
+  ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(201,154,75,0.5)'; ctx.stroke();
+}
+function gearAngle(g){ return g.w * state.simTime + g.phi; }
+function escAngleNow(){
+  var g = TRAIN[TRAIN.length - 1];
+  var t = state.simTime / BEAT;
+  var n = Math.floor(t), frac = t - n;
+  var snap = clamp(frac / 0.16, 0, 1);
+  snap = 1 - Math.pow(1 - snap, 3);
+  var sgn = g.w >= 0 ? 1 : -1;
+  return g.phi + sgn * (n + snap) * g.p;
+}
+function pendAngleNow(){ return PEND_AMP * Math.sin(TAU * state.simTime / PEND_PERIOD); }
+function forkAngleNow(){ return FORK_AMP * Math.tanh(2.6 * Math.sin(TAU * state.simTime / PEND_PERIOD)); }
+
+function drawGear(g){
+  var th = gearAngle(g);
+  var ca = Math.cos(th), sa = Math.sin(th);
+  var y = GEAR_Y;
+  var pts = new Array(g.outline.length);
+  var i, lx, lz;
+  for (i = 0; i < g.outline.length; i++){
+    lx = g.outline[i][0]; lz = g.outline[i][1];
+    pts[i] = [g.x + lx * ca - lz * sa, y, g.z + lx * sa + lz * ca];
+  }
+  var P = projPoly(pts);
+  var thPx = 8 * S * state.zoom * cosEl;
+  /* extruded side */
+  ctx.beginPath();
+  ctx.moveTo(P.xs[0], P.ys[0] + thPx);
+  for (i = 1; i < P.xs.length; i++) ctx.lineTo(P.xs[i], P.ys[i] + thPx);
+  ctx.closePath();
+  ctx.fillStyle = '#4a3413'; ctx.fill();
+  /* top face */
+  pathFrom(P);
+  var minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+  for (i = 0; i < P.xs.length; i++){
+    if (P.xs[i] < minX) minX = P.xs[i];
+    if (P.xs[i] > maxX) maxX = P.xs[i];
+    if (P.ys[i] < minY) minY = P.ys[i];
+    if (P.ys[i] > maxY) maxY = P.ys[i];
+  }
+  var boost = state.cut * 0.18;
+  var grad = ctx.createLinearGradient(minX, minY, maxX, maxY);
+  grad.addColorStop(0, brassShade(0.55 + boost));
+  grad.addColorStop(0.55, brassShade(0.38 + boost));
+  grad.addColorStop(1, brassShade(0.20 + boost));
+  ctx.fillStyle = grad; ctx.fill();
+  ctx.lineWidth = 1.1; ctx.strokeStyle = '#3a2a0e'; ctx.stroke();
+  /* rim inner circle */
+  var rim = projPoly(circlePts(y, g.r * 0.78, 48, g.x, g.z));
+  ctx.beginPath();
+  ctx.moveTo(rim.xs[0], rim.ys[0]);
+  for (i = 1; i < rim.xs.length; i++) ctx.lineTo(rim.xs[i], rim.ys[i]);
+  ctx.closePath();
+  ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(58,40,14,0.65)'; ctx.stroke();
+  /* spokes */
+  if (g.spokes.length){
+    ctx.fillStyle = brassShade(0.5 + boost);
+    ctx.strokeStyle = 'rgba(58,40,14,0.6)';
+    for (var s = 0; s < g.spokes.length; s++){
+      var sp = g.spokes[s];
+      var spPts = new Array(4);
+      for (i = 0; i < 4; i++){
+        lx = sp[i][0]; lz = sp[i][1];
+        spPts[i] = [g.x + lx * ca - lz * sa, y, g.z + lx * sa + lz * ca];
+      }
+      pathFrom(projPoly(spPts));
+      ctx.fill(); ctx.stroke();
+    }
+  }
+  /* hub + arbor */
+  var hub = projPoly(circlePts(y, g.r * 0.18, 24, g.x, g.z));
+  pathFrom(hub); ctx.fillStyle = brassShade(0.62 + boost); ctx.fill();
+  ctx.lineWidth = 1; ctx.strokeStyle = '#3a2a0e'; ctx.stroke();
+  var arb = projPoly(circlePts(y + 1, g.r * 0.07, 16, g.x, g.z));
+  pathFrom(arb); ctx.fillStyle = '#2b2113'; ctx.fill();
+}
+function drawEscapement(){
+  var g = TRAIN[TRAIN.length - 1];
+  /* escape wheel (steps one tooth per beat) */
+  var ea = escAngleNow();
+  var ca = Math.cos(ea), sa = Math.sin(ea);
+  var pts = new Array(g.outline.length);
+  for (var i = 0; i < g.outline.length; i++){
+    var lx = g.outline[i][0], lz = g.outline[i][1];
+    pts[i] = [g.x + lx * ca - lz * sa, GEAR_Y, g.z + lx * sa + lz * ca];
+  }
+  var P = projPoly(pts);
+  var thPx = 7 * S * state.zoom * cosEl;
+  ctx.beginPath();
+  ctx.moveTo(P.xs[0], P.ys[0] + thPx);
+  for (i = 1; i < P.xs.length; i++) ctx.lineTo(P.xs[i], P.ys[i] + thPx);
+  ctx.closePath(); ctx.fillStyle = '#4a3413'; ctx.fill();
+  pathFrom(P);
+  var grad = ctx.createLinearGradient(P.xs[0], P.ys[0], P.xs[24], P.ys[24]);
+  grad.addColorStop(0, brassShade(0.6 + state.cut * 0.18));
+  grad.addColorStop(1, brassShade(0.3 + state.cut * 0.18));
+  ctx.fillStyle = grad; ctx.fill();
+  ctx.lineWidth = 1.1; ctx.strokeStyle = '#3a2a0e'; ctx.stroke();
+  /* crossings */
+  ctx.strokeStyle = 'rgba(58,40,14,0.7)';
+  ctx.lineWidth = Math.max(1.5, g.r * 0.14 * S * state.zoom);
+  for (var k = 0; k < 4; k++){
+    var a = ea + k * Math.PI / 2;
+    var p0 = proj(g.x + g.r * 0.18 * Math.cos(a), GEAR_Y, g.z + g.r * 0.18 * Math.sin(a), {x:0,y:0,d:0});
+    var p1 = proj(g.x + g.r * 0.72 * Math.cos(a), GEAR_Y, g.z + g.r * 0.72 * Math.sin(a), {x:0,y:0,d:0});
+    ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+  }
+  /* pallet fork above the wheel, rocking with the pendulum */
+  var fa = forkAngleNow();
+  var fc = Math.cos(fa), fs = Math.sin(fa);
+  var fx = g.x, fz = g.z, fy = FORK_Y;
+  var armL = g.r * 1.35;
+  function forkPt(ox, oz){
+    return [fx + ox * fc - oz * fs, fy, fz + ox * fs + oz * fc];
+  }
+  var piv = proj(fx, fy, fz, {x:0,y:0,d:0});
+  var q1 = forkPt(-armL, armL * 0.42), q2 = forkPt(armL, armL * 0.42);
+  var P1 = proj(q1[0], q1[1], q1[2], {x:0,y:0,d:0});
+  var P2 = proj(q2[0], q2[1], q2[2], {x:0,y:0,d:0});
+  ctx.lineCap = 'round';
+  ctx.lineWidth = Math.max(2, g.r * 0.22 * S * state.zoom);
+  ctx.strokeStyle = '#5e4519';
+  ctx.beginPath(); ctx.moveTo(piv.x, piv.y); ctx.lineTo(P1.x, P1.y); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(piv.x, piv.y); ctx.lineTo(P2.x, P2.y); ctx.stroke();
+  ctx.lineWidth = Math.max(1, g.r * 0.10 * S * state.zoom);
+  ctx.strokeStyle = '#d9b06a';
+  ctx.beginPath(); ctx.moveTo(piv.x, piv.y - 1); ctx.lineTo(P1.x, P1.y - 1); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(piv.x, piv.y - 1); ctx.lineTo(P2.x, P2.y - 1); ctx.stroke();
+  var boss = projPoly(circlePts(fy, g.r * 0.16, 20, fx, fz));
+  pathFrom(boss); ctx.fillStyle = brassShade(0.6); ctx.fill();
+  ctx.lineWidth = 1; ctx.strokeStyle = '#3a2a0e'; ctx.stroke();
+}
+function drawLowerArbor(){
+  drawRod([0, DIAL_Y, 0], [0, FLOOR_Y, 0], 7, '#5e4519', '#a87c33');
+}
+
+/* ---------- rods ---------- */
+function drawRod(a, b, w, colDark, colLight){
+  var A = proj(a[0], a[1], a[2], {x:0,y:0,d:0});
+  var B = proj(b[0], b[1], b[2], {x:0,y:0,d:0});
+  ctx.lineCap = 'round';
+  ctx.lineWidth = Math.max(1.5, w * S * state.zoom);
+  ctx.strokeStyle = colDark;
+  ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+  ctx.lineWidth = Math.max(1, w * S * state.zoom * 0.4);
+  ctx.strokeStyle = colLight;
+  ctx.beginPath(); ctx.moveTo(A.x, A.y - 1); ctx.lineTo(B.x, B.y - 1); ctx.stroke();
+}
+
+/* ---------- dial ---------- */
+function drawDial(){
+  var alpha = 1 - 0.85 * state.cut;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  /* edge band (fake extrusion): disc at y=0 in brass, then ivory top at y=8 */
+  var side = projPoly(circlePts(0, DIAL_R, 96, 0, 0));
+  pathFrom(side); ctx.fillStyle = '#8a6a33'; ctx.fill();
+  var top = projPoly(circlePts(DIAL_Y, DIAL_R, 96, 0, 0));
+  pathFrom(top);
+  var g = ctx.createRadialGradient(cx - 60, cy - 40, 20, cx, cy, DIAL_R * S * state.zoom);
+  g.addColorStop(0, '#f6eeda'); g.addColorStop(0.7, '#efe4c9'); g.addColorStop(1, '#e0d2b2');
+  ctx.fillStyle = g; ctx.fill();
+  ctx.lineWidth = 1.4; ctx.strokeStyle = 'rgba(110,79,30,0.8)'; ctx.stroke();
+  /* engraved orbit rings */
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(122,96,52,0.55)';
+  var i, P;
+  for (i = 0; i < DIAL_RINGS.length; i++){
+    P = projPoly(DIAL_RINGS[i]);
+    ctx.beginPath();
+    ctx.moveTo(P.xs[0], P.ys[0]);
+    for (var j = 1; j < P.xs.length; j++) ctx.lineTo(P.xs[j], P.ys[j]);
+    ctx.closePath(); ctx.stroke();
+  }
+  /* engraved ticks and radials */
+  ctx.strokeStyle = 'rgba(122,96,52,0.6)';
+  for (i = 0; i < DIAL_TICKS.length; i++){
+    var t = DIAL_TICKS[i];
+    var a = proj(t[0], t[1], t[2], {x:0,y:0,d:0}), b = proj(t[3], t[4], t[5], {x:0,y:0,d:0});
+    ctx.lineWidth = (i % 5 === 0) ? 1.4 : 1;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(122,96,52,0.35)';
+  ctx.lineWidth = 1;
+  for (i = 0; i < DIAL_RADIALS.length; i++){
+    var r = DIAL_RADIALS[i];
+    var a2 = proj(r[0], r[1], r[2], {x:0,y:0,d:0}), b2 = proj(r[3], r[4], r[5], {x:0,y:0,d:0});
+    ctx.beginPath(); ctx.moveTo(a2.x, a2.y); ctx.lineTo(b2.x, b2.y); ctx.stroke();
+  }
+  /* centre boss */
+  var boss = projPoly(circlePts(DIAL_Y + 1, 17, 32, 0, 0));
+  pathFrom(boss);
+  ctx.fillStyle = brassShade(0.5); ctx.fill();
+  ctx.lineWidth = 1.2; ctx.strokeStyle = '#4a3413'; ctx.stroke();
+  ctx.restore();
+}
+
+/* ---------- column, sun ---------- */
+function drawColumn(){
+  drawRod([0, DIAL_Y, 0], [0, 70, 0], 9, '#5e4519', '#c99a4b');
+  strokeRing(12, 22, 5);
+  strokeRing(10, 46, 5);
+  strokeRing(9, 64, 4);
+}
+var sunScreen = { x:0, y:0, d:0 };
+function drawSun(){
+  var P = proj(0, SUN.y, 0, {x:0,y:0,d:0});
+  sunScreen.x = P.x; sunScreen.y = P.y; sunScreen.d = P.d;
+  var rr = SUN.size * S * state.zoom;
+  /* glow */
+  var g = ctx.createRadialGradient(P.x, P.y, rr * 0.2, P.x, P.y, rr * 2.6);
+  g.addColorStop(0, 'rgba(255,205,110,0.30)');
+  g.addColorStop(0.5, 'rgba(255,190,90,0.10)');
+  g.addColorStop(1, 'rgba(255,180,80,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(P.x, P.y, rr * 2.6, 0, TAU); ctx.fill();
+  drawSphereAt(P.x, P.y, rr, SUN.hue, SUN.lo, { x: P.x - rr * 0.3, y: P.y - rr * 0.3 });
+}
+function drawSphereAt(sx, sy, rr, hue, lo, lightFrom){
+  var dx = lightFrom.x - sx, dy = lightFrom.y - sy;
+  var L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+  var g = ctx.createRadialGradient(sx + dx * rr * 0.45, sy + dy * rr * 0.45, rr * 0.08, sx, sy, rr * 1.02);
+  g.addColorStop(0, hue); g.addColorStop(0.55, hue); g.addColorStop(1, lo);
+  ctx.beginPath(); ctx.arc(sx, sy, rr, 0, TAU);
+  ctx.fillStyle = g; ctx.fill();
+}
+
+/* ---------- planets, arms, moon, Saturn ring ---------- */
+var planetScreen = [];   // per-frame screen positions for hover + verification
+function planetAngleDeg(i){
+  return phase0[i] + 360 * (state.simTime * DAYS_PER_SEC) / PLANETS[i].Td;
+}
+function drawArmPlanet(i){
+  var p = PLANETS[i];
+  var a = planetAngleDeg(i) * Math.PI / 180;
+  var px = p.orbit * Math.cos(a), pz = -p.orbit * Math.sin(a);
+  var y = ARM_Y[i];
+  drawRod([0, y, 0], [px, y, pz], 4.5, '#5e4519', '#c99a4b');
+  var P = proj(px, y, pz, {x:0,y:0,d:0});
+  var rr = p.size * S * state.zoom;
+  if (p.ring) drawSaturnRing(px, y, pz, p, P);
+  drawSphereAt(P.x, P.y, rr, p.hue, p.lo, sunScreen);
+  planetScreen[i] = { name: p.name, x: P.x, y: P.y, d: P.d, r: rr, kind: 'planet' };
+  if (p.moon) drawMoon(px, y, pz, P);
+}
+function drawMoon(ex, ey, ez, earthP){
+  var am = (moonPhase0 + 360 * (state.simTime * DAYS_PER_SEC) / MOON.Td) * Math.PI / 180;
+  var mx = ex + MOON.orbit * Math.cos(am), mz = ez - MOON.orbit * Math.sin(am);
+  drawRod([ex, ey, ez], [mx, ey, mz], 2, '#4a3413', '#a87c33');
+  var P = proj(mx, ey, mz, {x:0,y:0,d:0});
+  drawSphereAt(P.x, P.y, MOON.size * S * state.zoom, MOON.hue, MOON.lo, sunScreen);
+  planetScreen[6] = { name: MOON.name, x: P.x, y: P.y, d: P.d, r: MOON.size * S * state.zoom, kind: 'moon' };
+}
+function drawSaturnRing(px, py, pz, p, planetP){
+  var R = p.size * 2.15, tilt = 27 * Math.PI / 180;
+  var st = Math.sin(tilt), ct = Math.cos(tilt);
+  var n = 48, pts = new Array(n), i, t;
+  for (i = 0; i < n; i++){
+    t = i / n * TAU;
+    pts[i] = [px + R * Math.cos(t), py + R * Math.sin(t) * st, pz + R * Math.sin(t) * ct];
+  }
+  var P = projPoly(pts);
+  /* far half behind the planet */
+  ctx.lineWidth = Math.max(1.5, 2.4 * S * state.zoom);
+  ctx.strokeStyle = 'rgba(201,154,75,0.55)';
+  var started = false;
+  for (i = 0; i < n; i++){
+    if (P.ds[i] < planetP.d){
+      if (!started){ ctx.beginPath(); ctx.moveTo(P.xs[i], P.ys[i]); started = true; }
+      else ctx.lineTo(P.xs[i], P.ys[i]);
+    } else if (started){ ctx.stroke(); started = false; }
+  }
+  if (started) ctx.stroke();
+  /* near half in front (drawn after the planet sphere by caller ordering) */
+  drawSaturnRing.near = { P: P, n: n, d: planetP.d };
+}
+function drawSaturnRingNear(){
+  var nr = drawSaturnRing.near;
+  if (!nr) return;
+  drawSaturnRing.near = null;
+  var P = nr.P, n = nr.n;
+  ctx.lineWidth = Math.max(1.5, 2.4 * S * state.zoom);
+  ctx.strokeStyle = 'rgba(224,202,142,0.9)';
+  var started = false;
+  for (var i = 0; i < n; i++){
+    if (P.ds[i] >= nr.d){
+      if (!started){ ctx.beginPath(); ctx.moveTo(P.xs[i], P.ys[i]); started = true; }
+      else ctx.lineTo(P.xs[i], P.ys[i]);
+    } else if (started){ ctx.stroke(); started = false; }
+  }
+  if (started) ctx.stroke();
+}
+
+/* ---------- pendulum ---------- */
+var PEND_PIVOT = [0, -78, 240], PEND_LEN = 175, BOB_R = 20;
+function drawPendulum(){
+  /* suspension bracket from the drum's bottom rim out to the pivot */
+  drawRod([0, -70, 202], [PEND_PIVOT[0], PEND_PIVOT[1], PEND_PIVOT[2]], 6, '#4a3413', '#a87c33');
+  var ang = pendAngleNow();
+  var bx = PEND_PIVOT[0] + Math.sin(ang) * PEND_LEN;
+  var by = PEND_PIVOT[1] - Math.cos(ang) * PEND_LEN;
+  var bz = PEND_PIVOT[2];
+  drawRod(PEND_PIVOT, [bx, by, bz], 5, '#4a3413', '#c99a4b');
+  /* suspension boss */
+  var piv = projPoly(circlePts(PEND_PIVOT[1], 7, 20, PEND_PIVOT[0], PEND_PIVOT[2]));
+  pathFrom(piv); ctx.fillStyle = brassShade(0.55); ctx.fill();
+  ctx.lineWidth = 1; ctx.strokeStyle = '#3a2a0e'; ctx.stroke();
+  /* bob */
+  var P = proj(bx, by, bz, {x:0,y:0,d:0});
+  var rr = BOB_R * S * state.zoom;
+  var g = ctx.createRadialGradient(P.x - rr * 0.35, P.y - rr * 0.4, rr * 0.1, P.x, P.y, rr * 1.05);
+  g.addColorStop(0, '#ecc879'); g.addColorStop(0.55, '#c99a4b'); g.addColorStop(1, '#6e4f1e');
+  ctx.beginPath(); ctx.arc(P.x, P.y, rr, 0, TAU); ctx.fillStyle = g; ctx.fill();
+  ctx.lineWidth = 1.4; ctx.strokeStyle = '#3a2a0e'; ctx.stroke();
+  /* rating nut */
+  var nut = projPoly(circlePts(by - BOB_R - 4, 6, 16, bx, bz));
+  pathFrom(nut); ctx.fillStyle = brassShade(0.45); ctx.fill();
+  ctx.lineWidth = 1; ctx.strokeStyle = '#3a2a0e'; ctx.stroke();
+}
+
+/* ---------- hover ring ---------- */
+var hovered = -1;
+function drawHoverRing(){
+  if (hovered < 0 || !planetScreen[hovered]) return;
+  var p = planetScreen[hovered];
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, p.r + 6, 0, TAU);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(242,233,211,0.85)';
+  ctx.stroke();
+}
+
+/* ---------- render ---------- */
+function render(){
+  cosAz = Math.cos(state.az); sinAz = Math.sin(state.az);
+  cosEl = Math.cos(state.el); sinEl = Math.sin(state.el);
+  drawBackground();
+  drawShadow();
+
+  var items = [];
+  if (state.cut > 0.02){
+    /* floor and arbor pinned far below every gear so they always paint first,
+       whatever the view angle does to the gears' depth offsets */
+    items.push({ d: -1e9, fn: drawFloor });
+    items.push({ d: -1e9 + 1, fn: drawLowerArbor });
+    for (var i = 0; i < TRAIN.length - 1; i++){
+      (function(g){ items.push({ d: -1e6 + depthOf(g.x, GEAR_Y, g.z), fn: function(){ drawGear(g); } }); })(TRAIN[i]);
+    }
+    items.push({ d: -1e6 + depthOf(TRAIN[4].x, GEAR_Y, TRAIN[4].z), fn: drawEscapement });
+  }
+  items.push({ d: depthOf(0, -160, 240), fn: drawPendulum });
+  items.push({ d: depthOf(0, -35, 0), fn: drawDrum });
+  items.push({ d: depthOf(0, DIAL_Y, 0), fn: drawDial });
+  /* everything above the dial plane can never be occluded by it (camera is
+     always above the horizon), so bias it after the dial in paint order */
+  items.push({ d: depthOf(0, 40, 0) + 1000, fn: drawColumn });
+  for (var pi = 0; pi < PLANETS.length; pi++){
+    (function(idx){
+      var a = planetAngleDeg(idx) * Math.PI / 180;
+      var px = PLANETS[idx].orbit * Math.cos(a), pz = -PLANETS[idx].orbit * Math.sin(a);
+      items.push({ d: depthOf(px, ARM_Y[idx], pz) + 1000, fn: function(){ drawArmPlanet(idx); } });
+    })(pi);
+  }
+  items.push({ d: depthOf(0, SUN.y, 0) + 1000, fn: drawSun });
+  items.sort(function(a, b){ return a.d - b.d; });
+  for (var k = 0; k < items.length; k++) items[k].fn();
+  drawSaturnRingNear();
+  drawHoverRing();
+}
+
+/* ---------- main loop ---------- */
+var raf = 0, last = 0, frameCount = 0, drawEma = 0;
+function loop(now){
+  raf = requestAnimationFrame(loop);
+  if (!last) last = now;
+  var dt = (now - last) / 1000; last = now;
+  if (dt > 0.1) dt = 0.1;
+  if (dt < 0) dt = 0;
+  if (!state.paused) state.simTime += dt * state.speed;
+  var fv = 1 - Math.exp(-14 * dt), fc = 1 - Math.exp(-6 * dt);
+  state.az += (state.tAz - state.az) * fv;
+  state.el += (state.tEl - state.el) * fv;
+  state.zoom += (state.tZoom - state.zoom) * fv;
+  state.cut += ((state.cutaway ? 1 : 0) - state.cut) * fc;
+  var t0 = performance.now();
+  render();
+  drawEma += ((performance.now() - t0) - drawEma) * 0.1;
+  frameCount++;
+  positionTooltip();
+}
+
+/* ---------- HUD ---------- */
+var statusEl = document.getElementById('status');
+var tooltipEl = document.getElementById('tooltip');
+var btnPause = document.getElementById('btnPause');
+var btnCut = document.getElementById('btnCut');
+var btnReset = document.getElementById('btnReset');
+var speedEl = document.getElementById('speed');
+var speedVal = document.getElementById('speedVal');
+var SPEED_STEPS = [1, 2, 5, 10, 25, 60, 120];
+
+function updateStatus(){
+  var d = new Date();
+  var dateStr = d.toLocaleDateString('en-US', { year:'numeric', month:'short', day:'numeric' }) +
+                ' ' + d.toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit' });
+  statusEl.textContent = state.speed + '\u00d7 \u00b7 ' + DAYS_PER_SEC + ' sim-days/s \u00b7 ' +
+    (state.paused ? 'paused' : 'running') + ' \u00b7 set to ' + dateStr +
+    (state.reduced ? ' \u00b7 reduced motion' : '');
+}
+function setSpeed(v){
+  state.speed = clamp(Math.round(v), 1, 120);
+  speedEl.value = String(state.speed);
+  speedVal.textContent = state.speed + '\u00d7';
+  updateStatus();
+}
+function bumpSpeed(dir){
+  var i = 0;
+  for (var k = 0; k < SPEED_STEPS.length; k++) if (SPEED_STEPS[k] <= state.speed) i = k;
+  if (dir > 0) i = Math.min(SPEED_STEPS.length - 1, i + 1);
+  else i = Math.max(0, i - 1);
+  setSpeed(SPEED_STEPS[i]);
+}
+function togglePause(){
+  state.paused = !state.paused;
+  btnPause.textContent = state.paused ? 'Play' : 'Pause';
+  btnPause.setAttribute('aria-pressed', state.paused ? 'true' : 'false');
+  updateStatus();
+}
+function toggleCut(){
+  state.cutaway = !state.cutaway;
+  btnCut.setAttribute('aria-pressed', state.cutaway ? 'true' : 'false');
+  if (state.cutaway){ state.savedEl = state.el; state.tEl = 0.92; }
+  else { state.tEl = state.savedEl; }
+}
+function resetMechanism(){
+  computePhases();
+  state.simTime = 0;
+  updateStatus();
+}
+btnPause.addEventListener('click', togglePause);
+btnCut.addEventListener('click', toggleCut);
+btnReset.addEventListener('click', resetMechanism);
+speedEl.addEventListener('input', function(){ setSpeed(parseInt(speedEl.value, 10)); });
+if (state.reduced){ btnPause.textContent = 'Play'; btnPause.setAttribute('aria-pressed', 'true'); }
+updateStatus();
+
+/* ---------- tooltip ---------- */
+function periodText(name, T, kind){
+  if (kind === 'moon') return 'orbital period ' + T.toFixed(2) + ' days around Earth';
+  if (T >= 400) return 'orbital period ' + (T / 365.256).toFixed(2) + ' years (' + Math.round(T) + ' days)';
+  return 'orbital period ' + T.toFixed(2) + ' days';
+}
+function showTooltip(i){
+  var entry = planetScreen[i];
+  if (!entry) return;
+  var isMoon = entry.kind === 'moon';
+  var T = isMoon ? MOON.T : PLANETS[i].T;
+  tooltipEl.innerHTML = '<b>' + entry.name + '</b><span class="per">' + periodText(entry.name, T, entry.kind) + '</span>';
+  tooltipEl.hidden = false;
+}
+function hideTooltip(){ tooltipEl.hidden = true; }
+function positionTooltip(){
+  if (hovered < 0 || !planetScreen[hovered]) return;
+  var p = planetScreen[hovered];
+  var tw = tooltipEl.offsetWidth || 160, th = tooltipEl.offsetHeight || 44;
+  var x = p.x + 16, y = p.y - th - 10;
+  if (x + tw > W - 8) x = p.x - tw - 16;
+  if (y < 8) y = p.y + 16;
+  if (y + th > H - 8) y = H - th - 8;
+  tooltipEl.style.left = x + 'px';
+  tooltipEl.style.top = y + 'px';
+}
+function pickPlanet(mx, my){
+  var best = -1, bestD = 1e9;
+  for (var i = 0; i < planetScreen.length; i++){
+    var p = planetScreen[i];
+    if (!p) continue;
+    var d = Math.hypot(mx - p.x, my - p.y);
+    if (d < Math.max(14, p.r + 9) && d < bestD){ bestD = d; best = i; }
+  }
+  return best;
+}
+var touchTimer = 0;
+function updateHover(mx, my){
+  var h = pickPlanet(mx, my);
+  if (h !== hovered){
+    hovered = h;
+    if (h >= 0) showTooltip(h); else hideTooltip();
+    canvas.classList.toggle('hovering', h >= 0);
+  }
+}
+
+/* ---------- pointer / wheel / keyboard ---------- */
+var pointers = new Map();
+var dragLast = null, pinchDist = 0;
+canvas.addEventListener('pointerdown', function(e){
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1){
+    dragLast = { x: e.clientX, y: e.clientY };
+    canvas.classList.add('dragging');
+    if (e.pointerType !== 'mouse'){
+      var h = pickPlanet(e.clientX, e.clientY);
+      hovered = h;
+      if (h >= 0){ showTooltip(h); clearTimeout(touchTimer); touchTimer = setTimeout(hideTooltip, 4000); }
+      else hideTooltip();
+    }
+  } else if (pointers.size === 2){
+    var vals = Array.from(pointers.values());
+    pinchDist = Math.hypot(vals[0].x - vals[1].x, vals[0].y - vals[1].y);
+    dragLast = null;
+  }
+});
+window.addEventListener('pointermove', function(e){
+  if (pointers.has(e.pointerId)){
+    var p = pointers.get(e.pointerId);
+    if (pointers.size === 1 && dragLast){
+      var dx = e.clientX - dragLast.x, dy = e.clientY - dragLast.y;
+      dragLast = { x: e.clientX, y: e.clientY };
+      state.tAz -= dx * 0.0052;
+      state.tEl = clamp(state.tEl + dy * 0.0042, 0.10, 1.35);
+      state.az = state.tAz; state.el = state.tEl;
+    } else if (pointers.size === 2){
+      p.x = e.clientX; p.y = e.clientY;
+      var vals = Array.from(pointers.values());
+      var d = Math.hypot(vals[0].x - vals[1].x, vals[0].y - vals[1].y);
+      if (pinchDist > 0) state.tZoom = clamp(state.tZoom * d / pinchDist, 0.55, 2.8);
+      pinchDist = d;
+    }
+  } else if (e.pointerType === 'mouse'){
+    updateHover(e.clientX, e.clientY);
+  }
+});
+function endPointer(e){
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinchDist = 0;
+  if (pointers.size === 0){ dragLast = null; canvas.classList.remove('dragging'); }
+}
+window.addEventListener('pointerup', endPointer);
+window.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('wheel', function(e){
+  e.preventDefault();
+  state.tZoom = clamp(state.tZoom * Math.exp(-e.deltaY * 0.0012), 0.55, 2.8);
+}, { passive: false });
+
+window.addEventListener('keydown', function(e){
+  var tag = e.target && e.target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;      // native slider/text behaviour
+  if (tag === 'BUTTON' && e.key === ' ') return;          // native button activation
+  switch (e.key){
+    case ' ':
+      if (tag === 'BODY' || tag === 'CANVAS' || !tag){ e.preventDefault(); togglePause(); }
+      break;
+    case 'c': case 'C': toggleCut(); break;
+    case 'r': case 'R': resetMechanism(); break;
+    case 'ArrowLeft':  state.tAz -= 0.12; e.preventDefault(); break;
+    case 'ArrowRight': state.tAz += 0.12; e.preventDefault(); break;
+    case 'ArrowUp':    state.tEl = clamp(state.tEl + 0.08, 0.10, 1.35); e.preventDefault(); break;
+    case 'ArrowDown':  state.tEl = clamp(state.tEl - 0.08, 0.10, 1.35); e.preventDefault(); break;
+    case '+': case '=': bumpSpeed(1); break;
+    case '-': case '_': bumpSpeed(-1); break;
+  }
+});
+
+/* ---------- pause when hidden ---------- */
+document.addEventListener('visibilitychange', function(){
+  if (document.hidden){
+    if (raf){ cancelAnimationFrame(raf); raf = 0; }
+  } else {
+    last = 0;
+    if (!raf) raf = requestAnimationFrame(loop);
+  }
+});
+
+/* ---------- verification hooks ---------- */
+window.__orrery = {
+  version: 1,
+  errors: function(){ return window.__orreryErrors.slice(); },
+  snapshot: function(){
+    return {
+      simTime: state.simTime, speed: state.speed, paused: state.paused,
+      cutaway: state.cutaway, cut: state.cut,
+      az: state.az, el: state.el, zoom: state.zoom,
+      planets: planetScreen.map(function(p){ return p ? { name: p.name, x: p.x, y: p.y, d: p.d, r: p.r } : null; }),
+      angles: PLANETS.map(function(_, i){ return planetAngleDeg(i); }),
+      mech: {
+        gearAngle: gearAngle(TRAIN[0]),
+        escAngle: escAngleNow(),
+        pendAngle: pendAngleNow(),
+        beat: Math.floor(state.simTime / BEAT)
+      },
+      perf: { drawMs: drawEma, frames: frameCount }
+    };
+  },
+  setSpeed: function(v){ setSpeed(v); }
+};
+
+/* ---------- go ---------- */
+raf = requestAnimationFrame(loop);
+</script>
+</body>
+</html>

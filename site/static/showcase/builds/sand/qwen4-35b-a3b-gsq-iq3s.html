@@ -1,0 +1,660 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Alchemy Sandbox</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --paper:#ece2cb; --paper-hi:#f6efdc; --card:#f8f2e1;
+    --ink:#3b3222; --ink-soft:#75684c;
+    --line:#c6b691; --line-soft:#ded1b1; --rust:#b0512a;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; }
+  body{
+    margin:0; color:var(--ink);
+    background:radial-gradient(120% 90% at 50% -10%, var(--paper-hi) 0%, var(--paper) 58%, #e3d7bc 100%);
+    font:13px/1.5 ui-monospace,"Cascadia Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    display:flex; flex-direction:column;
+  }
+  header{
+    display:flex; align-items:baseline; justify-content:space-between; gap:16px;
+    padding:14px 18px 10px; border-bottom:2px solid var(--ink);
+  }
+  h1{
+    margin:0; font-family:Georgia,"Times New Roman",serif; font-weight:600;
+    font-size:21px; letter-spacing:.14em; text-transform:uppercase;
+  }
+  .sub{ margin:2px 0 0; color:var(--ink-soft); font-size:11px; letter-spacing:.06em; }
+  #status{ color:var(--ink-soft); font-size:11px; white-space:nowrap; }
+  #status b{ color:var(--ink); font-weight:600; }
+  main{ flex:1; min-height:0; display:flex; gap:14px; padding:14px 18px 18px; }
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:2px;
+    box-shadow:0 1px 0 rgba(255,255,255,.55) inset, 2px 3px 0 rgba(59,50,34,.08);
+  }
+  .bench{ flex:1; min-width:0; display:flex; padding:10px; }
+  .canvas-wrap{ position:relative; flex:1; min-width:0; min-height:0; }
+  canvas{
+    position:absolute; inset:0; width:100%; height:100%; display:block;
+    border:1px solid var(--line); background:var(--paper-hi);
+    touch-action:none; cursor:crosshair; image-rendering:pixelated;
+  }
+  .hint{
+    position:absolute; left:8px; bottom:6px; font-size:10px; color:var(--ink-soft);
+    background:rgba(248,242,225,.85); border:1px solid var(--line-soft);
+    padding:2px 6px; pointer-events:none; transition:opacity .5s;
+  }
+  .rulecard{
+    position:absolute; top:10px; right:10px; width:252px; max-width:72%;
+    background:var(--card); border:1px solid var(--line); padding:10px 12px;
+    box-shadow:2px 3px 0 rgba(59,50,34,.12); font-size:11px;
+    transform:rotate(-.4deg);
+  }
+  .rulecard h3{
+    margin:0 0 6px; font-size:11px; letter-spacing:.12em; text-transform:uppercase;
+    border-bottom:1px solid var(--line); padding-bottom:4px;
+  }
+  .rulecard dl{ margin:0; }
+  .rulecard dt{ font-weight:600; margin-top:6px; }
+  .rulecard dd{ margin:0; color:var(--ink-soft); }
+  .panel{ width:272px; flex:0 0 272px; padding:12px 14px 16px; overflow:auto; }
+  .panel h2{
+    margin:14px 0 8px; font-size:10px; letter-spacing:.16em; text-transform:uppercase;
+    color:var(--ink-soft); border-bottom:1px solid var(--line-soft); padding-bottom:3px;
+  }
+  .panel h2:first-child{ margin-top:0; }
+  .palette{ display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+  .chip{
+    font:inherit; color:var(--ink); background:var(--paper-hi);
+    border:1px solid var(--line); padding:0 0 4px; cursor:pointer;
+    border-radius:2px; overflow:hidden; text-align:center;
+  }
+  .chip .sw{ display:block; height:12px; border-bottom:1px solid rgba(59,50,34,.25); }
+  .chip .nm{ display:block; font-size:10px; letter-spacing:.04em; padding-top:3px; }
+  .chip .kb{ display:block; font-size:9px; color:var(--ink-soft); }
+  .chip:hover{ background:#fffdf4; }
+  .chip[aria-pressed="true"]{ outline:2px solid var(--rust); outline-offset:-2px; background:#fff8e8; }
+  .row{ display:flex; gap:6px; flex-wrap:wrap; }
+  .btn{
+    font:inherit; font-size:11px; letter-spacing:.05em; text-transform:uppercase;
+    color:var(--ink); background:var(--paper-hi); border:1px solid var(--line);
+    padding:5px 9px; cursor:pointer; border-radius:2px;
+  }
+  .btn:hover{ background:#fffdf4; }
+  .btn:active{ transform:translate(1px,1px); }
+  .slider{ display:flex; align-items:center; gap:8px; margin:8px 0; }
+  .slider label{ font-size:11px; color:var(--ink-soft); width:52px; }
+  .slider input{ flex:1; accent-color:var(--rust); min-width:0; }
+  .slider output{ font-size:11px; width:38px; text-align:right; }
+  .keys{ margin:0; padding:0; list-style:none; font-size:11px; color:var(--ink-soft); }
+  .keys li{ display:flex; justify-content:space-between; gap:8px; padding:2px 0; border-bottom:1px dotted var(--line-soft); }
+  .keys b{ color:var(--ink); font-weight:600; }
+  .note{ margin-top:12px; font-size:10px; color:var(--ink-soft); border-top:1px solid var(--line-soft); padding-top:8px; }
+  @media (max-width:820px){
+    main{ flex-direction:column; }
+    .panel{ width:auto; flex:0 0 auto; }
+    .bench{ min-height:52vh; }
+  }
+  @media (prefers-reduced-motion: reduce){
+    *{ transition:none !important; animation:none !important; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Alchemy Sandbox</h1>
+    <p class="sub">falling-sand bench &middot; six materials &middot; field card &#8470; 7</p>
+  </div>
+  <div id="status">warming the bench&hellip;</div>
+</header>
+<main>
+  <section class="card bench">
+    <div class="canvas-wrap" id="wrap">
+      <canvas id="cv" aria-label="Alchemy sandbox canvas"></canvas>
+      <div class="hint" id="hint">draw with the pointer &middot; space pauses</div>
+      <div class="rulecard" id="rulecard" hidden>
+        <h3>Rule card &mdash; reactions</h3>
+        <dl>
+          <dt>water + fire</dt>
+          <dd>fire is quenched; the water flashes to steam.</dd>
+          <dt>fire near water</dt>
+          <dd>simmering heat boils the surface into steam.</dd>
+          <dt>acid + stone</dt>
+          <dd>stone dissolves grain by grain; the acid is spent.</dd>
+          <dt>steam</dt>
+          <dd>rises, cools, and condenses back into rain.</dd>
+          <dt>sand</dt>
+          <dd>piles up and sinks slowly through water.</dd>
+          <dt>embers</dt>
+          <dd>the bench keeps sparkling when nobody draws.</dd>
+        </dl>
+      </div>
+    </div>
+  </section>
+  <aside class="card panel">
+    <h2>Materials</h2>
+    <div class="palette" id="palette"></div>
+    <h2>Bench controls</h2>
+    <div class="slider">
+      <label for="brush">brush</label>
+      <input id="brush" type="range" min="1" max="14" step="1" value="4">
+      <output id="brushOut">4</output>
+    </div>
+    <div class="slider">
+      <label for="grav">gravity</label>
+      <input id="grav" type="range" min="0" max="200" step="5" value="100">
+      <output id="gravOut">100%</output>
+    </div>
+    <div class="row">
+      <button class="btn" id="btnPause" type="button">pause</button>
+      <button class="btn" id="btnStep" type="button">step</button>
+      <button class="btn" id="btnClear" type="button">clear</button>
+      <button class="btn" id="btnRules" type="button">rules</button>
+    </div>
+    <h2>Shortcuts</h2>
+    <ul class="keys">
+      <li><span>pause / resume</span><b>space</b></li>
+      <li><span>step one frame</span><b>.</b></li>
+      <li><span>clear bench</span><b>c</b></li>
+      <li><span>brush smaller / larger</span><b>[ &nbsp;]</b></li>
+      <li><span>materials</span><b>1 &ndash; 6</b></li>
+      <li><span>rule card</span><b>r</b></li>
+    </ul>
+    <p class="note">printed matter, not a dashboard: one canvas, typed arrays, no libraries, no network.</p>
+  </aside>
+</main>
+<script>
+(() => {
+'use strict';
+
+/* ---------- materials ---------- */
+const EMPTY = 0, SAND = 1, WATER = 2, STONE = 3, FIRE = 4, ACID = 5, STEAM = 6;
+const MAT_ORDER = [SAND, WATER, STONE, FIRE, ACID, STEAM];
+const NAMES = ['·', 'sand', 'water', 'stone', 'fire', 'acid', 'steam'];
+
+/* flat mineral colors, 4 variants per material (no per-particle gradients) */
+const PAL_RGB = {
+  0: [[243,236,219],[240,232,214],[246,240,228],[237,229,210]],           /* paper  */
+  1: [[210,162, 76],[222,176, 92],[196,146, 64],[230,186,104]],           /* sand   */
+  2: [[ 79,124,160],[ 66,110,148],[ 95,140,175],[ 58,100,136]],           /* water  */
+  3: [[141,135,121],[128,122,108],[154,148,134],[115,110, 98]],           /* stone  */
+  4: [[224,123, 42],[240,160, 58],[217, 84, 43],[250,196, 88]],           /* fire   */
+  5: [[143,174, 60],[163,194, 78],[124,156, 46],[182,210,100]],           /* acid   */
+  6: [[201,207,201],[216,221,214],[186,192,188],[228,232,226]]            /* steam  */
+};
+function u32(r, g, b){ return (((255 << 24) | (b << 16) | (g << 8) | r) >>> 0); }
+const PAL = {};
+for (const k in PAL_RGB) PAL[k] = Uint32Array.from(PAL_RGB[k].map(c => u32(c[0], c[1], c[2])));
+
+/* ---------- dom ---------- */
+const cv = document.getElementById('cv');
+const wrap = document.getElementById('wrap');
+const palette = document.getElementById('palette');
+const statusEl = document.getElementById('status');
+const hint = document.getElementById('hint');
+const rulecard = document.getElementById('rulecard');
+const btnPause = document.getElementById('btnPause');
+const btnStep = document.getElementById('btnStep');
+const btnClear = document.getElementById('btnClear');
+const btnRules = document.getElementById('btnRules');
+const brushEl = document.getElementById('brush');
+const brushOut = document.getElementById('brushOut');
+const gravEl = document.getElementById('grav');
+const gravOut = document.getElementById('gravOut');
+const ctx = cv.getContext('2d');
+
+/* ---------- state ---------- */
+let cols = 0, rows = 0, cellPx = 2;
+let grid = null, life = null, shade = null;
+let off = null, offctx = null, imageData = null, buf32 = null;
+let frame = 0, particles = 0, budget = 0;
+let running = true, isHidden = false, dirty = true, seeded = false;
+let brush = 4, gravity = 1, material = SAND;
+let resizeT = 0, rafId = 0, lastT = 0, fps = 60, statusTick = 0;
+
+const MAX_CELLS = 200000, MAX_MOVES = 26000, PAINT_CAP = 55000;
+const reduceMotion = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+/* verification hook (read-only telemetry for automated checks) */
+const V = window.__verify = {
+  errors: [], frames: 0, particles: 0, running: true, paused: false,
+  brush: brush, material: material, gravity: gravity,
+  cols: 0, rows: 0, colors: PAL_RGB, rulesOpen: false
+};
+window.addEventListener('error', e => { V.errors.push(String((e && e.message) || e)); });
+window.addEventListener('unhandledrejection', e => { V.errors.push('rejection: ' + String(e && e.reason)); });
+
+/* ---------- grid helpers ---------- */
+function setCell(i, m, l){
+  grid[i] = m; life[i] = l || 0; shade[i] = (Math.random() * 256) | 0;
+}
+function moveCell(i, b){
+  grid[b] = grid[i]; life[b] = life[i]; shade[b] = shade[i];
+  grid[i] = EMPTY; life[i] = 0;
+}
+function swapCell(i, b){
+  let t = grid[i]; grid[i] = grid[b]; grid[b] = t;
+  t = life[i]; life[i] = life[b]; life[b] = t;
+  t = shade[i]; shade[i] = shade[b]; shade[b] = t;
+}
+
+function seed(){
+  grid.fill(EMPTY); life.fill(0);
+  const x0 = Math.floor(cols * 0.32), x1 = Math.floor(cols * 0.68);
+  /* stone basin */
+  for (let x = x0; x <= x1; x++) grid[(rows - 1) * cols + x] = STONE;
+  for (let y = rows - 7; y < rows; y++){ grid[y * cols + x0] = STONE; grid[y * cols + x1] = STONE; }
+  /* water inside */
+  for (let y = rows - 4; y <= rows - 2; y++)
+    for (let x = x0 + 1; x < x1; x++) setCell(y * cols + x, WATER, 0);
+  /* stone pedestal in the middle of the basin */
+  const cxm = (x0 + x1) >> 1;
+  for (let y = rows - 5; y <= rows - 2; y++) grid[y * cols + cxm] = STONE;
+  /* a long-lived flame on the pedestal: it boils the pool below */
+  setCell((rows - 6) * cols + cxm, FIRE, 900);
+  /* sand pile on the left */
+  const cx = Math.floor(cols * 0.13);
+  for (let d = 0; d < 10; d++){
+    const y = rows - 1 - d; if (y < 0) break;
+    const w = 9 - d;
+    for (let dx = -w; dx <= w; dx++){
+      const x = cx + dx; if (x < 0 || x >= cols) continue;
+      if (Math.random() < 0.85) setCell(y * cols + x, SAND, 0);
+    }
+  }
+}
+
+function resize(){
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  if (w < 10 || h < 10) return;
+  let cellCss = 2;
+  let nc = Math.max(16, Math.floor(w / cellCss));
+  let nr = Math.max(16, Math.floor(h / cellCss));
+  while (nc * nr > MAX_CELLS && cellCss < 8){
+    cellCss++;
+    nc = Math.max(16, Math.floor(w / cellCss));
+    nr = Math.max(16, Math.floor(h / cellCss));
+  }
+  const oldGrid = grid, oldLife = life, oldShade = shade, oc = cols, orr = rows;
+  cols = nc; rows = nr;
+  cellPx = Math.min(6, Math.max(2, Math.round(2 * (window.devicePixelRatio || 1))));
+  cv.width = cols * cellPx; cv.height = rows * cellPx;
+  grid = new Uint8Array(cols * rows);
+  life = new Uint16Array(cols * rows);
+  shade = new Uint8Array(cols * rows);
+  for (let i = 0; i < shade.length; i++) shade[i] = (Math.random() * 256) | 0;
+  if (oldGrid){
+    const cw = Math.min(oc, cols), ch = Math.min(orr, rows);
+    for (let y = 0; y < ch; y++)
+      for (let x = 0; x < cw; x++){
+        const ni = y * cols + x, oi = y * oc + x;
+        grid[ni] = oldGrid[oi]; life[ni] = oldLife[oi]; shade[ni] = oldShade[oi];
+      }
+  }
+  if (!seeded){ seed(); seeded = true; }
+  off = document.createElement('canvas');
+  off.width = cols; off.height = rows;
+  offctx = off.getContext('2d');
+  imageData = offctx.createImageData(cols, rows);
+  buf32 = new Uint32Array(imageData.data.buffer);
+  V.cols = cols; V.rows = rows;
+  render();
+}
+
+/* ---------- simulation ---------- */
+function liquidStep(i, x, y){
+  if (y + 1 < rows){
+    if (gravity >= 1 || Math.random() < gravity){
+      const b = i + cols;
+      if (grid[b] === EMPTY){ moveCell(i, b); return true; }
+    }
+    const d = Math.random() < 0.5 ? -1 : 1;
+    for (let k = 0; k < 2; k++){
+      const dx = k === 0 ? d : -d;
+      const nx = x + dx; if (nx < 0 || nx >= cols) continue;
+      const b = (y + 1) * cols + nx;
+      if (grid[b] === EMPTY){
+        if (gravity >= 1 || Math.random() < gravity){ moveCell(i, b); return true; }
+        break;
+      }
+    }
+  }
+  const d = Math.random() < 0.5 ? -1 : 1;
+  for (let k = 0; k < 2; k++){
+    const dx = k === 0 ? d : -d;
+    const nx = x + dx; if (nx < 0 || nx >= cols) continue;
+    if (grid[i + dx] === EMPTY){ moveCell(i, i + dx); return true; }
+  }
+  return false;
+}
+
+function step(){
+  frame++;
+  budget = MAX_MOVES;
+
+  /* pass A — falling materials, bottom-up */
+  outerA:
+  for (let y = rows - 1; y >= 0; y--){
+    const rev = ((y + frame) & 1) === 1;
+    for (let xi = 0; xi < cols; xi++){
+      const x = rev ? cols - 1 - xi : xi;
+      const i = y * cols + x;
+      const m = grid[i];
+      if (m === EMPTY || m === STONE) continue;
+
+      if (m === SAND){
+        if (y + 1 < rows){
+          if (gravity >= 1 || Math.random() < gravity){
+            const b = i + cols, bm = grid[b];
+            if (bm === EMPTY){ moveCell(i, b); if (--budget <= 0) break outerA; continue; }
+            if (bm === WATER || bm === ACID || bm === STEAM){ swapCell(i, b); if (--budget <= 0) break outerA; continue; }
+          }
+        }
+        const d = Math.random() < 0.5 ? -1 : 1;
+        if (y + 1 < rows){
+          for (let k = 0; k < 2; k++){
+            const dx = k === 0 ? d : -d;
+            const nx = x + dx; if (nx < 0 || nx >= cols) continue;
+            const b = (y + 1) * cols + nx, bm = grid[b];
+            if (bm === EMPTY || bm === WATER || bm === ACID || bm === STEAM){
+              if (gravity >= 1 || Math.random() < gravity){ swapCell(i, b); if (--budget <= 0) break outerA; }
+              break;
+            }
+          }
+        }
+      } else if (m === WATER){
+        if (liquidStep(i, x, y)){ if (--budget <= 0) break outerA; }
+        /* surface shimmer — gentle waves on open water */
+        if (y > 0 && grid[i - cols] === EMPTY && Math.random() < 0.05){
+          const dx = Math.random() < 0.5 ? -1 : 1;
+          const nx = x + dx;
+          if (nx >= 0 && nx < cols && grid[i + dx] === WATER) swapCell(i, i + dx);
+        }
+      } else if (m === ACID){
+        liquidStep(i, x, y);
+        /* dissolve stone slowly, and spend a little acid doing it */
+        if (Math.random() < 0.02){
+          let hit = false;
+          if (y > 0 && grid[i - cols] === STONE){ grid[i - cols] = EMPTY; hit = true; }
+          if (y + 1 < rows && grid[i + cols] === STONE){ grid[i + cols] = EMPTY; hit = true; }
+          if (x > 0 && grid[i - 1] === STONE){ grid[i - 1] = EMPTY; hit = true; }
+          if (x + 1 < cols && grid[i + 1] === STONE){ grid[i + 1] = EMPTY; hit = true; }
+          if (hit && Math.random() < 0.12){ grid[i] = EMPTY; life[i] = 0; }
+        }
+      } else if (m === FIRE){
+        /* quench and boil: water in the 5x5 heat zone flashes to steam */
+        if (Math.random() < 0.35){
+          for (let dy = -2; dy <= 2; dy++){
+            const ny = y + dy; if (ny < 0 || ny >= rows) continue;
+            const rowBase = ny * cols;
+            for (let dx = -2; dx <= 2; dx++){
+              const nx = x + dx; if (nx < 0 || nx >= cols) continue;
+              const ni = rowBase + nx;
+              if (grid[ni] === WATER && Math.random() < 0.3) setCell(ni, STEAM, 140 + ((Math.random() * 120) | 0));
+            }
+          }
+        }
+        let drain = 0;
+        if (y > 0 && grid[i - cols] === WATER) drain++;
+        if (y + 1 < rows && grid[i + cols] === WATER) drain++;
+        if (x > 0 && grid[i - 1] === WATER) drain++;
+        if (x + 1 < cols && grid[i + 1] === WATER) drain++;
+        if (drain) life[i] -= 4 * drain;
+        life[i]--;
+        if (life[i] <= 0){ grid[i] = EMPTY; life[i] = 0; continue; }
+        /* sparks fly upward from healthy flames */
+        if (life[i] > 16 && y > 0 && grid[i - cols] === EMPTY && Math.random() < 0.025){
+          setCell(i - cols, FIRE, 6 + ((Math.random() * 10) | 0));
+        }
+      }
+      /* steam is handled in the rising pass */
+    }
+  }
+
+  /* pass B — rising materials, top-down */
+  outerB:
+  for (let y = 0; y < rows; y++){
+    const rev = ((y + frame) & 1) === 0;
+    for (let xi = 0; xi < cols; xi++){
+      const x = rev ? cols - 1 - xi : xi;
+      const i = y * cols + x;
+      const m = grid[i];
+
+      if (m === STEAM){
+        life[i]--;
+        if (life[i] <= 0){
+          /* condense back into rain, or simply vanish */
+          if (Math.random() < 0.5) setCell(i, WATER, 0);
+          else { grid[i] = EMPTY; life[i] = 0; }
+          continue;
+        }
+        if (y > 0){
+          const b = i - cols;
+          if (grid[b] === EMPTY){ moveCell(i, b); if (--budget <= 0) break outerB; continue; }
+          const d = Math.random() < 0.5 ? -1 : 1;
+          for (let k = 0; k < 2; k++){
+            const dx = k === 0 ? d : -d;
+            const nx = x + dx; if (nx < 0 || nx >= cols) continue;
+            const b2 = (y - 1) * cols + nx;
+            if (grid[b2] === EMPTY){ moveCell(i, b2); if (--budget <= 0) break outerB; break; }
+          }
+        } else {
+          const dx = Math.random() < 0.5 ? -1 : 1;
+          const nx = x + dx;
+          if (nx >= 0 && nx < cols && grid[i + dx] === EMPTY){ moveCell(i, i + dx); if (--budget <= 0) break outerB; }
+        }
+      } else if (m === FIRE){
+        const lp = life[i];
+        const rp = lp < 12 ? 0.45 : lp < 60 ? 0.12 : 0.04;
+        if (y > 0 && Math.random() < rp){
+          const b = i - cols;
+          if (grid[b] === EMPTY){ moveCell(i, b); if (--budget <= 0) break outerB; }
+        }
+      }
+    }
+  }
+
+  ambient();
+}
+
+/* the bench never quite sleeps: embers, wisps, shimmer */
+function ambient(){
+  if (reduceMotion) return;
+  if (particles < 600 && (frame % 110) === 0){
+    const n = 1 + ((Math.random() * 2) | 0);
+    for (let k = 0; k < n; k++){
+      const x = (Math.random() * cols) | 0;
+      setCell((rows - 1) * cols + x, FIRE, 25 + ((Math.random() * 35) | 0));
+    }
+  }
+  if (particles < 300 && (frame % 170) === 0){
+    const x = (Math.random() * cols) | 0;
+    setCell((rows - 1) * cols + x, STEAM, 160 + ((Math.random() * 120) | 0));
+  }
+}
+
+/* ---------- render ---------- */
+function render(){
+  let count = 0;
+  const P = PAL, sh = shade, g = grid, f = frame >> 2;
+  for (let i = 0; i < g.length; i++){
+    const m = g[i];
+    if (m === EMPTY){ buf32[i] = P[0][sh[i] & 3]; }
+    else {
+      count++;
+      buf32[i] = m === FIRE ? P[4][(sh[i] + f) & 3] : P[m][sh[i] & 3];
+    }
+  }
+  particles = count; V.particles = count;
+  offctx.putImageData(imageData, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(off, 0, 0, cv.width, cv.height);
+}
+
+/* ---------- main loop ---------- */
+function loop(t){
+  rafId = requestAnimationFrame(loop);
+  if (isHidden) return;
+  if (lastT){
+    const dt = t - lastT;
+    if (dt > 0 && dt < 200) fps = fps * 0.92 + (1000 / dt) * 0.08;
+  }
+  lastT = t;
+  if (running){ step(); render(); }
+  else if (dirty){ render(); dirty = false; }
+  V.frames = frame; V.running = running; V.paused = !running;
+  if ((++statusTick) % 30 === 0){
+    statusEl.innerHTML = 'fps <b>' + Math.round(fps) + '</b> · particles <b>' + particles +
+      '</b> · ' + (running ? 'running' : 'paused') + (reduceMotion ? ' · reduced motion' : '');
+  }
+}
+function start(){ if (!rafId){ lastT = 0; rafId = requestAnimationFrame(loop); } }
+function stop(){ if (rafId){ cancelAnimationFrame(rafId); rafId = 0; } }
+
+document.addEventListener('visibilitychange', () => {
+  isHidden = document.hidden;
+  if (isHidden) stop(); else start();
+});
+
+/* ---------- controls ---------- */
+function togglePause(){
+  running = !running;
+  btnPause.textContent = running ? 'pause' : 'resume';
+  if (!running) dirty = true;
+}
+function stepOnce(){ step(); render(); dirty = false; }
+function clearAll(){
+  grid.fill(EMPTY); life.fill(0);
+  render(); dirty = false;
+}
+function setBrush(v){
+  brush = Math.max(1, Math.min(14, v));
+  brushEl.value = String(brush);
+  brushOut.textContent = String(brush);
+  V.brush = brush;
+}
+function setMaterial(m){
+  material = m; V.material = m;
+  for (const b of Array.from(palette.children))
+    b.setAttribute('aria-pressed', Number(b.dataset.mat) === m ? 'true' : 'false');
+}
+function toggleRules(){
+  const willOpen = rulecard.hidden;
+  rulecard.hidden = !willOpen;
+  V.rulesOpen = willOpen;
+}
+
+MAT_ORDER.forEach((m, idx) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'chip'; b.dataset.mat = String(m);
+  b.setAttribute('aria-pressed', m === material ? 'true' : 'false');
+  const sw = document.createElement('span');
+  sw.className = 'sw';
+  sw.style.background = 'rgb(' + PAL_RGB[m][0].join(',') + ')';
+  const nm = document.createElement('span');
+  nm.className = 'nm'; nm.textContent = NAMES[m];
+  const kb = document.createElement('span');
+  kb.className = 'kb'; kb.textContent = String(idx + 1);
+  b.append(sw, nm, kb);
+  b.addEventListener('click', () => { setMaterial(m); b.blur(); });
+  palette.appendChild(b);
+});
+
+brushEl.addEventListener('input', () => {
+  brush = Number(brushEl.value); brushOut.textContent = String(brush); V.brush = brush;
+});
+gravEl.addEventListener('input', () => {
+  gravity = Number(gravEl.value) / 100;
+  gravOut.textContent = gravEl.value + '%'; V.gravity = gravity;
+});
+btnPause.addEventListener('click', () => { togglePause(); btnPause.blur(); });
+btnStep.addEventListener('click', () => { stepOnce(); btnStep.blur(); });
+btnClear.addEventListener('click', () => { clearAll(); btnClear.blur(); });
+btnRules.addEventListener('click', () => { toggleRules(); btnRules.blur(); });
+
+window.addEventListener('keydown', e => {
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.tagName === 'BUTTON')) return;
+  const k = e.key;
+  if (k === ' '){ e.preventDefault(); togglePause(); }
+  else if (k === 'c' || k === 'C'){ clearAll(); }
+  else if (k === '['){ setBrush(brush - 1); }
+  else if (k === ']'){ setBrush(brush + 1); }
+  else if (k >= '1' && k <= '6'){ setMaterial(MAT_ORDER[Number(k) - 1]); }
+  else if (k === 'r' || k === 'R'){ toggleRules(); }
+  else if (k === '.' || k === 'n' || k === 'N'){ stepOnce(); }
+});
+
+/* ---------- drawing ---------- */
+let drawing = false, lastX = 0, lastY = 0;
+function cellFromEvent(e){
+  const r = cv.getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left) / r.width * cols);
+  const y = Math.floor((e.clientY - r.top) / r.height * rows);
+  return [x, y];
+}
+function paintAt(cx, cy){
+  if (particles > PAINT_CAP) return;
+  const r = brush;
+  for (let dy = -r; dy <= r; dy++){
+    const y = cy + dy; if (y < 0 || y >= rows) continue;
+    for (let dx = -r; dx <= r; dx++){
+      if (dx * dx + dy * dy > r * r) continue;
+      const x = cx + dx; if (x < 0 || x >= cols) continue;
+      const i = y * cols + x;
+      if ((material === SAND || material === WATER || material === ACID) && Math.random() < 0.12) continue;
+      let l = 0;
+      if (material === FIRE) l = 150 + ((Math.random() * 250) | 0);
+      if (material === STEAM) l = 120 + ((Math.random() * 140) | 0);
+      setCell(i, material, l);
+    }
+  }
+  dirty = true;
+  if (!running) render();
+}
+function paintLine(x0, y0, x1, y1){
+  const dx = x1 - x0, dy = y1 - y0;
+  const n = Math.max(Math.abs(dx), Math.abs(dy), 1);
+  for (let k = 0; k <= n; k++)
+    paintAt(Math.round(x0 + dx * k / n), Math.round(y0 + dy * k / n));
+}
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  drawing = true;
+  try { cv.setPointerCapture(e.pointerId); } catch (_){ /* ignore */ }
+  const p = cellFromEvent(e); lastX = p[0]; lastY = p[1];
+  paintAt(p[0], p[1]);
+  hint.style.opacity = '0';
+});
+cv.addEventListener('pointermove', e => {
+  if (!drawing) return;
+  const p = cellFromEvent(e);
+  paintLine(lastX, lastY, p[0], p[1]);
+  lastX = p[0]; lastY = p[1];
+});
+function endStroke(){ drawing = false; }
+cv.addEventListener('pointerup', endStroke);
+cv.addEventListener('pointercancel', endStroke);
+cv.addEventListener('lostpointercapture', endStroke);
+
+/* ---------- boot ---------- */
+if (reduceMotion){
+  running = false;
+  btnPause.textContent = 'resume';
+  hint.textContent = 'reduced motion: press space to run the bench';
+}
+resize();
+window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(resize, 150); });
+if ('ResizeObserver' in window){
+  new ResizeObserver(() => { clearTimeout(resizeT); resizeT = setTimeout(resize, 150); }).observe(wrap);
+}
+start();
+})();
+</script>
+</body>
+</html>

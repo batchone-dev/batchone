@@ -1,0 +1,701 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Fluid Ink — Navier–Stokes</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --warm:#e8955c;
+  --cool:#63a9bc;
+  --fg:rgba(230,235,240,.85);
+  --dim:rgba(230,235,240,.42);
+  --line:rgba(230,235,240,.14);
+  --panel:rgba(8,10,13,.62);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:#060709;color:var(--fg);
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+.vignette{position:fixed;inset:0;pointer-events:none;
+  background:radial-gradient(130% 100% at 50% 40%, transparent 52%, rgba(0,0,0,.5) 100%)}
+.brand{position:fixed;top:22px;left:24px;pointer-events:none;user-select:none;z-index:2}
+.brand h1{font-size:13px;letter-spacing:.34em;font-weight:600}
+.brand p{margin-top:6px;font-size:9px;letter-spacing:.18em;color:var(--dim)}
+.panel{position:fixed;left:24px;bottom:24px;width:272px;padding:14px 16px 12px;z-index:2;
+  background:var(--panel);border:1px solid var(--line);border-radius:3px;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.ctl{display:grid;grid-template-columns:76px 1fr 30px;align-items:center;gap:10px;
+  margin:9px 0;font-size:9px;letter-spacing:.14em;color:var(--dim)}
+.ctl output{text-align:right;color:var(--fg);font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:14px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:var(--line);border-radius:1px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:9px;height:9px;margin-top:-3.5px;
+  border-radius:50%;background:var(--warm);border:none}
+input[type=range]::-moz-range-track{height:2px;background:var(--line);border-radius:1px}
+input[type=range]::-moz-range-thumb{width:9px;height:9px;border-radius:50%;background:var(--warm);border:none}
+input[type=range]:focus-visible{outline:1px solid var(--cool);outline-offset:2px}
+.btns{display:flex;gap:8px;margin-top:12px}
+button{flex:1;padding:7px 0;background:transparent;border:1px solid var(--line);color:var(--fg);
+  font:inherit;font-size:9px;letter-spacing:.2em;cursor:pointer;border-radius:2px}
+button:hover{border-color:rgba(230,235,240,.35);background:rgba(230,235,240,.05)}
+button:focus-visible{outline:1px solid var(--cool);outline-offset:2px}
+.legend{margin-top:10px;font-size:8.5px;letter-spacing:.14em;color:var(--dim);line-height:1.7}
+#rmNote{color:var(--warm)}
+.telemetry{position:fixed;right:24px;bottom:24px;z-index:2;text-align:right;pointer-events:none;
+  user-select:none;font-size:9px;letter-spacing:.12em;color:var(--dim);
+  font-variant-numeric:tabular-nums;line-height:1.8}
+@media (max-width:640px){
+  .panel{left:12px;right:12px;bottom:12px;width:auto}
+  .telemetry{display:none}
+  .brand{top:14px;left:14px}
+}
+@media (prefers-reduced-motion: reduce){
+  *{transition:none !important}
+}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Fluid ink simulation — drag to stir"></canvas>
+<div class="vignette" aria-hidden="true"></div>
+
+<header class="brand">
+  <h1>FLUID INK</h1>
+  <p>REAL-TIME NAVIER–STOKES · SEMI-LAGRANGIAN ADVECTION · VORTICITY CONFINEMENT</p>
+</header>
+
+<section class="panel" aria-label="Simulation controls">
+  <div class="ctl"><label for="sVisc">VISCOSITY</label><input id="sVisc" type="range" min="0" max="100" value="16"><output id="oVisc">16</output></div>
+  <div class="ctl"><label for="sVort">VORTICITY</label><input id="sVort" type="range" min="0" max="40" value="16"><output id="oVort">16</output></div>
+  <div class="ctl"><label for="sBloom">BLOOM</label><input id="sBloom" type="range" min="0" max="100" value="46"><output id="oBloom">46</output></div>
+  <div class="ctl"><label for="sBrush">BRUSH</label><input id="sBrush" type="range" min="2" max="26" value="8"><output id="oBrush">8</output></div>
+  <div class="btns">
+    <button id="bPause" type="button">PAUSE</button>
+    <button id="bReset" type="button">RESET</button>
+  </div>
+  <p class="legend">DRAG · STIR&ensp;·&ensp;SPACE · PAUSE&ensp;·&ensp;C · CLEAR&ensp;·&ensp;R · PALETTE<span id="rmNote" hidden>&ensp;— REDUCED MOTION: PRESS SPACE TO START</span></p>
+</section>
+
+<footer class="telemetry" id="telem">INITIALISING…</footer>
+
+<script>
+(() => {
+'use strict';
+
+/* ------------------------------------------------------------------ *
+ *  Fluid Ink — real-time Navier–Stokes (Stam "stable fluids")
+ *  fixed grid + fixed iteration budget, typed arrays everywhere,
+ *  dye rendered at 3x grid resolution into an offscreen buffer,
+ *  smooth upscale + soft two-mip bloom + fine grain.
+ * ------------------------------------------------------------------ */
+
+const canvas = document.getElementById('view');
+const ctx = canvas.getContext('2d', { alpha: false });
+const telem = document.getElementById('telem');
+const bPause = document.getElementById('bPause');
+const bReset = document.getElementById('bReset');
+const rmNote = document.getElementById('rmNote');
+
+const state = {
+  paused: matchMedia('(prefers-reduced-motion: reduce)').matches,
+  hidden: document.hidden,
+  reduced: matchMedia('(prefers-reduced-motion: reduce)').matches
+};
+
+/* debug / verification hook (invisible, no visual impact) */
+const ink = window.__ink = { frame: 0, paused: state.paused, dyeSum: 0, palette: 0, errors: [], simMs: 0, fps: 0, running: false };
+window.addEventListener('error', e => { ink.errors.push(String(e.message)); });
+window.addEventListener('unhandledrejection', e => { ink.errors.push('promise:' + String(e.reason)); });
+
+let dirty = true;
+
+/* ----------------------------- palette ---------------------------- */
+/* restrained editorial pairs: one warm, one cool accent */
+const PALETTES = [
+  { name: 'COPPER / TEAL',     warm: [0.92, 0.52, 0.22], cool: [0.20, 0.62, 0.70] },
+  { name: 'AMBER / STEEL',     warm: [0.95, 0.68, 0.28], cool: [0.42, 0.58, 0.72] },
+  { name: 'OCHRE / GLACIER',   warm: [0.85, 0.58, 0.30], cool: [0.45, 0.72, 0.74] },
+  { name: 'RUST / SLATE BLUE', warm: [0.88, 0.44, 0.26], cool: [0.38, 0.50, 0.68] },
+  { name: 'GOLD / VERDIGRIS',  warm: [0.90, 0.72, 0.35], cool: [0.30, 0.60, 0.52] }
+];
+let palIdx = 0;
+let mixT = 0.5, mixTarget = 0.5;
+
+function applyPaletteUI() {
+  const p = PALETTES[palIdx];
+  const rw = Math.round(p.warm[0] * 255), gw = Math.round(p.warm[1] * 255), bw = Math.round(p.warm[2] * 255);
+  const rc = Math.round(p.cool[0] * 255), gc = Math.round(p.cool[1] * 255), bc = Math.round(p.cool[2] * 255);
+  document.documentElement.style.setProperty('--warm', `rgb(${rw},${gw},${bw})`);
+  document.documentElement.style.setProperty('--cool', `rgb(${rc},${gc},${bc})`);
+  ink.palette = palIdx;
+}
+
+function reseedPalette() {
+  palIdx = (palIdx + 1 + Math.floor(Math.random() * (PALETTES.length - 1))) % PALETTES.length;
+  applyPaletteUI();
+  dirty = true;
+}
+
+/* ---------------------------- parameters -------------------------- */
+const params = { visc: 0.16, vort: 16, bloom: 0.46, brush: 8 };
+
+function bindSlider(id, outId, apply) {
+  const s = document.getElementById(id), o = document.getElementById(outId);
+  const fn = () => { const v = +s.value; o.textContent = s.value; apply(v); dirty = true; };
+  s.addEventListener('input', fn);
+  fn();
+}
+bindSlider('sVisc', 'oVisc', v => params.visc = v / 100);
+bindSlider('sVort', 'oVort', v => params.vort = v);
+bindSlider('sBloom', 'oBloom', v => params.bloom = v / 100);
+bindSlider('sBrush', 'oBrush', v => params.brush = v);
+
+/* ------------------------------ grid ------------------------------ */
+const LONG = 168;                 // fixed simulation budget (long side)
+const ITER_P = 12, ITER_D = 4;    // fixed solver iteration budget
+const DT = 1 / 60;
+const DISS = 0.9955;              // dye dissipation -> subtle trails
+const BG = [7, 8, 10];            // near-black background, baked into dye buffer
+
+let nx = 0, ny = 0, W = 0, H = 0, SZ = 0;
+let fu, fv, fu0, fv0, fr, fg, fb, fr0, fg0, fb0, fp, fdiv, fcurl;
+
+/* offscreen high-resolution dye buffer */
+let RF = 3, RW = 0, RH = 0;
+const dyeCanvas = document.createElement('canvas');
+const dyeCtx = dyeCanvas.getContext('2d');
+let dyeImg = null, colI = null, colT = null, rowJ = null, rowF = null;
+
+/* bloom mips */
+const bloomA = document.createElement('canvas'), bloomB = document.createElement('canvas');
+const blActx = bloomA.getContext('2d'), blBctx = bloomB.getContext('2d');
+const hasFilter = (typeof CanvasRenderingContext2D !== 'undefined') && ('filter' in CanvasRenderingContext2D.prototype);
+
+/* grain */
+let grainPat = null;
+(function makeGrain() {
+  const g = document.createElement('canvas'); g.width = g.height = 160;
+  const gc = g.getContext('2d');
+  const im = gc.createImageData(160, 160), d = im.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (Math.random() < 0.55) {
+      const v = 225 + ((Math.random() * 30) | 0);
+      d[i] = d[i + 1] = d[i + 2] = v;
+      d[i + 3] = 2 + ((Math.random() * 10) | 0);
+    }
+  }
+  gc.putImageData(im, 0, 0);
+  grainPat = ctx.createPattern(g, 'repeat');
+})();
+
+/* tone-map LUT: Reinhard with exposure, 1024 entries */
+const EX = 1.6;
+const LUT = new Uint8Array(1024);
+for (let k = 0; k < 1024; k++) {
+  const c = EX * k / 256;
+  LUT[k] = 255 * c / (1 + c);
+}
+
+const IX = (i, j) => i + W * j;
+
+function setBnd(b, x) {
+  for (let i = 1; i <= nx; i++) {
+    x[IX(i, 0)]      = b === 2 ? -x[IX(i, 1)]  : x[IX(i, 1)];
+    x[IX(i, ny + 1)] = b === 2 ? -x[IX(i, ny)] : x[IX(i, ny)];
+  }
+  for (let j = 1; j <= ny; j++) {
+    x[IX(0, j)]      = b === 1 ? -x[IX(1, j)]      : x[IX(1, j)];
+    x[IX(nx + 1, j)] = b === 1 ? -x[IX(nx, j)]     : x[IX(nx, j)];
+  }
+  x[IX(0, 0)]           = 0.5 * (x[IX(1, 0)] + x[IX(0, 1)]);
+  x[IX(nx + 1, 0)]      = 0.5 * (x[IX(nx, 0)] + x[IX(nx + 1, 1)]);
+  x[IX(0, ny + 1)]      = 0.5 * (x[IX(1, ny + 1)] + x[IX(0, ny)]);
+  x[IX(nx + 1, ny + 1)] = 0.5 * (x[IX(nx, ny + 1)] + x[IX(nx + 1, ny)]);
+}
+
+function linSolve(b, x, x0, a, c, iter) {
+  const invC = 1 / c;
+  for (let k = 0; k < iter; k++) {
+    for (let j = 1; j <= ny; j++) {
+      const row = W * j;
+      for (let i = 1; i <= nx; i++) {
+        const id = row + i;
+        x[id] = (x0[id] + a * (x[id - 1] + x[id + 1] + x[id - W] + x[id + W])) * invC;
+      }
+    }
+    setBnd(b, x);
+  }
+}
+
+function diffuse(b, x, x0, diff) {
+  const a = DT * diff * nx * ny;
+  if (a < 1e-6) { x.set(x0); setBnd(b, x); return; }
+  linSolve(b, x, x0, a, 1 + 4 * a, ITER_D);
+}
+
+function advect(b, d, d0, u, v) {
+  for (let j = 1; j <= ny; j++) {
+    const row = W * j;
+    for (let i = 1; i <= nx; i++) {
+      const id = row + i;
+      let x = i - DT * u[id], y = j - DT * v[id];
+      if (x < 0.5) x = 0.5; else if (x > nx + 0.5) x = nx + 0.5;
+      if (y < 0.5) y = 0.5; else if (y > ny + 0.5) y = ny + 0.5;
+      const i0 = x | 0, j0 = y | 0;
+      const s1 = x - i0, s0 = 1 - s1, t1 = y - j0, t0 = 1 - t1;
+      const a0 = IX(i0, j0), a1 = a0 + 1, b0 = a0 + W, b1 = b0 + 1;
+      d[id] = s0 * (t0 * d0[a0] + t1 * d0[b0]) + s1 * (t0 * d0[a1] + t1 * d0[b1]);
+    }
+  }
+  setBnd(b, d);
+}
+
+function project(u, v) {
+  for (let j = 1; j <= ny; j++) {
+    const row = W * j;
+    for (let i = 1; i <= nx; i++) {
+      const id = row + i;
+      fdiv[id] = -0.5 * (u[id + 1] - u[id - 1] + v[id + W] - v[id - W]);
+      fp[id] = 0;
+    }
+  }
+  setBnd(0, fdiv); setBnd(0, fp);
+  linSolve(0, fp, fdiv, 1, 4, ITER_P);
+  for (let j = 1; j <= ny; j++) {
+    const row = W * j;
+    for (let i = 1; i <= nx; i++) {
+      const id = row + i;
+      u[id] -= 0.5 * (fp[id + 1] - fp[id - 1]);
+      v[id] -= 0.5 * (fp[id + W] - fp[id - W]);
+    }
+  }
+  setBnd(1, u); setBnd(2, v);
+}
+
+/* vorticity confinement: reinforce small rotational detail */
+function confine(eps) {
+  if (eps <= 0) return;
+  for (let j = 1; j <= ny; j++) {
+    const row = W * j;
+    for (let i = 1; i <= nx; i++) {
+      const id = row + i;
+      fcurl[id] = 0.5 * ((v_1(id + 1) - v_1(id - 1)) - (u_1(id + W) - u_1(id - W)));
+    }
+  }
+  const k = DT * eps;
+  for (let j = 1; j <= ny; j++) {
+    const row = W * j;
+    for (let i = 1; i <= nx; i++) {
+      const id = row + i;
+      const dx = 0.5 * (Math.abs(fcurl[id + 1]) - Math.abs(fcurl[id - 1]));
+      const dy = 0.5 * (Math.abs(fcurl[id + W]) - Math.abs(fcurl[id - W]));
+      const len = Math.sqrt(dx * dx + dy * dy) + 1e-6;
+      const w = fcurl[id];
+      fu[id] += k * (dy / len) * w;
+      fv[id] -= k * (dx / len) * w;
+    }
+  }
+  setBnd(1, fu); setBnd(2, fv);
+  function u_1(i) { return fu[i]; }
+  function v_1(i) { return fv[i]; }
+}
+
+/* ------------------------------ splats ---------------------------- */
+function splat(gx, gy, vx, vy, cr, cg, cb, amt, rad) {
+  const r2 = rad * rad;
+  const x0 = Math.max(1, Math.floor(gx - rad)), x1 = Math.min(nx, Math.ceil(gx + rad));
+  const y0 = Math.max(1, Math.floor(gy - rad)), y1 = Math.min(ny, Math.ceil(gy + rad));
+  for (let j = y0; j <= y1; j++) {
+    const row = W * j;
+    for (let i = x0; i <= x1; i++) {
+      const dx = i - gx, dy = j - gy;
+      const q = (dx * dx + dy * dy) / r2;
+      if (q >= 1) continue;
+      const f = 1 - q, ff = f * f;
+      const id = row + i;
+      fu[id] += vx * ff;
+      fv[id] += vy * ff;
+      fr[id] += cr * amt * ff;
+      fg[id] += cg * amt * ff;
+      fb[id] += cb * amt * ff;
+    }
+  }
+}
+
+function inkColor(speed) {
+  const p = PALETTES[palIdx], t = mixT;
+  const k = Math.min(1, speed / 520);           // faster stroke -> brighter
+  const w = Math.min(0.20, speed / 2200);       // faint hot core, still restrained
+  const boost = 0.8 + 0.65 * k;
+  return [
+    (p.warm[0] + (p.cool[0] - p.warm[0]) * t) * boost + w,
+    (p.warm[1] + (p.cool[1] - p.warm[1]) * t) * boost + w,
+    (p.warm[2] + (p.cool[2] - p.warm[2]) * t) * boost + w
+  ];
+}
+
+function inject(gx, gy, vx, vy, amt, rad) {
+  const sp = Math.hypot(vx, vy);
+  if (sp > 650) { const s = 650 / sp; vx *= s; vy *= s; }
+  const c = inkColor(Math.min(sp, 650));
+  splat(gx, gy, vx, vy, c[0], c[1], c[2], amt, rad);
+}
+
+function seedInk() {
+  const pts = [
+    [0.30, 0.42, 0.25], [0.62, 0.34, 0.75], [0.48, 0.62, 0.5],
+    [0.74, 0.60, 0.15], [0.22, 0.70, 0.85]
+  ];
+  for (const [fx, fy, mt] of pts) {
+    const p = PALETTES[palIdx];
+    const c = [
+      p.warm[0] + (p.cool[0] - p.warm[0]) * mt,
+      p.warm[1] + (p.cool[1] - p.warm[1]) * mt,
+      p.warm[2] + (p.cool[2] - p.warm[2]) * mt
+    ];
+    const a = Math.random() * Math.PI * 2;
+    splat(nx * fx, ny * fy, Math.cos(a) * 90, Math.sin(a) * 90, c[0], c[1], c[2], 0.55, 9 + Math.random() * 4);
+  }
+}
+
+/* ---------------------------- simulation -------------------------- */
+function buildGrid(w, h) {
+  const aspect = Math.max(0.3, w / Math.max(1, h));
+  if (aspect >= 1) { nx = LONG; ny = Math.max(64, Math.min(LONG, Math.round(LONG / aspect))); }
+  else             { ny = LONG; nx = Math.max(64, Math.min(LONG, Math.round(LONG * aspect))); }
+  W = nx + 2; H = ny + 2; SZ = W * H;
+  fu = new Float32Array(SZ);  fv = new Float32Array(SZ);
+  fu0 = new Float32Array(SZ); fv0 = new Float32Array(SZ);
+  fr = new Float32Array(SZ);  fg = new Float32Array(SZ);  fb = new Float32Array(SZ);
+  fr0 = new Float32Array(SZ); fg0 = new Float32Array(SZ); fb0 = new Float32Array(SZ);
+  fp = new Float32Array(SZ);  fdiv = new Float32Array(SZ); fcurl = new Float32Array(SZ);
+
+  /* render factor: >= 2x simulation grid (target ~520 px wide buffer) */
+  RF = Math.max(2, Math.min(4, Math.round(520 / nx)));
+  RW = nx * RF; RH = ny * RF;
+  dyeCanvas.width = RW; dyeCanvas.height = RH;
+  dyeImg = dyeCtx.createImageData(RW, RH);
+  const d = dyeImg.data;
+  for (let p = 3; p < d.length; p += 4) d[p] = 255;
+
+  colI = new Int32Array(RW); colT = new Float32Array(RW);
+  for (let x = 0; x < RW; x++) {
+    const u = (x + 0.5) / RF;
+    const i = Math.min(nx - 1, u | 0);
+    colI[x] = i; colT[x] = u - i;
+  }
+  rowJ = new Int32Array(RH); rowF = new Float32Array(RH);
+  for (let y = 0; y < RH; y++) {
+    const u = (y + 0.5) / RF;
+    const j = Math.min(ny - 1, u | 0);
+    rowJ[y] = j; rowF[y] = u - j;
+  }
+
+  seedInk();
+  ink.dyeSum = 0;
+}
+
+function ambient(t) {
+  if (state.reduced) return;
+  for (let k = 0; k < 3; k++) {
+    const cx = nx * (0.5 + 0.34 * Math.sin(t * 0.107 + k * 2.13));
+    const cy = ny * (0.5 + 0.31 * Math.cos(t * 0.089 + k * 1.71 + 1.3));
+    const R = 17, R2 = R * R;
+    const x0 = Math.max(1, Math.floor(cx - R)), x1 = Math.min(nx, Math.ceil(cx + R));
+    const y0 = Math.max(1, Math.floor(cy - R)), y1 = Math.min(ny, Math.ceil(cy + R));
+    for (let j = y0; j <= y1; j++) {
+      const row = W * j;
+      for (let i = x0; i <= x1; i++) {
+        const dx = i - cx, dy = j - cy;
+        const q = dx * dx + dy * dy;
+        if (q >= R2) continue;
+        const dist = Math.sqrt(q) + 1e-4;
+        const fall = 1 - dist / R;
+        const f = 5 * fall * 0.005 / dist;
+        fu[row + i] += -dy * f;
+        fv[row + i] += dx * f;
+      }
+    }
+  }
+}
+
+function step(tSec) {
+  mixT += (mixTarget - mixT) * 0.05;
+  ambient(tSec);
+  confine(params.vort * 0.3);
+
+  const visc = params.visc * 0.0004;
+  fu0.set(fu); fv0.set(fv);
+  diffuse(1, fu, fu0, visc);
+  diffuse(2, fv, fv0, visc);
+  project(fu, fv);
+
+  fu0.set(fu); fv0.set(fv);
+  advect(1, fu, fu0, fu0, fv0);
+  advect(2, fv, fv0, fu0, fv0);
+  project(fu, fv);
+
+  for (let id = 0; id < SZ; id++) {
+    let a = fu[id] * 0.999; if (a > 900) a = 900; else if (a < -900) a = -900;
+    fu[id] = a;
+    let b = fv[id] * 0.999; if (b > 900) b = 900; else if (b < -900) b = -900;
+    fv[id] = b;
+  }
+
+  fr0.set(fr); fg0.set(fg); fb0.set(fb);
+  advect(0, fr, fr0, fu, fv);
+  advect(0, fg, fg0, fu, fv);
+  advect(0, fb, fb0, fu, fv);
+  for (let id = 0; id < SZ; id++) {
+    fr[id] *= DISS; fg[id] *= DISS; fb[id] *= DISS;
+  }
+}
+
+/* ----------------------------- rendering -------------------------- */
+function renderDye() {
+  const d = dyeImg.data;
+  let p = 0;
+  for (let y = 0; y < RH; y++) {
+    const j0 = rowJ[y] + 1, fy = rowF[y], fy0 = 1 - fy;
+    const r0 = W * j0, r1 = r0 + W;
+    for (let x = 0; x < RW; x++) {
+      const i0 = colI[x] + 1, t = colT[x], s = 1 - t;
+      const a = r0 + i0, b = a + 1, c = r1 + i0, e = c + 1;
+      const w00 = s * fy0, w10 = t * fy0, w01 = s * fy, w11 = t * fy;
+      let rv = fr[a] * w00 + fr[b] * w10 + fr[c] * w01 + fr[e] * w11;
+      let gv = fg[a] * w00 + fg[b] * w10 + fg[c] * w01 + fg[e] * w11;
+      let bv = fb[a] * w00 + fb[b] * w10 + fb[c] * w01 + fb[e] * w11;
+      let ir = rv * EX * 256; ir = ir > 1023 ? 1023 : (ir < 0 ? 0 : ir | 0);
+      let ig = gv * EX * 256; ig = ig > 1023 ? 1023 : (ig < 0 ? 0 : ig | 0);
+      let ib = bv * EX * 256; ib = ib > 1023 ? 1023 : (ib < 0 ? 0 : ib | 0);
+      d[p++] = BG[0] + LUT[ir];
+      d[p++] = BG[1] + LUT[ig];
+      d[p++] = BG[2] + LUT[ib];
+      d[p++] = 255;
+    }
+  }
+  dyeCtx.putImageData(dyeImg, 0, 0);
+}
+
+let cw = 2, ch = 2, rect = null;
+
+function resizeCanvas() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cw = Math.max(2, Math.round(window.innerWidth * dpr));
+  ch = Math.max(2, Math.round(window.innerHeight * dpr));
+  canvas.width = cw; canvas.height = ch;
+  bloomA.width = Math.max(2, cw >> 1); bloomA.height = Math.max(2, ch >> 1);
+  bloomB.width = Math.max(2, cw >> 2); bloomB.height = Math.max(2, ch >> 2);
+  blActx.imageSmoothingEnabled = true;
+  blBctx.imageSmoothingEnabled = true;
+  rect = canvas.getBoundingClientRect();
+}
+
+function render() {
+  if (cw < 2 || ch < 2) return;
+  renderDye();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  ctx.drawImage(dyeCanvas, 0, 0, cw, ch);
+
+  /* soft bloom: two blurred mips added back */
+  const bl = params.bloom;
+  if (bl > 0.01) {
+    if (hasFilter) blActx.filter = 'blur(' + Math.max(3, bloomA.width * 0.008).toFixed(1) + 'px)';
+    blActx.drawImage(dyeCanvas, 0, 0, bloomA.width, bloomA.height);
+    if (hasFilter) blActx.filter = 'none';
+    if (hasFilter) blBctx.filter = 'blur(' + Math.max(4, bloomB.width * 0.028).toFixed(1) + 'px)';
+    blBctx.drawImage(dyeCanvas, 0, 0, bloomB.width, bloomB.height);
+    if (hasFilter) blBctx.filter = 'none';
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = bl * 0.5;
+    ctx.drawImage(bloomA, 0, 0, cw, ch);
+    ctx.globalAlpha = bl * 0.34;
+    ctx.drawImage(bloomB, 0, 0, cw, ch);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
+
+  /* fine grain */
+  if (grainPat) {
+    ctx.save();
+    const ox = (state.reduced || state.paused) ? 0 : (Math.random() * 160) | 0;
+    const oy = (state.reduced || state.paused) ? 0 : (Math.random() * 160) | 0;
+    ctx.translate(-ox, -oy);
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = grainPat;
+    ctx.fillRect(0, 0, cw + 160, ch + 160);
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+}
+
+/* ------------------------------ loop ------------------------------ */
+let raf = 0, lastT = 0, fpsEma = 0, simEma = 0, telemT = 0;
+
+function loop(now) {
+  raf = requestAnimationFrame(loop);
+  if (state.hidden) return;
+  ink.running = true;
+
+  if (state.paused) {
+    if (dirty) { dirty = false; render(); }
+    ink.paused = true;
+    return;
+  }
+  ink.paused = false;
+
+  if (lastT) {
+    const dms = now - lastT;
+    if (dms > 0 && dms < 500) fpsEma = fpsEma ? fpsEma * 0.9 + (1000 / dms) * 0.1 : 1000 / dms;
+  }
+  lastT = now;
+
+  const t0 = performance.now();
+  step(now * 0.001);
+  render();
+  const dt = performance.now() - t0;
+  simEma = simEma ? simEma * 0.9 + dt * 0.1 : dt;
+  ink.simMs = simEma;
+  ink.fps = fpsEma;
+
+  ink.frame++;
+  if ((ink.frame % 20) === 0) {
+    let s = 0;
+    for (let id = 0; id < SZ; id += 4) s += fr[id] + fg[id] + fb[id];
+    ink.dyeSum = s;
+  }
+  if (now - telemT > 500) {
+    telemT = now;
+    telem.textContent =
+      'GRID ' + nx + '×' + ny + ' · GS×' + ITER_P +
+      ' · ' + (fpsEma ? fpsEma.toFixed(0) : '—') + ' FPS' +
+      ' · ' + simEma.toFixed(1) + ' MS' +
+      ' · PAL ' + (palIdx + 1) + '/' + PALETTES.length + ' ' + PALETTES[palIdx].name;
+  }
+}
+
+function startLoop() {
+  if (!raf) { lastT = 0; raf = requestAnimationFrame(loop); }
+}
+function stopLoop() {
+  if (raf) { cancelAnimationFrame(raf); raf = 0; }
+  ink.running = false;
+}
+
+/* --------------------------- interaction -------------------------- */
+let down = false, hasLast = false, lastGX = 0, lastGY = 0;
+
+function toGrid(e) {
+  const r = rect || canvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - r.left) / Math.max(1, r.width) * nx,
+    y: (e.clientY - r.top) / Math.max(1, r.height) * ny
+  };
+}
+
+canvas.addEventListener('pointerdown', e => {
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+  down = true;
+  const g = toGrid(e);
+  lastGX = g.x; lastGY = g.y; hasLast = true;
+  mixTarget = g.x / nx;
+  inject(g.x, g.y, 0, 0, 0.75, params.brush * 1.15);
+}, { passive: true });
+
+canvas.addEventListener('pointermove', e => {
+  const g = toGrid(e);
+  mixTarget = Math.max(0, Math.min(1, g.x / nx));
+  if (hasLast && !state.paused) {
+    const dgx = g.x - lastGX, dgy = g.y - lastGY;
+    if (down && e.buttons !== 0) {
+      inject(g.x, g.y, dgx * 260, dgy * 260, 0.9, params.brush);
+    } else if (!down) {
+      /* pointer movement affects the scene even before the first drag */
+      inject(g.x, g.y, dgx * 70, dgy * 70, 0.09, params.brush * 0.85);
+    }
+  }
+  lastGX = g.x; lastGY = g.y; hasLast = true;
+}, { passive: true });
+
+function endPointer() { down = false; }
+canvas.addEventListener('pointerup', endPointer, { passive: true });
+canvas.addEventListener('pointercancel', endPointer, { passive: true });
+canvas.addEventListener('pointerleave', () => { hasLast = false; down = false; }, { passive: true });
+
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    togglePause();
+  } else if (e.code === 'KeyC') {
+    clearAll();
+  } else if (e.code === 'KeyR') {
+    reseedPalette();
+  }
+});
+
+function togglePause() {
+  state.paused = !state.paused;
+  bPause.textContent = state.paused ? 'RESUME' : 'PAUSE';
+  ink.paused = state.paused;
+  dirty = true;
+  if (!state.paused && !state.hidden) startLoop();
+}
+
+function clearAll() {
+  fu.fill(0); fv.fill(0); fu0.fill(0); fv0.fill(0);
+  fr.fill(0); fg.fill(0); fb.fill(0);
+  fr0.fill(0); fg0.fill(0); fb0.fill(0);
+  fp.fill(0); fdiv.fill(0); fcurl.fill(0);
+  ink.dyeSum = 0;
+  dirty = true;
+}
+
+bPause.addEventListener('click', togglePause);
+bReset.addEventListener('click', () => { clearAll(); seedInk(); dirty = true; });
+
+/* ------------------------- lifecycle ------------------------------ */
+document.addEventListener('visibilitychange', () => {
+  state.hidden = document.hidden;
+  if (state.hidden) {
+    stopLoop();
+  } else {
+    if (!state.paused) startLoop();
+    else { dirty = true; render(); }
+  }
+});
+
+let resizeTimer = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    resizeCanvas();
+    buildGrid(window.innerWidth, window.innerHeight);
+    dirty = true;
+    if (state.paused || !raf) render();
+  }, 180);
+});
+
+/* ------------------------------ init ------------------------------ */
+applyPaletteUI();
+resizeCanvas();
+buildGrid(window.innerWidth, window.innerHeight);
+if (state.reduced) {
+  bPause.textContent = 'RESUME';
+  rmNote.hidden = false;
+}
+if (state.paused) {
+  render();
+  telem.textContent = 'GRID ' + nx + '×' + ny + ' · PAUSED · PRESS SPACE';
+}
+startLoop();
+
+})();
+</script>
+</body>
+</html>

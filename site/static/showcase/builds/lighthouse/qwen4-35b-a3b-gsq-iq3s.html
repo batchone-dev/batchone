@@ -1,0 +1,1541 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Gullrock Light - 1861 - animated pixel cutaway</title>
+<style>
+html,body{margin:0;padding:0;height:100%;background:#000;overflow:hidden}
+canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+'use strict';
+/* ============================================================
+   GULLROCK LIGHT  -  a living pixel-art cutaway of a 19th-century
+   lighthouse on a rock at sea. Single file, no network, no libs.
+   Internal buffer 480x270, integer-scaled nearest neighbour.
+   Everything is a pure function of simulated time (seeded PRNG).
+   ============================================================ */
+
+/* ---------------- error capture (verification aid, silent) --- */
+window.__errs = [];
+window.addEventListener('error', function(e){ window.__errs.push(String(e.message)); });
+window.addEventListener('unhandledrejection', function(e){ window.__errs.push('promise: '+String(e.reason)); });
+
+/* ---------------- constants ---------------------------------- */
+var BW = 480, BH = 270;          // internal buffer
+var HY = 78;                     // horizon y
+var CX = 250;                    // tower centre x
+var HOURS_PER_SEC = 24 / 180;    // 24h passes in ~3 minutes
+var FLOORS = [198, 176, 154, 132]; // floor surface rows (top of slab)
+var WALK_V = 150;                // keeper walking speed, px per sim hour
+
+/* ---------------- canvas setup ------------------------------- */
+var buf = document.createElement('canvas');
+buf.width = BW; buf.height = BH;
+var bctx = buf.getContext('2d');
+var img = bctx.createImageData(BW, BH);
+var px32 = new Uint32Array(img.data.buffer);
+
+var cv = document.getElementById('c');
+var ctx = cv.getContext('2d');
+var scale = 1, ox = 0, oy = 0;
+
+function resize(){
+  var w = window.innerWidth || 800, h = window.innerHeight || 600;
+  cv.width = w; cv.height = h;
+  cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  scale = Math.max(1, Math.min(w / BW, h / BH));
+  ox = Math.floor((w - BW * scale) / 2);
+  oy = Math.floor((h - BH * scale) / 2);
+  ctx.imageSmoothingEnabled = false;
+}
+window.addEventListener('resize', resize);
+
+/* ---------------- colour helpers ------------------------------ */
+function R(r, g, b){ return (255 << 24) | (b << 16) | (g << 8) | r; }
+function mixc(a, b, f){
+  var ar = a & 255, ag = (a >> 8) & 255, ab = (a >> 16) & 255;
+  var br = b & 255, bg = (b >> 8) & 255, bb = (b >> 16) & 255;
+  return R(ar + (br - ar) * f | 0, ag + (bg - ag) * f | 0, ab + (bb - ab) * f | 0);
+}
+function lum(c){ return ((c & 255) * 3 + ((c >> 8) & 255) * 6 + ((c >> 16) & 255)) / 10; }
+
+/* palette (deliberate, small) */
+var P = {
+  ink:      R(22, 20, 28),
+  paper:    R(238, 230, 208),
+  accent:   R(255, 208, 118),
+  panelBg:  R(13, 12, 19),
+  panelBd:  R(84, 80, 100),
+  stoneHi:  R(203, 186, 154), stoneMid: R(168, 148, 116),
+  stoneLo:  R(122, 102, 78),  stoneDark: R(78, 64, 50),
+  nStoneHi: R(78, 68, 58),    nStoneMid: R(58, 50, 44),
+  nStoneLo: R(44, 38, 34),    nStoneDark: R(28, 24, 22),
+  wood:     R(112, 84, 56),   woodDark: R(70, 52, 36),
+  nWood:    R(46, 36, 26),    nWoodDark: R(30, 24, 18),
+  backWall: R(88, 76, 62),    nBackWall: R(38, 32, 28),
+  rockHi:   R(112, 104, 94),  rockMid: R(86, 80, 72),
+  rockLo:   R(60, 56, 52),    rockDark: R(40, 38, 36),
+  nRockHi:  R(44, 44, 48),    nRockMid: R(34, 34, 38),
+  nRockLo:  R(26, 26, 30),    nRockDark: R(18, 18, 22),
+  foam:     R(222, 232, 236), nFoam: R(96, 112, 132),
+  brass:    R(178, 142, 74),  brassDark: R(118, 92, 46),
+  nBrass:   R(84, 68, 40),    nBrassDark: R(56, 46, 30),
+  copper:   R(98, 150, 122),  copperHi: R(146, 194, 162),
+  copperLo: R(64, 104, 86),   nCopper: R(40, 66, 56),
+  nCopperHi: R(58, 92, 76),   nCopperLo: R(28, 48, 42),
+  beamCore: R(255, 244, 192), beamMid: R(250, 216, 140),
+  beamEdge: R(196, 160, 96),
+  lampHot:  R(255, 240, 190), lampWarm: R(255, 196, 96),
+  fire:     R(255, 148, 64),  fireDim: R(196, 92, 44),
+  glassDay: R(168, 200, 216), glassNight: R(26, 32, 50),
+  coat:     R(58, 66, 96),    nCoat: R(30, 34, 52),
+  skin:     R(214, 178, 142), nSkin: R(120, 100, 84),
+  hat:      R(40, 44, 60),    nHat: R(22, 24, 34),
+  cask:     R(122, 90, 58),   caskBand: R(72, 54, 38),
+  nCask:    R(56, 42, 30),    nCaskBand: R(36, 28, 22),
+  can:      R(158, 148, 96),  nCan: R(70, 66, 48),
+  whiteWash: R(206, 196, 176), nWhiteWash: R(62, 58, 54),
+  roofRed:  R(122, 72, 62),   nRoofRed: R(48, 32, 30),
+  moon:     R(226, 230, 238), moonShade: R(168, 176, 196),
+  sunCore:  R(255, 240, 196), sunRing: R(255, 204, 118),
+  headland: R(42, 50, 66),    nHeadland: R(16, 20, 34)
+};
+
+/* day/night sky key stops: [hour, skyTop, skyHorizon] */
+var SKY_KEYS = [
+  [0.0,  R(8,10,26),    R(22,30,54)],
+  [4.6,  R(10,12,30),   R(30,36,60)],
+  [5.6,  R(42,46,86),   R(126,92,98)],
+  [6.4,  R(98,112,162), R(236,164,110)],
+  [8.0,  R(116,168,208),R(196,220,230)],
+  [12.0, R(124,178,216),R(200,224,234)],
+  [16.5, R(110,158,200),R(206,214,220)],
+  [18.2, R(94,88,134),  R(238,146,92)],
+  [19.2, R(48,44,86),   R(166,94,98)],
+  [20.4, R(14,16,36),   R(34,40,64)],
+  [24.0, R(8,10,26),    R(22,30,54)]
+];
+/* night factor keys: [hour, nf] */
+var NF_KEYS = [
+  [0.0,1],[4.6,1],[6.0,0.25],[6.6,0],[17.6,0],[18.6,0.5],[19.6,1],[24,1]
+];
+
+function keysLookup(keys, t, idx){
+  for (var i = 0; i < keys.length - 1; i++){
+    if (t >= keys[i][0] && t <= keys[i+1][0]){
+      var f = (t - keys[i][0]) / (keys[i+1][0] - keys[i][0]);
+      if (idx === 2) return [ mixc(keys[i][1], keys[i+1][1], f), mixc(keys[i][2], keys[i+1][2], f) ];
+      return keys[i][1] + (keys[i+1][1] - keys[i][1]) * f;
+    }
+  }
+  return keys[keys.length-1][idx === 2 ? 1 : 1];
+}
+function nfAt(t){ return keysLookup(NF_KEYS, t, 1); }
+function skyAt(t){ return keysLookup(SKY_KEYS, t, 2); }
+
+/* sea palettes */
+var SEA_DAY = [R(28,56,84), R(42,82,112), R(66,112,144), R(92,140,168), R(120,168,192)];
+var SEA_NIGHT = [R(8,14,30), R(14,24,46), R(22,38,62), R(32,52,80), R(44,68,100)];
+
+/* ---------------- seeded PRNG -------------------------------- */
+var SEED = 1861;
+function mulberry32(a){
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    var t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function hash2(a, b){
+  var h = (a * 374761393 + b * 668265263 + SEED * 97463) | 0;
+  h = (h ^ (h >> 13)) * 1274126177 | 0;
+  return (h ^ (h >> 16)) & 255;
+}
+
+/* ---------------- pixel primitives --------------------------- */
+function px(x, y, c){
+  if (x >= 0 && x < BW && y >= 0 && y < BH) px32[y * BW + x] = c;
+}
+function hline(x0, x1, y, c){
+  if (x0 > x1){ var t = x0; x0 = x1; x1 = t; }
+  if (y < 0 || y >= BH) return;
+  if (x0 < 0) x0 = 0; if (x1 >= BW) x1 = BW - 1;
+  var row = y * BW;
+  for (var x = x0; x <= x1; x++) px32[row + x] = c;
+}
+function vline(x, y0, y1, c){
+  if (x < 0 || x >= BW) return;
+  if (y0 > y1){ var t = y0; y0 = y1; y1 = t; }
+  if (y0 < 0) y0 = 0; if (y1 >= BH) y1 = BH - 1;
+  for (var y = y0; y <= y1; y++) px32[y * BW + x] = c;
+}
+function rectF(x0, y0, x1, y1, c){
+  for (var y = y0; y <= y1; y++) hline(x0, x1, y, c);
+}
+function lineB(x0, y0, x1, y1, c){
+  var dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0);
+  var sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx + dy;
+  for (;;){
+    px(x0, y0, c);
+    if (x0 === x1 && y0 === y1) break;
+    var e2 = 2 * err;
+    if (e2 >= dy){ err += dy; x0 += sx; }
+    if (e2 <= dx){ err += dx; y0 += sy; }
+  }
+}
+function discF(cx, cy, r, c){
+  for (var dy = -r; dy <= r; dy++){
+    var w = Math.round(Math.sqrt(r * r - dy * dy));
+    hline(cx - w, cx + w, cy + dy, c);
+  }
+}
+var BAYER = [0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+function ditherF(x, y){ return (BAYER[(y & 3) << 2 | (x & 3)] + 0.5) * 0.0625; }
+function ditherRect(x0, y0, x1, y1, cA, cB, f){
+  for (var y = y0; y <= y1; y++)
+    for (var x = x0; x <= x1; x++)
+      px(x, y, ditherF(x, y) < f ? cB : cA);
+}
+function discD(cx, cy, r, cA, cB, f){
+  for (var dy = -r; dy <= r; dy++){
+    var w = Math.round(Math.sqrt(r * r - dy * dy));
+    for (var x = cx - w; x <= cx + w; x++)
+      px(x, cy + dy, ditherF(x, cy + dy) < f ? cB : cA);
+  }
+}
+
+/* ---------------- bitmap font (4x5) -------------------------- */
+var FONT = {
+  'A':[0b0110,0b1001,0b1111,0b1001,0b1001], 'B':[0b1110,0b1001,0b1110,0b1001,0b1110],
+  'C':[0b0111,0b1000,0b1000,0b1000,0b0111], 'D':[0b1110,0b1001,0b1001,0b1001,0b1110],
+  'E':[0b1111,0b1000,0b1110,0b1000,0b1111], 'F':[0b1111,0b1000,0b1110,0b1000,0b1000],
+  'G':[0b0111,0b1000,0b1011,0b1001,0b0111], 'H':[0b1001,0b1001,0b1111,0b1001,0b1001],
+  'I':[0b1110,0b0100,0b0100,0b0100,0b1110], 'J':[0b0001,0b0001,0b0001,0b1001,0b0110],
+  'K':[0b1001,0b1010,0b1100,0b1010,0b1001], 'L':[0b1000,0b1000,0b1000,0b1000,0b1111],
+  'M':[0b1001,0b1111,0b1111,0b1001,0b1001], 'N':[0b1001,0b1101,0b1011,0b1001,0b1001],
+  'O':[0b0110,0b1001,0b1001,0b1001,0b0110], 'P':[0b1110,0b1001,0b1110,0b1000,0b1000],
+  'Q':[0b0110,0b1001,0b1001,0b1110,0b0011], 'R':[0b1110,0b1001,0b1110,0b1010,0b1001],
+  'S':[0b0111,0b1000,0b0110,0b0001,0b1110], 'T':[0b1111,0b0100,0b0100,0b0100,0b0100],
+  'U':[0b1001,0b1001,0b1001,0b1001,0b0110], 'V':[0b1001,0b1001,0b1001,0b0110,0b0100],
+  'W':[0b1001,0b1001,0b1111,0b1111,0b0110], 'X':[0b1001,0b1001,0b0110,0b1001,0b1001],
+  'Y':[0b1001,0b0110,0b0100,0b0100,0b0100], 'Z':[0b1111,0b0010,0b0100,0b1000,0b1111],
+  '0':[0b1111,0b1001,0b1001,0b1001,0b1111], '1':[0b0100,0b1100,0b0100,0b0100,0b1110],
+  '2':[0b1110,0b0001,0b0110,0b1000,0b1111], '3':[0b1110,0b0001,0b0110,0b0001,0b1110],
+  '4':[0b1001,0b1001,0b1111,0b0001,0b0001], '5':[0b1111,0b1000,0b1110,0b0001,0b1110],
+  '6':[0b0110,0b1000,0b1110,0b1001,0b0110], '7':[0b1111,0b0001,0b0010,0b0100,0b0100],
+  '8':[0b0110,0b1001,0b0110,0b1001,0b0110], '9':[0b0110,0b1001,0b0111,0b0001,0b0110],
+  ' ':[0,0,0,0,0], ':':[0,0b0110,0,0b0110,0], '-':[0,0,0b0110,0,0],
+  '.':[0,0,0,0,0b0100], ',':[0,0,0,0b0100,0b1000],
+  '\'':[0b0100,0b0100,0,0,0], '<':[0b0010,0b0100,0b1000,0b0100,0b0010],
+  '>':[0b0100,0b0010,0b0001,0b0010,0b0100], '/':[0b0001,0b0010,0b0100,0b1000,0b0000],
+  '!':[0b0100,0b0100,0b0100,0,0b0100],
+  '?':[0b1110,0b0001,0b0110,0,0b0100], '+':[0,0b0100,0b1110,0b0100,0]
+};
+function glyph(ch){ return FONT[ch] || FONT['?']; }
+function drawTextRaw(x, y, s, c){
+  for (var i = 0; i < s.length; i++){
+    var g = glyph(s[i]);
+    for (var r = 0; r < 5; r++){
+      var row = g[r];
+      if (!row) continue;
+      for (var b = 0; b < 4; b++)
+        if (row & (8 >> b)) px(x + i * 5 + b, y + r, c);
+    }
+  }
+}
+function lumAt(x, y){
+  if (x < 0) x = 0; if (x >= BW) x = BW - 1;
+  if (y < 0) y = 0; if (y >= BH) y = BH - 1;
+  return lum(px32[y * BW + x]);
+}
+/* adaptive text: picks light/dark per glyph so it reads on any bg */
+function drawText(x, y, s){
+  for (var i = 0; i < s.length; i++){
+    var cx = x + i * 5;
+    var dark = lumAt(cx + 2, y + 2) < 110;
+    var main = dark ? P.paper : P.ink;
+    var shad = dark ? P.ink : P.paper;
+    drawTextRaw(cx + 1, y + 1, s[i], shad);
+    drawTextRaw(cx, y, s[i], main);
+  }
+}
+function drawTextFixed(x, y, s, c){ drawTextRaw(x, y, s, c); }
+
+/* ---------------- tower geometry ------------------------------ */
+var HW = []; // half width per y
+for (var yy = 0; yy <= 210; yy++) HW[yy] = 30 - (200 - yy) * 9 / 82;
+function hw(y){ return HW[Math.max(0, Math.min(210, y | 0))]; }
+
+/* flights of the spiral stair: flight k connects floor k -> k+1 */
+function flightPt(k, end){
+  var bx = (k % 2 === 0) ? 263 : 241;
+  var tx = (k % 2 === 0) ? 241 : 263;
+  return end ? { x: tx, y: FLOORS[k + 1] - 1 } : { x: bx, y: FLOORS[k] - 1 };
+}
+var LOCS = {
+  S1:   { f: 0, x: 243 },
+  S2:   { f: 1, x: 245 },
+  BUNK: { f: 1, x: 233 },
+  TABLE:{ f: 1, x: 243 },
+  S3:   { f: 2, x: 252 },
+  WATCH:{ f: 2, x: 258 },
+  L4:   { f: 3, x: 242 },
+  GAL:  { f: 3, x: 276 }
+};
+function buildPath(a, b){
+  var pts = [{ x: a.x, y: FLOORS[a.f] - 1 }];
+  function push(x, y){
+    var p = pts[pts.length - 1];
+    if (x !== p.x || y !== p.y) pts.push({ x: x, y: y });
+  }
+  if (a.f === b.f){
+    push(b.x, FLOORS[a.f] - 1);
+  } else if (b.f > a.f){
+    for (var k = a.f; k < b.f; k++){
+      var bot = flightPt(k, 0), top = flightPt(k, 1);
+      push(bot.x, bot.y); push(top.x, top.y);
+    }
+    push(b.x, FLOORS[b.f] - 1);
+  } else {
+    for (var k2 = b.f; k2 < a.f; k2++){
+      var bot2 = flightPt(k2, 0), top2 = flightPt(k2, 1);
+      push(top2.x, top2.y); push(bot2.x, bot2.y);
+    }
+    push(b.x, FLOORS[a.f] - 1);
+  }
+  var d = [0];
+  for (var i = 1; i < pts.length; i++){
+    d[i] = d[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+  }
+  return { pts: pts, d: d, total: d[d.length - 1] || 0.0001 };
+}
+function pathAt(path, f){
+  var target = f * path.total, i = 1;
+  while (i < path.d.length && path.d[i] < target) i++;
+  if (i >= path.d.length){
+    var pl = path.pts[path.pts.length - 1];
+    return { x: pl.x, y: pl.y, dx: 1, walked: target };
+  }
+  var seg = (target - path.d[i - 1]) / (path.d[i] - path.d[i - 1]);
+  var p0 = path.pts[i - 1], p1 = path.pts[i];
+  return {
+    x: p0.x + (p1.x - p0.x) * seg,
+    y: p0.y + (p1.y - p0.y) * seg,
+    dx: (p1.x - p0.x) >= 0 ? 1 : -1,
+    walked: target
+  };
+}
+
+/* ---------------- keeper schedule (built once, deterministic) */
+var CYCLES = [
+  [['wind','WATCH',0.5], ['rest','S2',1.7], ['ext','L4',0.2], ['oil','S1',0.5], ['log','TABLE',0.35], ['idle','S2',null]],
+  [['wind','WATCH',0.5], ['rest','S2',0.6], ['log','TABLE',0.5], ['idle','S2',null]],
+  [['wind','WATCH',0.5], ['oil','S1',0.5], ['log','TABLE',0.5], ['idle','S2',null], ['light','L4',0.2], ['watch','GAL',0.12]],
+  [['wind','WATCH',0.5], ['log','TABLE',0.4], ['sleep','BUNK',null]]
+];
+var CYCLE_LEN = 6.0, FIRST_WIND = 2.0;
+var SEGMENTS = [];      // {t0,t1,type,task,loc,path}
+var WIND_WINDOWS = [];  // [t0,t1]
+var LAMP_ON_T = 0, LAMP_OFF_T = 0;
+
+function pathHasVertical(path){
+  for (var i = 1; i < path.pts.length; i++){
+    if (path.pts[i].y !== path.pts[i - 1].y) return true;
+  }
+  return false;
+}
+function buildSchedule(){
+  var t = FIRST_WIND;
+  var prevLoc = 'WATCH';
+  for (var c = 0; c < CYCLES.length; c++){
+    var cyc = CYCLES[c];
+    var steps = [];
+    var sumFixed = 0;
+    for (var i = 0; i < cyc.length; i++){
+      var task = cyc[i][0], locName = cyc[i][1], dur = cyc[i][2];
+      var from = LOCS[prevLoc], to = LOCS[locName];
+      var path = buildPath(from, to);
+      var walkDur = path.total / WALK_V;
+      if (walkDur > 0.004){
+        steps.push({ type: 'walk', dur: walkDur, path: path, task: task, loc: locName, stair: pathHasVertical(path) });
+        sumFixed += walkDur;
+      }
+      if (dur === null){
+        steps.push({ type: 'task', dur: 0, task: task, loc: locName }); // flex, filled below
+      } else {
+        steps.push({ type: 'task', dur: dur, task: task, loc: locName });
+        sumFixed += dur;
+      }
+      prevLoc = locName;
+    }
+    var flexDur = CYCLE_LEN - sumFixed;
+    if (flexDur < 0.05) flexDur = 0.05;
+    for (var j = 0; j < steps.length; j++){
+      var s = steps[j];
+      var dur = s.type === 'task' && s.dur === 0 ? flexDur : s.dur;
+      SEGMENTS.push({ t0: t, t1: t + dur, type: s.type, task: s.task, loc: s.loc, path: s.path || null, stair: !!s.stair });
+      if (s.type === 'task' && s.task === 'wind') WIND_WINDOWS.push([t, t + dur]);
+      t += dur;
+    }
+  }
+  /* lamp window from light/extinguish tasks */
+  for (var k = 0; k < SEGMENTS.length; k++){
+    if (SEGMENTS[k].task === 'light') LAMP_ON_T = SEGMENTS[k].t0 + 0.1;
+    if (SEGMENTS[k].task === 'ext')   LAMP_OFF_T = SEGMENTS[k].t0 + 0.1;
+  }
+}
+buildSchedule();
+
+function lampOnAt(t){
+  return (LAMP_ON_T <= LAMP_OFF_T)
+    ? (t >= LAMP_ON_T && t <= LAMP_OFF_T)
+    : (t >= LAMP_ON_T || t <= LAMP_OFF_T);
+}
+
+function keeperAt(t){
+  var n = SEGMENTS.length;
+  for (var i = 0; i < n; i++){
+    var s = SEGMENTS[i];
+    if (t >= s.t0 && t < s.t1){
+      if (s.type === 'walk'){
+        var f = (t - s.t0) / (s.t1 - s.t0);
+        var p = pathAt(s.path, f);
+        return { x: p.x, y: p.y, dx: p.dx, task: 'walk', walked: p.walked, walking: true, stair: s.stair };
+      }
+      var loc = LOCS[s.loc];
+      return { x: loc.x, y: FLOORS[loc.f] - 1, dx: 1, task: s.task, loc: s.loc, walking: false };
+    }
+  }
+  var l2 = LOCS.BUNK;
+  return { x: l2.x, y: FLOORS[l2.f] - 1, dx: 1, task: 'sleep', loc: 'BUNK', walking: false };
+}
+
+var TASK_LABEL = {
+  wind:  'WINDING THE CLOCKWORK WEIGHT.',
+  rest:  'RESTING BY THE STOVE.',
+  idle:  'KEEPING WATCH IN THE QUARTERS.',
+  oil:   'CHECKING THE OIL STORE.',
+  log:   'WRITING THE KEEPER\'S LOG.',
+  ext:   'SNUFFING THE LAMP AT DAWN.',
+  light: 'LIGHTING THE LAMP AT DUSK.',
+  watch: 'WATCHING THE SEA FROM THE GALLERY.',
+  sleep: 'ASLEEP IN THE BUNK.',
+  walk:  'CLIMBING THE SPIRAL STAIR.'
+};
+var TASK_FACE = { wind:1, log:-1, oil:-1, ext:1, light:1, watch:1, rest:-1, idle:-1, sleep:-1, walk:0 };
+
+/* ---------------- weight / gear train (coupled) ---------------- */
+var WEIGHT_TOP = 146, WEIGHT_BOT = 189;   // weight top-row y
+var DRUM_R = 4;
+var TRAVEL = WEIGHT_BOT - WEIGHT_TOP;     // 43 px
+var DESCENT_RATE = TRAVEL / 5.5;          // px per sim hour (descent)
+var WIND_RATE = -TRAVEL / 0.5;            // px per sim hour (winding, rising)
+
+function weightTopAt(t){
+  var wins = WIND_WINDOWS, n = wins.length;
+  for (var i = 0; i < n; i++){
+    if (t >= wins[i][0] && t < wins[i][1]){
+      var f = (t - wins[i][0]) / (wins[i][1] - wins[i][0]);
+      return WEIGHT_BOT + (WEIGHT_TOP - WEIGHT_BOT) * f;
+    }
+  }
+  /* descent: find preceding window end */
+  var prevEnd = null, nextStart = null;
+  for (var j = 0; j < n; j++){
+    if (wins[j][1] <= t) prevEnd = wins[j][1];
+    if (wins[j][0] > t && nextStart === null) nextStart = wins[j][0];
+  }
+  if (prevEnd === null){ prevEnd = wins[n - 1][1] - 24; }
+  if (nextStart === null){ nextStart = wins[0][0] + 24; }
+  var gap = nextStart - prevEnd;
+  var f2 = (t - prevEnd) / gap;
+  return WEIGHT_TOP + TRAVEL * f2;
+}
+
+/* drum angle = integral of weight velocity / drum radius.
+   Net change over a full day is zero, so it is continuous across midnight. */
+function drumAngleAt(t){
+  var wins = WIND_WINDOWS, n = wins.length, ang = 0;
+  var prevEnd = wins[n - 1][1] - 24; // end of yesterday's last winding
+  for (var i = 0; i < n; i++){
+    var w0 = wins[i][0], w1 = wins[i][1];
+    if (t > prevEnd){
+      /* descent [prevEnd, min(t,w0)] */
+      ang += (Math.min(t, w0) - prevEnd) * DESCENT_RATE / DRUM_R;
+      /* winding [w0, min(t,w1)] */
+      if (t > w0) ang += (Math.min(t, w1) - w0) * WIND_RATE / DRUM_R;
+    }
+    prevEnd = w1;
+    if (t <= w1) break;
+  }
+  /* trailing descent after the last window of the day */
+  if (t > prevEnd) ang += (t - prevEnd) * DESCENT_RATE / DRUM_R;
+  return ang;
+}
+
+/* wind value + direction, both pure functions of t */
+function windAt(t){
+  var v = 0.45 + 0.38 * Math.sin(t * 2 * Math.PI / 5.3 + 1.3)
+              + 0.17 * Math.sin(t * 2 * Math.PI / 1.9 + 4.0);
+  return Math.max(0, Math.min(1, v));
+}
+function windDirAt(t){
+  return 2 * Math.PI * (t / 11) + 1.7 * Math.sin(t / 2.7 + 0.5);
+}
+
+/* ---------------- precomputed scene features ------------------ */
+var rng = mulberry32(SEED);
+
+/* stars */
+var STARS = [];
+for (var i = 0; i < 110; i++){
+  STARS.push({
+    x: (rng() * BW) | 0,
+    y: (rng() * (HY - 4)) | 0,
+    th: rng() * 0.85,          // visibility threshold vs night factor
+    ph: (rng() * 256) | 0,
+    big: rng() > 0.85
+  });
+}
+
+/* clouds: high wisps + low banks near the horizon */
+var CLOUDS = [];
+for (var c = 0; c < 7; c++){
+  var low = (c >= 5);
+  CLOUDS.push({
+    x0: rng() * (BW + 160),
+    y: low ? 62 + ((rng() * 14) | 0) : 8 + ((rng() * 34) | 0),
+    w: low ? 60 + ((rng() * 55) | 0) : 26 + ((rng() * 36) | 0),
+    h: low ? 4 + ((rng() * 4) | 0) : 7 + ((rng() * 7) | 0),
+    sp: 0.6 + rng() * 0.8,
+    low: low
+  });
+}
+
+/* rocks */
+var rockTop = [];
+(function(){
+  var grid = [];
+  for (var g = 0; g < 40; g++) grid.push((rng() * 14 - 7) | 0);
+  for (var x = 120; x <= 365; x++){
+    var gi = x / 10, g0 = Math.floor(gi), fr = gi - g0;
+    var a = grid[g0 % 40], b = grid[(g0 + 1) % 40];
+    var n = a + (b - a) * fr + (hash2(x, 7) % 3) - 1;
+    var top = 200 + n;
+    if (x >= 148 && x <= 286) top = 200;          // flat shelf: cottage + tower
+    if (x < 148) top = 200 + (148 - x) * 1.6;     // slope into the sea
+    if (x > 286) top = 200 + (x - 286) * 1.5;
+    rockTop[x] = Math.round(top);
+  }
+})();
+var rockMask = [];
+for (var x = 120; x <= 365; x++){
+  rockMask[x] = rockTop[x];
+}
+
+/* headland silhouettes */
+var headL = [], headR = [];
+for (var x = 0; x <= 95; x++){
+  headL[x] = Math.max(0, Math.round(9 * Math.sin(Math.PI * (x + 6) / 100) * (0.55 + 0.45 * Math.sin(x * 0.55))));
+}
+for (var x = 392; x <= 474; x++){
+  headR[x] = Math.max(0, Math.round(5 * Math.sin(Math.PI * (x - 392) / 82)));
+}
+
+/* scrubber track colours per hour */
+var TRACK = [];
+for (var h = 0; h < 24; h++){
+  var sk = skyAt(h + 0.5);
+  TRACK.push(mixc(sk[1], P.ink, 0.25));
+}
+
+/* ---------------- state computation ---------------------------- */
+function computeState(t){
+  var st = {};
+  st.t = t;
+  st.nf = nfAt(t);
+  var sky = skyAt(t);
+  st.skyTop = sky[0]; st.skyHor = sky[1];
+
+  /* sun */
+  st.sunVis = (t > 5.7 && t < 18.3);
+  var th = Math.PI * (t - 6) / 12;
+  st.sunX = CX + 175 * Math.cos(th);
+  st.sunY = HY - 52 * Math.sin(th);
+  var lowSun = Math.max(0, 1 - Math.abs(st.sunY - HY) / 26);
+  st.sunCore = mixc(P.sunCore, R(255, 148, 84), lowSun);
+  st.sunRing = mixc(P.sunRing, R(255, 120, 70), lowSun);
+
+  /* moon */
+  var tm = (t >= 18.5) ? t - 18.5 : t + 5.5;   // hours since moonrise
+  st.moonVis = tm < 11;
+  var thm = Math.PI * tm / 11;
+  st.moonX = CX + 170 * Math.cos(thm);
+  st.moonY = HY - 48 * Math.sin(thm);
+
+  /* wind */
+  st.w = windAt(t);
+  st.wd = windDirAt(t);
+  st.beaufort = Math.round(st.w * 8);
+
+  /* lamp + lens + gears */
+  st.lamp = lampOnAt(t);
+  st.drumA = drumAngleAt(t);
+  st.gearB = -2 * st.drumA + 0.4;
+  st.gearC = st.gearB;
+  st.gearD = -2 * st.gearC;
+  st.lensA = st.gearD + 0.9;
+  var a = st.lensA % (2 * Math.PI);
+  var cs = Math.cos(a);
+  st.rightI = Math.pow(Math.max(0, cs), 1.5);
+  st.leftI = Math.pow(Math.max(0, -cs), 1.5);
+  st.flashI = Math.pow(Math.abs(Math.sin(a)), 3);
+  st.lensRPM = (4 * DESCENT_RATE / DRUM_R) / (2 * Math.PI); // rev per sim hour
+
+  /* weight */
+  st.weightY = Math.round(weightTopAt(t));
+
+  /* keeper */
+  st.keeper = keeperAt(t);
+
+  /* sea wave phases */
+  st.P1 = Math.floor(t * (140 + 260 * st.w));
+  st.P2 = Math.floor(t * (90 + 160 * st.w));
+
+  /* stove flicker */
+  st.flick = ((Math.sin(t * 900) + 1) * 0.5);
+
+  return st;
+}
+
+/* ---------------- sky / sea / terrain -------------------------- */
+function drawSky(st){
+  /* banded gradient with dithered transitions */
+  var ramp = [];
+  for (var k = 0; k < 8; k++) ramp.push(mixc(st.skyTop, st.skyHor, k / 7));
+  for (var y = 0; y < HY; y++){
+    var u = y / (HY - 1);
+    var v = u * 7, kk = Math.floor(v), f = v - kk;
+    var cA = ramp[kk], cB = ramp[Math.min(7, kk + 1)];
+    for (var x = 0; x < BW; x++){
+      px32[y * BW + x] = ditherF(x, y) < f ? cB : cA;
+    }
+  }
+  /* stars */
+  if (st.nf > 0.05){
+    for (var i = 0; i < STARS.length; i++){
+      var s = STARS[i];
+      var b = st.nf - s.th;
+      if (b <= 0) continue;
+      var tw = ((Math.sin(st.t * 800 + s.ph) + 1) * 0.5);
+      var lv = b * (0.55 + 0.45 * tw);
+      var c = lv > 0.55 ? P.paper : (lv > 0.28 ? R(170, 178, 200) : R(110, 118, 146));
+      px(s.x, s.y, c);
+      if (s.big && lv > 0.6){ px(s.x + 1, s.y, c); px(s.x, s.y + 1, c); }
+    }
+  }
+  /* sun */
+  if (st.sunVis && st.sunY < HY + 6){
+    discD(Math.round(st.sunX), Math.round(st.sunY), 9, st.skyHor, st.sunRing, 0.18);
+    discF(Math.round(st.sunX), Math.round(st.sunY), 5, st.sunRing);
+    discF(Math.round(st.sunX), Math.round(st.sunY), 3, st.sunCore);
+  }
+  /* moon */
+  if (st.moonVis && st.moonY < HY + 4 && st.nf > 0.12){
+    var mx = Math.round(st.moonX), my = Math.round(st.moonY);
+    discD(mx, my, 7, mixc(st.skyHor, P.moon, 0.2), P.moonShade, 0.25);
+    discF(mx, my, 4, P.moon);
+    discF(mx + 1, my + 1, 3, P.moonShade);
+    discF(mx, my, 3, P.moon);
+  }
+  /* clouds */
+  var dayC = R(232, 236, 240), dayS = R(196, 204, 214);
+  var nightC = R(36, 42, 62), nightS = R(24, 28, 44);
+  for (var ci = 0; ci < CLOUDS.length; ci++){
+    var cl = CLOUDS[ci];
+    var span = BW + cl.w + 40;
+    var cxp = ((cl.x0 + st.t * cl.sp * (0.3 + st.w) * 40) % span + span) % span - cl.w - 20;
+    var cX = Math.round(cxp);
+    for (var dx = 0; dx < cl.w; dx++){
+      var prof = Math.sin(Math.PI * dx / cl.w);
+      var hh = Math.max(1, Math.round(cl.h * prof * (0.7 + 0.3 * (hash2(dx + ci * 97, ci) % 10) / 10)));
+      for (var dy = 0; dy < hh; dy++){
+        var y2 = cl.y + dy;
+        if (y2 >= HY) continue;
+        var cTop = (dy === 0) ? mixc(dayC, nightC, st.nf) : mixc(dayS, nightS, st.nf);
+        px(cX + dx, y2, ditherF(cX + dx, y2) < st.nf ? mixc(dayS, nightS, st.nf) : cTop);
+      }
+    }
+  }
+  /* horizon line */
+  hline(0, BW - 1, HY, mixc(st.skyHor, P.paper, 0.25));
+}
+
+
+function drawHeadland(st){
+  var c = mixc(P.headland, P.nHeadland, st.nf);
+  for (var x = 0; x <= 95; x++){
+    if (headL[x] > 0) vline(x, HY - headL[x], HY - 1, c);
+  }
+  for (var x2 = 392; x2 <= 474; x2++){
+    if (headR[x2] > 0) vline(x2, HY - headR[x2], HY - 1, c);
+  }
+}
+
+function drawSea(st){
+  var ramp = [];
+  for (var k = 0; k < 5; k++){
+    var c = mixc(SEA_DAY[k], SEA_NIGHT[k], st.nf);
+    /* sunset/sunrise tint near the horizon */
+    var sf = Math.max(0, 1 - Math.abs(st.t - 18) / 1.6) + Math.max(0, 1 - Math.abs(st.t - 6) / 1.6);
+    if (sf > 0 && k < 3) c = mixc(c, st.skyHor, 0.35 * sf * (1 - k / 3));
+    ramp.push(c);
+  }
+  var foamC = mixc(P.foam, P.nFoam, st.nf);
+  var moonC = mixc(P.moon, P.moonShade, 0.3);
+  var beamStreak = st.lamp ? (st.rightI + st.leftI) : 0;
+
+  for (var y = HY + 1; y < BH; y++){
+    var depth = (y - HY) / (BH - HY);
+    var band = depth * 4, kk = Math.min(3, Math.floor(band)), f = band - kk;
+    var cA = ramp[kk], cB = ramp[kk + 1];
+    var thresh = 330 - 90 * st.w - (depth < 0.25 ? 30 : 0);
+    var row = y * BW;
+    for (var x = 0; x < BW; x++){
+      var c = ditherF(x, y) < f ? cB : cA;
+      var v = S[(x * 2 + st.P1) & 255] + S[(x * 3 - st.P2 + y * 7) & 255];
+      if (v > thresh){
+        var m = Math.min(1, (v - thresh) / 130);
+        c = mixc(c, foamC, m * (depth < 0.5 ? 0.85 : 0.55));
+      }
+      /* moon reflection column */
+      if (st.moonVis && st.nf > 0.4 && st.moonY < HY){
+        var mx = st.moonX + Math.round(3 * Math.sin(y * 0.55 + st.t * 400));
+        if (Math.abs(x - mx) < 2 && S[(y * 11 + st.P2) & 255] > 118){
+          c = mixc(c, moonC, 0.75);
+        }
+      }
+      /* beam glitter on the sea in front of the lamp */
+      if (beamStreak > 0.05){
+        var dxr = x - CX;
+        if (dxr > 6 && dxr < 240 && y < HY + 60){
+          var span = 30 + 200 * st.rightI;
+          if (dxr < span && S[(x * 5 - st.P1 * 2 + y * 3) & 255] > 150){
+            c = mixc(c, P.beamMid, 0.6 * st.rightI);
+          }
+        }
+        if (dxr < -6 && dxr > -240 && y < HY + 60){
+          var spanL = 30 + 200 * st.leftI;
+          if (-dxr < spanL && S[(x * 5 + st.P1 * 2 + y * 3) & 255] > 150){
+            c = mixc(c, P.beamMid, 0.6 * st.leftI);
+          }
+        }
+      }
+      px32[row + x] = c;
+    }
+  }
+  /* beam reflection column below the lens when it sweeps past the viewer */
+  if (st.lamp && st.flashI > 0.15){
+    for (var y2 = HY + 2; y2 < 210; y2++){
+      if (S[(y2 * 9 + st.P1) & 255] > 140){
+        hline(CX - 1, CX + 1, y2, mixc(ramp[1], P.beamMid, 0.7 * st.flashI));
+      }
+    }
+  }
+}
+/* sine table 0..255 */
+var S = new Uint8Array(256);
+for (var i = 0; i < 256; i++) S[i] = Math.round(127.5 + 127.5 * Math.sin(i * 2 * Math.PI / 256));
+
+function drawRocks(st){
+  var hi = mixc(P.rockHi, P.nRockHi, st.nf);
+  var mid = mixc(P.rockMid, P.nRockMid, st.nf);
+  var lo = mixc(P.rockLo, P.nRockLo, st.nf);
+  var dk = mixc(P.rockDark, P.nRockDark, st.nf);
+  for (var x = 120; x <= 365; x++){
+    var top = rockTop[x];
+    for (var y = top; y < BH; y++){
+      var d = y - top;
+      var h = hash2(x, y);
+      var c;
+      if (d < 2) c = hi;
+      else if (d < 8) c = (h > 200) ? hi : mid;
+      else if (d < 20) c = (h > 210) ? mid : (h < 40 ? lo : mid);
+      else c = (h > 220) ? lo : (h < 60 ? dk : lo);
+      if ((y % 6) === 5 && d > 3) c = dk;           // strata
+      if (d < 4 && y > 202) c = mixc(c, dk, 0.4);   // wet waterline
+      px32[y * BW + x] = c;
+    }
+    /* foam along the waterline edge */
+    var foamC = mixc(P.foam, P.nFoam, st.nf);
+    var fl = S[(x * 7 + st.P1 * 2) & 255];
+    if (fl > 200 - 70 * st.w){
+      px(x, top, foamC);
+      if ((x & 1) === 0) px(x, top + 1, foamC);
+      if (st.w > 0.55 && (hash2(x, st.P1 & 255) > 200)){
+        px(x, top - 1 - (hash2(x, 3) & 3), foamC); // spray
+      }
+    }
+  }
+  /* breaking waves against the rock flanks */
+  var foamC2 = mixc(P.foam, P.nFoam, st.nf);
+  for (var k = 0; k < 2; k++){
+    var baseX = k === 0 ? 128 : 352;
+    var dir = k === 0 ? 1 : -1;
+    var ph = Math.floor(st.t * 300 + k * 90) & 255;
+    for (var i2 = 0; i2 < 14; i2++){
+      var wx = baseX + dir * i2;
+      var wy = 216 + Math.round(4 * Math.sin(i2 * 0.8 + ph * 0.05));
+      if (S[(i2 * 13 + ph) & 255] > 90) px(wx, wy, foamC2);
+      if (S[(i2 * 7 + ph + 40) & 255] > 140) px(wx, wy + 2, foamC2);
+    }
+  }
+}
+
+function drawCottage(st){
+  var wallC = mixc(P.whiteWash, P.nWhiteWash, st.nf);
+  var roofC = mixc(P.roofRed, P.nRoofRed, st.nf);
+  var dark = mixc(P.ink, P.nStoneDark, st.nf);
+  /* walls 152..196, base at rock 200 */
+  rectF(152, 186, 196, 199, wallC);
+  /* gable roof */
+  for (var x = 150; x <= 198; x++){
+    var ry;
+    if (x <= 174) ry = 186 - Math.round((x - 150) * 13 / 24);
+    else ry = 173 + Math.round((x - 174) * 13 / 24);
+    for (var y = ry; y <= 186; y++) px(x, y, roofC);
+  }
+  hline(150, 198, 186, dark);
+  /* chimney */
+  rectF(188, 166, 193, 181, mixc(P.rockMid, P.nRockMid, st.nf));
+  rectF(187, 166, 194, 167, mixc(P.rockLo, P.nRockLo, st.nf));
+  /* door */
+  rectF(168, 190, 174, 199, dark);
+  /* windows: lit at night */
+  var lit = st.nf > 0.35;
+  var winC = lit ? P.lampWarm : mixc(R(40, 44, 56), P.nStoneDark, st.nf);
+  rectF(158, 190, 162, 194, winC);
+  rectF(180, 190, 184, 194, winC);
+  px(160, 192, dark); px(182, 192, dark);
+  /* window glow */
+  if (lit){
+    for (var gy = 186; gy <= 198; gy++)
+      for (var gx = 154; gx <= 188; gx++){
+        var d1 = (gx - 160) * (gx - 160) + (gy - 192) * (gy - 192);
+        var d2 = (gx - 182) * (gx - 182) + (gy - 192) * (gy - 192);
+        if ((d1 < 36 || d2 < 36) && ditherF(gx, gy) < 0.3 * st.nf) px(gx, gy, P.lampWarm);
+      }
+  }
+}
+
+function drawSmoke(st){
+  var smokeC = mixc(R(196, 196, 200), R(96, 100, 116), st.nf);
+  var drift = Math.cos(st.wd) * (6 + 16 * st.w);
+  var n = 14;
+  for (var i = 0; i < n; i++){
+    var s = ((st.t * (0.5 + 2 * st.w)) + i / n) % 1;
+    var sx = 190 + drift * s * 2.2 + Math.round(2.4 * Math.sin(s * 9 + i));
+    var sy = 166 - s * 30;
+    var sz = 1 + Math.round(s * 2.4);
+    var dens = 1 - s;
+    for (var dy = 0; dy <= sz; dy++)
+      for (var dx = 0; dx <= sz; dx++){
+        if (ditherF(sx + dx, sy + dy) < dens * 0.8) px(sx + dx, sy + dy, smokeC);
+      }
+  }
+}
+
+/* ---------------- tower ---------------------------------------- */
+function wallColor(x, y, st){
+  var course = y >> 2;
+  var h = hash2(x + (course & 1) * 4, course);
+  var dHi = P.stoneHi, dMid = P.stoneMid, dLo = P.stoneLo, dDk = P.stoneDark;
+  var nHi = P.nStoneHi, nMid = P.nStoneMid, nLo = P.nStoneLo, nDk = P.nStoneDark;
+  var cD, cN;
+  if ((y & 3) === 3){ cD = dDk; cN = nDk; }
+  else if (((x + (course & 1) * 4) & 7) === 0 && h < 150){ cD = dLo; cN = nLo; }
+  else if (h > 205){ cD = dHi; cN = nHi; }
+  else { cD = dMid; cN = nMid; }
+  return ditherF(x, y) < st.nf ? cN : cD;
+}
+
+function drawTower(st){
+  var y;
+  /* interior back walls + floors, per story */
+  var bwD = P.backWall, bwN = P.nBackWall;
+  for (var f = 0; f < 3; f++){
+    var top = FLOORS[f + 1] + 2, bot = FLOORS[f] - 1;
+    for (y = top; y <= bot; y++){
+      var x0 = Math.round(CX - hw(y) + 4), x1 = Math.round(CX + hw(y) - 4);
+      for (var x = x0; x <= x1; x++){
+        var h = hash2(x >> 1, y >> 1);
+        var c = mixc(bwD, bwN, st.nf);
+        if (h > 230) c = mixc(c, P.woodDark, 0.35);
+        px32[y * BW + x] = c;
+      }
+    }
+    /* floor planks */
+    var fy = FLOORS[f] - 1;
+    for (y = fy; y <= fy; y++){
+      var fx0 = Math.round(CX - hw(y) + 4), fx1 = Math.round(CX + hw(y) - 4);
+      for (var x2 = fx0; x2 <= fx1; x2++){
+        var wc = ditherF(x2, y) < st.nf ? P.nWood : P.wood;
+        if ((x2 % 7) === 3) wc = ditherF(x2, y) < st.nf ? P.nWoodDark : P.woodDark;
+        px32[y * BW + x2] = wc;
+      }
+    }
+  }
+  /* lantern room interior (glazing) */
+  var top4 = 110, bot4 = 131;
+  for (y = top4; y <= bot4; y++){
+    var gx0 = Math.round(CX - hw(y) + 4), gx1 = Math.round(CX + hw(y) - 4);
+    for (var x3 = gx0; x3 <= gx1; x3++) px32[y * BW + x3] = ditherF(x3, y) < st.nf ? P.glassNight : P.glassDay;
+  }
+  /* mullions */
+  for (var mx = 234; mx <= 266; mx += 6){
+    var mc = ditherF(mx, 120) < st.nf ? P.nStoneDark : P.woodDark;
+    for (y = top4; y <= bot4; y++) px(mx, y, mc);
+  }
+  hline(231, 269, 118, ditherF(250, 118) < st.nf ? P.nStoneDark : P.woodDark);
+
+  /* floor slabs (cut edges show thickness) */
+  for (var f2 = 1; f2 <= 3; f2++){
+    var sy = FLOORS[f2];
+    var sx0 = Math.round(CX - hw(sy)), sx1 = Math.round(CX + hw(sy));
+    var sc = ditherF(250, sy) < st.nf ? P.nStoneLo : P.stoneLo;
+    var sh = ditherF(250, sy) < st.nf ? P.nStoneMid : P.stoneMid;
+    rectF(sx0, sy, sx1, sy + 1, sc);
+    hline(sx0, sx1, sy, sh);
+    hline(sx0, sx1, sy + 1, ditherF(250, sy) < st.nf ? P.nStoneDark : P.stoneDark);
+  }
+  /* lantern ceiling slab */
+  var cy0 = Math.round(CX - hw(108)), cy1 = Math.round(CX + hw(108));
+  rectF(cy0, 108, cy1, 109, ditherF(250, 108) < st.nf ? P.nStoneLo : P.stoneLo);
+  hline(cy0, cy1, 108, ditherF(250, 108) < st.nf ? P.nStoneMid : P.stoneMid);
+
+  /* exterior walls (cutaway: only the side walls remain) */
+  for (y = 110; y <= 199; y++){
+    var ho = Math.round(hw(y));
+    var lx0 = CX - ho, lx1 = lx0 + 3;
+    var rx0 = CX + ho - 3, rx1 = CX + ho;
+    for (var x = lx0; x <= lx1; x++) px32[y * BW + x] = wallColor(x, y, st);
+    for (var x4 = rx0; x4 <= rx1; x4++) px32[y * BW + x4] = wallColor(x4, y, st);
+    /* cut edge shading: inner edge darker = wall thickness */
+    px(lx1, y, ditherF(lx1, y) < st.nf ? P.nStoneDark : P.stoneDark);
+    px(rx0, y, ditherF(rx0, y) < st.nf ? P.nStoneDark : P.stoneDark);
+  }
+
+  /* ---- story 1: oil store ---- */
+  drawOilStore(st);
+  /* ---- story 2: keeper's quarters ---- */
+  drawQuarters(st);
+  /* ---- spiral stair ---- */
+  drawStair(st);
+  /* ---- story 3: watch room (gears, drum, weight) ---- */
+  drawWatchRoom(st);
+  /* ---- story 4: lantern room (lens, lamp) ---- */
+  drawLantern(st);
+  /* ---- dome, vent, weathervane ---- */
+  drawDome(st);
+  /* ---- gallery platform ---- */
+  var px0 = 218, px1 = 282;
+  rectF(px0, 132, px1, 133, ditherF(250, 132) < st.nf ? P.nStoneLo : P.stoneLo);
+  hline(px0, px1, 132, ditherF(250, 132) < st.nf ? P.nStoneMid : P.stoneMid);
+  for (var bx = 222; bx <= 278; bx += 28){
+    lineB(bx, 134, bx + 6, 140, ditherF(bx, 136) < st.nf ? P.nStoneDark : P.stoneDark);
+  }
+}
+
+function drawOilStore(st){
+  var caskC = ditherF(240, 192) < st.nf ? P.nCask : P.cask;
+  var bandC = ditherF(240, 192) < st.nf ? P.nCaskBand : P.caskBand;
+  var xs = [227, 239, 251];
+  for (var i = 0; i < 3; i++){
+    var x = xs[i];
+    rectF(x, 189, x + 8, 197, caskC);
+    hline(x, x + 8, 191, bandC);
+    hline(x, x + 8, 195, bandC);
+    px(x, 189, bandC); px(x + 8, 189, bandC);
+    px(x + 4, 190, mixc(caskC, P.paper, 0.25));
+  }
+  /* shelf with oil cans */
+  var shelfY = 184;
+  hline(224, 238, shelfY, ditherF(230, shelfY) < st.nf ? P.nWoodDark : P.woodDark);
+  hline(224, 238, shelfY + 1, ditherF(230, shelfY) < st.nf ? P.nWood : P.wood);
+  var canC = ditherF(230, 181) < st.nf ? P.nCan : P.can;
+  var cans = [226, 231, 236];
+  for (var j = 0; j < 3; j++){
+    rectF(cans[j], 179, cans[j] + 3, 183, canC);
+    px(cans[j] + 1, 178, canC);
+    px(cans[j] + 3, 181, ditherF(230, 181) < st.nf ? P.nStoneDark : P.woodDark);
+  }
+}
+
+function drawQuarters(st){
+  /* bunk */
+  var frameC = ditherF(232, 172) < st.nf ? P.nWoodDark : P.woodDark;
+  rectF(227, 168, 239, 169, frameC);
+  rectF(227, 174, 239, 175, frameC);
+  px(227, 168, frameC); px(239, 168, frameC);
+  px(227, 175, frameC); px(239, 175, frameC);
+  rectF(228, 170, 238, 173, ditherF(232, 171) < st.nf ? R(40, 46, 66) : R(88, 96, 124)); // blanket
+  rectF(228, 170, 231, 171, ditherF(230, 170) < st.nf ? R(70, 74, 92) : R(178, 178, 186)); // pillow
+  /* stove */
+  var stoveC = ditherF(255, 170) < st.nf ? R(34, 32, 36) : R(62, 60, 66);
+  rectF(252, 164, 259, 175, stoveC);
+  rectF(254, 168, 257, 172, ditherF(255, 170) < st.nf ? P.nStoneDark : P.ink); // door
+  var fireC = mixc(P.fire, P.fireDim, 1 - st.flick);
+  rectF(255, 169, 256, 171, fireC);
+  px(255, 168, P.lampWarm);
+  /* stove pipe up through the slab */
+  vline(254, 156, 163, stoveC);
+  vline(255, 156, 163, stoveC);
+  /* table with logbook */
+  var tabC = ditherF(245, 172) < st.nf ? P.nWood : P.wood;
+  rectF(241, 170, 251, 171, tabC);
+  px(241, 172, tabC); px(251, 172, tabC);
+  px(242, 173, tabC); px(250, 173, tabC);
+  rectF(243, 168, 247, 169, ditherF(245, 168) < st.nf ? R(90, 88, 80) : R(222, 216, 196)); // logbook
+  px(245, 168, ditherF(245, 168) < st.nf ? P.nStoneDark : P.ink);
+  /* pendulum clock on the wall */
+  var faceC = ditherF(232, 160) < st.nf ? R(70, 66, 58) : R(214, 206, 186);
+  discF(232, 160, 4, faceC);
+  discF(232, 160, 3, ditherF(232, 160) < st.nf ? P.nStoneDark : P.stoneLo);
+  discF(232, 160, 2, faceC);
+  var t = st.t;
+  var ha = ((t % 12) / 12) * 2 * Math.PI - Math.PI / 2;
+  var ma = ((t % 1)) * 2 * Math.PI - Math.PI / 2;
+  lineB(232, 160, 232 + Math.round(2 * Math.cos(ha)), 160 + Math.round(2 * Math.sin(ha)), P.ink);
+  lineB(232, 160, 232 + Math.round(3 * Math.cos(ma)), 160 + Math.round(3 * Math.sin(ma)), P.ink);
+  /* pendulum: steady swing, pure function of sim time */
+  var th = 0.5 * Math.sin(t * 47.12);
+  var bx = 232 + Math.round(7 * Math.sin(th));
+  var by = 165 + Math.round(7 * Math.cos(th));
+  lineB(232, 165, bx, by, ditherF(232, 168) < st.nf ? P.nBrass : P.brass);
+  rectF(bx - 1, by - 1, bx + 1, by + 1, ditherF(232, 168) < st.nf ? P.nBrassDark : P.brassDark);
+}
+
+function drawStair(st){
+  var stepC = ditherF(250, 160) < st.nf ? P.nWood : mixc(P.wood, P.paper, 0.18);
+  var risC = ditherF(250, 160) < st.nf ? P.nWoodDark : P.woodDark;
+  var railC = ditherF(250, 160) < st.nf ? P.nWoodDark : P.woodDark;
+  for (var k = 0; k < 3; k++){
+    var a = flightPt(k, 0), b = flightPt(k, 1);
+    var n = 7;
+    for (var i = 0; i < n; i++){
+      var f0 = (i + 0.5) / n;
+      var sx = Math.round(a.x + (b.x - a.x) * f0);
+      var sy = Math.round(a.y + (b.y - a.y) * f0);
+      hline(sx - 2, sx + 2, sy, stepC);
+      px(sx - 2, sy + 1, risC); px(sx + 2, sy + 1, risC);
+    }
+    /* stringer + handrail */
+    lineB(a.x, a.y + 2, b.x, b.y + 2, risC);
+    lineB(a.x, a.y - 7, b.x, b.y - 7, railC);
+    lineB(a.x, a.y - 6, b.x, b.y - 6, railC);
+  }
+}
+
+function drawGear(cx, cy, r, teeth, ang, st, behind){
+  var dayC = behind ? P.brassDark : P.brass;
+  var nightC = behind ? P.nBrassDark : P.nBrass;
+  var cBase = ditherF(cx, cy) < st.nf ? nightC : dayC;
+  var cDark = ditherF(cx, cy) < st.nf ? R(30, 24, 16) : R(52, 40, 22);
+  discD(cx, cy, r - 1, dayC, nightC, st.nf);
+  /* teeth */
+  for (var k = 0; k < teeth; k++){
+    var a = ang + k * 2 * Math.PI / teeth;
+    var tx = cx + Math.round(r * Math.cos(a));
+    var ty = cy + Math.round(r * Math.sin(a));
+    rectF(tx - 1, ty - 1, tx, ty, cDark);
+  }
+  /* hub + spoke show rotation and direction */
+  rectF(cx - 1, cy - 1, cx, cy, cDark);
+  lineB(cx, cy, cx + Math.round((r - 2) * Math.cos(ang)), cy + Math.round((r - 2) * Math.sin(ang)), cDark);
+}
+
+function drawWatchRoom(st){
+  /* compound train: C behind, then A, then B, then D; drum coaxial with A */
+  drawGear(252, 141, 7, 14, st.gearC, st, true);   // C (14T) coaxial with B
+  drawGear(263, 141, 7, 14, st.drumA, st, false);  // A (14T) on drum shaft
+  drawGear(252, 141, 4, 7, st.gearB, st, false);   // B (7T)
+  drawGear(241, 141, 4, 7, st.gearD, st, false);   // D (7T) drives the lens shaft
+  /* drum */
+  var drumC = ditherF(263, 141) < st.nf ? P.nBrassDark : P.brassDark;
+  discF(263, 141, 4, drumC);
+  px(262, 140, ditherF(263, 141) < st.nf ? P.nBrass : P.brass);
+  /* crank handle (turns with the drum) */
+  var cxp = 263 + Math.round(5 * Math.cos(st.drumA));
+  var cyp = 141 + Math.round(5 * Math.sin(st.drumA));
+  lineB(263, 141, cxp, cyp, ditherF(263, 141) < st.nf ? P.nStoneDark : P.stoneDark);
+  rectF(cxp - 1, cyp - 1, cxp, cyp, ditherF(263, 141) < st.nf ? P.nBrass : P.brass);
+  /* lens drive shaft up to the lantern */
+  vline(241, 122, 140, ditherF(241, 130) < st.nf ? P.nBrassDark : P.brassDark);
+  /* chain + drive weight */
+  var wy = st.weightY;
+  var chainC = ditherF(263, 160) < st.nf ? R(96, 92, 86) : R(152, 144, 132);
+  for (var y = 145; y < wy; y++){
+    px(263, y, ((y & 1) === 0) ? chainC : ditherF(263, y) < st.nf ? P.nStoneDark : P.stoneLo);
+  }
+  var wC = ditherF(263, wy) < st.nf ? R(70, 66, 62) : R(128, 120, 108);
+  var wD = ditherF(263, wy) < st.nf ? P.nStoneDark : P.stoneDark;
+  rectF(260, wy, 266, wy + 7, wC);
+  rectF(261, wy - 1, 265, wy - 1, wC);
+  vline(260, wy - 1, wy + 7, wD);
+  vline(266, wy - 1, wy + 7, wD);
+  hline(260, 266, wy + 7, wD);
+  hline(261, 265, wy - 1, wD);
+  hline(261, 265, wy + 2, wD);
+  hline(261, 265, wy + 5, wD);
+  px(262, wy + 1, ditherF(263, wy) < st.nf ? R(96, 92, 86) : R(168, 160, 146));
+}
+
+function drawLantern(st){
+  /* rotating Fresnel lens seen side-on: prism lines travel across the drum */
+  var brassC = ditherF(250, 118) < st.nf ? P.nBrass : P.brass;
+  var brassD = ditherF(250, 118) < st.nf ? P.nBrassDark : P.brassDark;
+  rectF(242, 110, 258, 111, brassC);
+  rectF(242, 125, 258, 126, brassC);
+  /* drum body */
+  var glassC = ditherF(250, 118) < st.nf ? P.glassNight : P.glassDay;
+  rectF(243, 112, 257, 124, glassC);
+  if (st.lamp){
+    /* lamp burns: warm interior */
+    for (var y = 112; y <= 124; y++)
+      for (var x = 243; x <= 257; x++)
+        if (ditherF(x, y) < 0.55) px(x, y, P.lampWarm);
+  }
+  /* vertical prism lines (rotation) */
+  var shift = Math.floor(st.lensA * 3);
+  var prismC = st.lamp ? P.lampHot : (ditherF(250, 118) < st.nf ? R(96, 116, 136) : R(228, 240, 246));
+  for (var k = 0; k < 5; k++){
+    var lx = 243 + ((shift + k * 3) % 15);
+    vline(lx, 112, 124, prismC);
+  }
+  /* fresnel ring bands */
+  hline(243, 257, 113, prismC);
+  hline(243, 257, 123, prismC);
+  /* lamp core */
+  if (st.lamp){
+    rectF(249, 117, 251, 119, P.lampHot);
+    px(250, 116, P.lampHot);
+    discD(250, 118, 6, P.glassNight, P.lampWarm, 0.4);
+  } else {
+    rectF(249, 117, 251, 119, ditherF(250, 118) < st.nf ? P.nStoneDark : R(70, 66, 60));
+    px(250, 116, ditherF(250, 118) < st.nf ? P.nStoneDark : R(90, 86, 80));
+  }
+  /* drive pinion meshing with the lens ring */
+  drawGear(241, 122, 3, 6, st.gearD, st, false);
+}
+
+function drawDome(st){
+  /* copper dome with vent + weathervane */
+  var cHi = mixc(P.copperHi, P.nCopperHi, st.nf);
+  var cMid = mixc(P.copper, P.nCopper, st.nf);
+  var cLo = mixc(P.copperLo, P.nCopperLo, st.nf);
+  for (var x = 234; x <= 266; x++){
+    var u = (x - 234) / 32;
+    var top = 107 - Math.round(15 * Math.sin(Math.PI * u));
+    for (var y = top; y <= 107; y++){
+      var c;
+      if (y <= top + 1) c = cHi;
+      else if (y >= 105) c = cLo;
+      else c = ((x - 234) % 8 === 0) ? cLo : cMid;
+      px(x, y, c);
+    }
+  }
+  /* vent box with hood */
+  var ventC = cLo;
+  rectF(258, 96, 263, 101, ventC);
+  hline(257, 264, 95, cHi);
+  rectF(259, 98, 262, 99, ditherF(260, 98) < st.nf ? P.nStoneDark : P.ink);
+  /* weathervane: pole + rotating arrow + fixed cross */
+  var ironC = ditherF(250, 85) < st.nf ? P.nStoneDark : P.stoneDark;
+  vline(250, 79, 92, ironC);
+  rectF(249, 78, 251, 80, ironC);           // finial ball
+  hline(246, 254, 87, ironC);               // fixed E-W cross
+  var ex = Math.round(9 * Math.cos(st.wd)); // arrow foreshortened by wind direction
+  var ay = 83;
+  hline(250 - ex, 250 + ex, ay, ironC);
+  hline(250 - ex, 250 + ex, ay + 1, ironC);
+  if (ex > 0){
+    px(250 + ex + 1, ay, ironC); px(250 + ex + 1, ay + 1, ironC);
+    px(250 + ex, ay - 1, ironC); px(250 + ex, ay + 2, ironC);
+  } else if (ex < 0){
+    px(250 + ex - 1, ay, ironC); px(250 + ex - 1, ay + 1, ironC);
+    px(250 + ex, ay - 1, ironC); px(250 + ex, ay + 2, ironC);
+  }
+  /* tail fin */
+  var tx = 250 - Math.round(ex * 0.6);
+  rectF(tx - 1, ay - 2, tx, ay + 3, ironC);
+}
+
+function drawRailing(st){
+  var railC = ditherF(250, 126) < st.nf ? P.nStoneDark : P.stoneDark;
+  hline(218, 282, 121, railC);
+  hline(218, 282, 122, railC);
+  hline(218, 282, 127, railC);
+  for (var x = 219; x <= 281; x += 7) vline(x, 123, 131, railC);
+  vline(218, 121, 131, railC);
+  vline(282, 121, 131, railC);
+}
+
+/* ---------------- keeper --------------------------------------- */
+function drawKeeper(st){
+  var k = st.keeper;
+  var coatC = ditherF(k.x, k.y - 6) < st.nf ? P.nCoat : P.coat;
+  var skinC = ditherF(k.x, k.y - 10) < st.nf ? P.nSkin : P.skin;
+  var hatC = ditherF(k.x, k.y - 12) < st.nf ? P.nHat : P.hat;
+  var x = Math.round(k.x), y = Math.round(k.y);
+
+  if (k.task === 'sleep' || k.loc === 'BUNK' && k.task === 'sleep'){
+    /* asleep in the bunk: lying down */
+    rectF(229, 170, 237, 172, coatC);
+    rectF(228, 169, 230, 171, skinC);
+    px(228, 168, hatC); px(229, 168, hatC);
+    return;
+  }
+  var face = TASK_FACE[k.task];
+  if (k.walking && k.dx !== 0) face = k.dx;
+  if (face === undefined || face === 0) face = 1;
+
+  var legSwing = k.walking ? Math.round(1.6 * Math.sin(k.walked * 0.9)) : 0;
+  /* boots + legs */
+  px(x - 1 + legSwing, y, P.ink);
+  px(x + 1 - legSwing, y, P.ink);
+  vline(x - 1 + legSwing, y - 2, y - 1, coatC);
+  vline(x + 1 - legSwing, y - 2, y - 1, coatC);
+  /* torso */
+  rectF(x - 2, y - 7, x + 2, y - 3, coatC);
+  /* arm */
+  var ax = x + face * 3;
+  if (k.task === 'wind'){
+    /* reaching toward the crank */
+    lineB(x + face, y - 6, 263, 141, coatC);
+  } else if (k.task === 'log'){
+    var pen = Math.round(Math.sin(st.t * 300));
+    lineB(x + face, y - 6, x + face * 2 + pen, y - 4, coatC);
+  } else if (k.task === 'ext' || k.task === 'light'){
+    lineB(x + face, y - 6, x + face * 3, y - 9, coatC);
+  } else if (k.task === 'oil'){
+    lineB(x + face, y - 6, x + face * 3, y - 5, coatC);
+  } else {
+    vline(x + face * 2, y - 6, y - 4, coatC);
+  }
+  /* head + hat */
+  rectF(x - 1, y - 10, x + 1, y - 8, skinC);
+  rectF(x - 2, y - 12, x + 2, y - 11, hatC);
+  px(x - 2 + (face > 0 ? 4 : 0), y - 11, hatC);
+  px(ax, y - 6, skinC);
+}
+
+/* ---------------- beam ---------------------------------------- */
+function solidAt(x, y){
+  if (y >= 92 && y <= 107 && x >= 234 && x <= 266) return true;      // dome
+  if (y >= 110 && y <= 199){
+    var ax = Math.abs(x - CX);
+    var h = hw(y);
+    if (ax >= h - 4 && ax <= h) return true;                          // side walls
+    if ((y === 132 || y === 133 || y === 154 || y === 155 ||
+         y === 176 || y === 177 || y === 198 || y === 199) && ax <= h) return true; // slabs
+  }
+  return false;
+}
+
+function drawBeam(st){
+  if (!st.lamp) return;
+  var sides = [[1, st.rightI], [-1, st.leftI]];
+  for (var s = 0; s < 2; s++){
+    var side = sides[s][0], I = sides[s][1];
+    if (I < 0.04) continue;
+    var L = Math.round(30 + 200 * I);
+    for (var d = 1; d <= L; d++){
+      var x = CX + side * d;
+      if (x < 0 || x >= BW) break;
+      var halfH = 1 + d * 0.22;
+      var y0 = 118 - Math.round(halfH), y1 = 118 + Math.round(halfH);
+      for (var y = y0; y <= y1; y++){
+        var q = Math.abs(y - 118) / halfH;
+        if (q > 1) continue;
+        if (solidAt(x, y)) continue;
+        var inten = I * (1 - (d / L) * 0.55) * (1 - q * q);
+        if (inten * 16 > BAYER[(y & 3) << 2 | (x & 3)]){
+          px(x, y, inten > 0.5 ? P.beamCore : (inten > 0.22 ? P.beamMid : P.beamEdge));
+        }
+      }
+    }
+  }
+  /* flash glow when a panel sweeps past the viewer */
+  if (st.flashI > 0.1){
+    var r = Math.round(5 + 9 * st.flashI);
+    discD(CX, 118, r, P.glassNight, P.lampHot, 0.5 * st.flashI + 0.2);
+    discF(CX, 118, 2, P.beamCore);
+  }
+}
+
+function drawGlows(st){
+  /* lamp ambience spills out of the lantern room at night */
+  if (st.lamp){
+    var base = 0.25 + 0.55 * st.nf;
+    for (var y = 96; y <= 150; y++)
+      for (var x = 214; x <= 286; x++){
+        var d2 = (x - CX) * (x - CX) + (y - 118) * (y - 118);
+        if (d2 < 900 && ditherF(x, y) < base * (1 - d2 / 900) * 0.5) px(x, y, P.lampWarm);
+      }
+    /* beam spill lights the rock below when a panel sweeps near */
+    var spill = st.rightI + st.leftI + st.flashI;
+    if (spill > 0.1){
+      for (var y2 = 190; y2 <= 226; y2++)
+        for (var x2 = 196; x2 <= 304; x2++){
+          if (y2 < rockMask[x2] || y2 >= BH) continue;
+          var dd = (x2 - CX) * (x2 - CX) + (y2 - 196) * (y2 - 196);
+          if (dd < 900 && ditherF(x2, y2) < 0.35 * spill * (1 - dd / 900)) px(x2, y2, P.lampWarm);
+        }
+    }
+  }
+  /* stove fire glow, stronger at night */
+  var fg = 0.25 + 0.5 * st.nf;
+  for (var y3 = 160; y3 <= 178; y3++)
+    for (var x3 = 246; x3 <= 264; x3++){
+      var d3 = (x3 - 255) * (x3 - 255) + (y3 - 170) * (y3 - 170);
+      if (d3 < 64 && ditherF(x3, y3) < fg * st.flick * (1 - d3 / 64) * 0.6) px(x3, y3, P.fireDim);
+    }
+}
+
+/* ---------------- overlay UI ----------------------------------- */
+function panel(x0, y0, x1, y1){
+  rectF(x0, y0, x1, y1, P.panelBg);
+  hline(x0, x1, y0, P.panelBd);
+  hline(x0, x1, y1, P.panelBd);
+  vline(x0, y0, y1, P.panelBd);
+  vline(x1, y0, y1, P.panelBd);
+}
+function pad2(n){ return (n < 10 ? '0' : '') + n; }
+
+var CALL = [
+  { n: '4', y: 104, ty: 118, tx: 268, s: 'FRESNEL LENS + LAMP' },
+  { n: '3', y: 136, ty: 144, tx: 266, s: 'GEARS + DRIVE WEIGHT' },
+  { n: '2', y: 162, ty: 168, tx: 266, s: 'BUNK, STOVE, LOG, CLOCK' },
+  { n: '1', y: 192, ty: 192, tx: 260, s: 'CASKS, OIL CANS, SHELF' },
+  { n: '5', y: 222, ty: 165, tx: 253, s: 'SPIRAL STAIR' }
+];
+
+function drawUI(st){
+  /* title */
+  drawText(8, 6, 'GULLROCK LIGHT');
+  drawText(8, 13, 'HALVARD BAY - EST. 1861');
+
+  /* status panel */
+  panel(336, 4, 472, 52);
+  var hh = Math.floor(st.t % 24);
+  var mm = Math.floor((st.t - Math.floor(st.t)) * 60);
+  drawTextFixed(342, 8, 'TIME ' + pad2(hh) + ':' + pad2(mm), P.paper);
+  drawTextFixed(342, 16, 'WIND ' + st.beaufort + '/8', P.paper);
+  drawTextFixed(342, 24, 'LAMP ' + (st.lamp ? 'LIT' : 'DARK'), st.lamp ? P.accent : P.paper);
+  var rpm = st.lensRPM * HOURS_PER_SEC * speedMul() * 60;
+  drawTextFixed(342, 32, 'LENS ' + rpm.toFixed(1) + ' RPM', P.paper);
+  drawTextFixed(342, 40, paused ? 'PAUSED' : 'SPEED X' + speedLabel(), P.accent);
+
+  /* keeper's log */
+  panel(8, 232, 252, 252);
+  var k = st.keeper;
+  var label;
+  if (k.walking){
+    label = k.stair ? 'CLIMBING THE SPIRAL STAIR.' : 'WALKING BETWEEN DUTIES.';
+  } else {
+    label = TASK_LABEL[k.task] || '...';
+  }
+  drawTextFixed(14, 235, 'KEEPER: ' + label, P.paper);
+  var sea;
+  if (st.w > 0.66) sea = 'HEAVY SEA, WIND RISING.';
+  else if (st.w > 0.33) sea = 'FRESH BREEZE OFF THE WATER.';
+  else sea = 'CALM SEA, GOOD VISIBILITY.';
+  drawTextFixed(14, 243, sea, P.accent);
+
+  /* callouts */
+  for (var i = 0; i < CALL.length; i++){
+    var c = CALL[i];
+    lineB(322, c.y + 4, c.tx, c.ty, P.accent);
+    rectF(c.tx - 1, c.ty - 1, c.tx + 1, c.ty + 1, P.accent);
+    rectF(322, c.y, 330, c.y + 8, P.ink);
+    hline(322, 330, c.y, P.accent);
+    hline(322, 330, c.y + 8, P.accent);
+    vline(322, c.y, c.y + 8, P.accent);
+    vline(330, c.y, c.y + 8, P.accent);
+    drawTextFixed(324, c.y + 2, c.n, P.paper);
+    rectF(333, c.y + 1, 332 + c.s.length * 5, c.y + 7, P.ink);
+    drawTextFixed(334, c.y + 2, c.s, P.paper);
+  }
+
+  /* timeline scrubber */
+  var x0 = 12, x1 = 468;
+  rectF(x0 - 2, 253, x1 + 2, 264, P.panelBg);
+  for (var x = x0; x <= x1; x++){
+    var hIdx = Math.min(23, Math.floor((x - x0) / (x1 - x0) * 24));
+    vline(x, 255, 262, TRACK[hIdx]);
+  }
+  for (var h = 0; h < 24; h++){
+    var tx = x0 + Math.round(h / 24 * (x1 - x0));
+    vline(tx, 255, (h % 6 === 0) ? 258 : 256, P.ink);
+  }
+  drawText(x0, 265, '00');
+  drawText(x0 + Math.round(6 / 24 * (x1 - x0)), 265, '06');
+  drawText(x0 + Math.round(12 / 24 * (x1 - x0)), 265, '12');
+  drawText(x0 + Math.round(18 / 24 * (x1 - x0)), 265, '18');
+  var kx = x0 + Math.round((st.t % 24) / 24 * (x1 - x0));
+  rectF(kx - 2, 252, kx + 2, 264, P.paper);
+  rectF(kx - 1, 253, kx + 1, 263, P.accent);
+  drawText(372, 265, '<> SPEED  SPC PAUSE');
+}
+
+function isStairPath(k){ return !!k.stair; }
+
+/* ---------------- input ---------------------------------------- */
+var paused = false;
+var SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
+var speedIdx = 2;
+function speedMul(){ return SPEEDS[speedIdx]; }
+function speedLabel(){ return String(SPEEDS[speedIdx]); }
+
+var simTime = 0;
+(function(){
+  var qs = new URLSearchParams(window.location.search);
+  var tt = qs.get('t');
+  if (tt){
+    var m = /^(\d{1,2}):(\d{1,2})$/.exec(tt);
+    if (m) simTime = (parseInt(m[1], 10) + parseInt(m[2], 10) / 60) % 24;
+    else { var f = parseFloat(tt); if (!isNaN(f)) simTime = ((f % 24) + 24) % 24; }
+  }
+  if (qs.get('paused') === '1') paused = true;
+  var seed = qs.get('seed');
+  if (seed !== null){
+    var n = parseInt(seed, 10);
+    if (!isNaN(n)){ SEED = n; rebuildSeeded(); }
+  }
+})();
+
+function rebuildSeeded(){
+  rng = mulberry32(SEED);
+  STARS.length = 0;
+  for (var i = 0; i < 110; i++){
+    STARS.push({
+      x: (rng() * BW) | 0, y: (rng() * (HY - 4)) | 0,
+      th: rng() * 0.85, ph: (rng() * 256) | 0, big: rng() > 0.85
+    });
+  }
+  CLOUDS.length = 0;
+  for (var c = 0; c < 7; c++){
+    var low = (c >= 5);
+    CLOUDS.push({
+      x0: rng() * (BW + 160),
+      y: low ? 62 + ((rng() * 14) | 0) : 8 + ((rng() * 34) | 0),
+      w: low ? 60 + ((rng() * 55) | 0) : 26 + ((rng() * 36) | 0),
+      h: low ? 4 + ((rng() * 4) | 0) : 7 + ((rng() * 7) | 0),
+      sp: 0.6 + rng() * 0.8, low: low
+    });
+  }
+  var grid = [];
+  for (var g = 0; g < 40; g++) grid.push((rng() * 14 - 7) | 0);
+  for (var x = 120; x <= 365; x++){
+    var gi = x / 10, g0 = Math.floor(gi), fr = gi - g0;
+    var a = grid[g0 % 40], b = grid[(g0 + 1) % 40];
+    var n = a + (b - a) * fr + (hash2(x, 7) % 3) - 1;
+    var top = 200 + n;
+    if (x >= 148 && x <= 286) top = 200;
+    if (x < 148) top = 200 + (148 - x) * 1.6;
+    if (x > 286) top = 200 + (x - 286) * 1.5;
+    rockTop[x] = Math.round(top);
+  }
+}
+
+window.addEventListener('keydown', function(e){
+  if (e.code === 'Space'){ paused = !paused; e.preventDefault(); }
+  else if (e.code === 'ArrowRight'){ if (speedIdx < SPEEDS.length - 1) speedIdx++; e.preventDefault(); }
+  else if (e.code === 'ArrowLeft'){ if (speedIdx > 0) speedIdx--; e.preventDefault(); }
+});
+
+/* scrubber drag */
+var dragging = false;
+function toBuf(e){
+  var rect = cv.getBoundingClientRect();
+  return {
+    x: (e.clientX - rect.left - ox) / scale,
+    y: (e.clientY - rect.top - oy) / scale
+  };
+}
+function scrubTo(p){
+  var x0 = 12, x1 = 468;
+  var f = Math.max(0, Math.min(1, (p.x - x0) / (x1 - x0)));
+  simTime = f * 24;
+}
+cv.addEventListener('pointerdown', function(e){
+  var p = toBuf(e);
+  if (p.y >= 250 && p.y <= 268 && p.x >= 6 && p.x <= 474){
+    dragging = true;
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+    scrubTo(p);
+    e.preventDefault();
+  }
+});
+cv.addEventListener('pointermove', function(e){
+  if (dragging) scrubTo(toBuf(e));
+});
+cv.addEventListener('pointerup', function(){ dragging = false; });
+cv.addEventListener('pointercancel', function(){ dragging = false; });
+
+/* verification hook (read-only) */
+window.__sim = {
+  get time(){ return simTime; },
+  get paused(){ return paused; },
+  get speed(){ return speedMul(); },
+  get frames(){ return frameCount; },
+  get errs(){ return window.__errs; }
+};
+var frameCount = 0;
+
+/* ---------------- main loop ------------------------------------ */
+var lastTs = 0;
+function frame(ts){
+  var dt = lastTs ? Math.min(0.1, (ts - lastTs) / 1000) : 0;
+  lastTs = ts;
+  if (!paused && !dragging){
+    simTime = (simTime + dt * HOURS_PER_SEC * speedMul()) % 24;
+  }
+  render(simTime);
+  frameCount++;
+  requestAnimationFrame(frame);
+}
+
+function render(t){
+  var st = computeState(t);
+  drawSky(st);
+  drawHeadland(st);
+  drawSea(st);
+  drawRocks(st);
+  drawCottage(st);
+  drawTower(st);
+  drawKeeper(st);
+  drawRailing(st);
+  drawBeam(st);
+  drawGlows(st);
+  drawSmoke(st);
+  drawUI(st);
+  bctx.putImageData(img, 0, 0);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(buf, 0, 0, BW, BH, ox, oy, BW * scale, BH * scale);
+}
+
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

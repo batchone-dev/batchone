@@ -1,0 +1,924 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Orbital Garden</title>
+<link rel="icon" href="data:,">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#05060f}
+  canvas#scene{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
+  canvas#scene.dragging{cursor:grabbing}
+  #hud{position:fixed;inset:0;pointer-events:none;
+       font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;color:#c7cde4}
+  .panel{position:absolute;top:14px;left:14px;pointer-events:auto;max-width:min(360px,52vw);
+         padding:12px 14px;border:1px solid rgba(130,142,205,.22);border-radius:10px;
+         background:rgba(10,12,28,.62);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+         box-shadow:0 6px 24px rgba(0,0,0,.35)}
+  h1{margin:0;font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:#e8ebf7;font-weight:600}
+  .sub{margin:2px 0 10px;color:#8b93b4;font-size:11px}
+  .row{display:flex;align-items:center;gap:8px;margin:8px 0}
+  .row label{color:#9aa2c2;font-size:11px;min-width:34px}
+  input[type=range]{flex:1;accent-color:#8fa2ff;height:18px;min-width:80px}
+  #speedVal{min-width:52px;text-align:right;color:#dfe4f5;font-variant-numeric:tabular-nums}
+  .btns{gap:6px;flex-wrap:wrap}
+  button{font:inherit;font-size:11px;color:#c7cde4;background:rgba(30,35,66,.55);
+         border:1px solid rgba(130,142,205,.3);border-radius:6px;padding:4px 10px;cursor:pointer}
+  button:hover{background:rgba(48,56,100,.65)}
+  button[aria-pressed="false"]{color:#707a9e;border-style:dashed}
+  .hint{margin:10px 0 0;color:#7d85a8;font-size:10.5px;line-height:1.55}
+  .stats{margin:6px 0 0;color:#9aa2c2;font-size:10.5px;font-variant-numeric:tabular-nums}
+  #rmNote{margin:8px 0 0;color:#c9b28a;font-size:10.5px}
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="Orbital Garden — interactive gravitational system"></canvas>
+<div id="hud">
+  <div class="panel">
+    <h1>Orbital Garden</h1>
+    <p class="sub">a small system, grown from one star</p>
+    <div class="row">
+      <label for="speed">time</label>
+      <input id="speed" type="range" min="0" max="8" step="0.1" value="1" aria-label="time speed">
+      <span id="speedVal">1.0×</span>
+    </div>
+    <div class="row btns">
+      <button id="bTrails" aria-pressed="true">trails</button>
+      <button id="bLabels" aria-pressed="true">labels</button>
+      <button id="bReset">reset</button>
+    </div>
+    <p class="hint">drag pan · wheel zoom · click empty space: add mass · click a body: focus ·
+      space pause · T trails · L labels · R reset · Esc unfocus · +/− speed · arrows pan · 0 speed 1×</p>
+    <p class="stats" id="stats"></p>
+    <p id="rmNote" hidden>reduced motion detected — simulation starts paused; press space to run.</p>
+  </div>
+</div>
+<script>
+(() => {
+'use strict';
+/* ================= Orbital Garden =================
+   Self-contained canvas-2D gravitational garden.
+   Seeded, reproducible; fixed-step semi-implicit Euler;
+   capped bodies and trails; bloom + subtle chromatic aberration.
+   No external resources of any kind.
+================================================== */
+const TAU = Math.PI * 2;
+const SEED = 917231;
+const G = 1;
+const SOFT2 = 16;          // softening^2 — keeps close encounters finite
+const H = 1 / 120;         // fixed simulation step (sim seconds)
+const MAX_STEPS = 90;      // max substeps per rendered frame (anti death-spiral)
+const STAR_M = 120000;
+const STAR_R = 13;
+const ABSORB_R2 = (STAR_R * 0.8) * (STAR_R * 0.8);
+const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function hexRgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+// circular speed under softened gravity: v^2/r = GM r / (r^2+e^2)^1.5
+const vcirc = (gm, r) => Math.sqrt(gm * r * r / Math.pow(r * r + SOFT2, 1.5));
+
+/* ---------- trails: fixed-capacity ring buffers ---------- */
+class Trail {
+  constructor(cap, minD) {
+    this.cap = cap; this.minD = minD;
+    this.buf = new Float32Array(cap * 2);
+    this.n = 0; this.head = 0; this.lx = NaN; this.ly = NaN;
+  }
+  maybePush(x, y) {
+    if (this.n > 0) {
+      const dx = x - this.lx, dy = y - this.ly;
+      if (dx * dx + dy * dy < this.minD * this.minD) return;
+    }
+    this.lx = x; this.ly = y;
+    this.buf[this.head * 2] = x; this.buf[this.head * 2 + 1] = y;
+    this.head = (this.head + 1) % this.cap;
+    if (this.n < this.cap) this.n++;
+  }
+  clear() { this.n = 0; this.head = 0; this.lx = NaN; this.ly = NaN; }
+}
+
+/* ---------- names ---------- */
+const ON = ['Ka','Ve','Ti','Mo','Lu','Sa','Re','No','Pa','Zi','Dra','Ori','Bel','Cor','Thal','Um','Rho','Ely'];
+const CN = ['va','lin','da','ron','th','se','mir','la','en','dra','io','as','ur','el','is','an','eth','or'];
+function genName(w) {
+  for (let k = 0; k < 60; k++) {
+    const n = ON[(w.rng() * ON.length) | 0] + CN[(w.rng() * CN.length) | 0];
+    if (!w.usedNames.has(n)) { w.usedNames.add(n); return n; }
+  }
+  return 'N' + w.nextId;
+}
+
+/* ---------- world construction (pure, seeded) ---------- */
+function rebuildMajors(w) { w.majors = w.bodies.filter(b => b.major); }
+
+function makeWorld(seed) {
+  const rng = mulberry32(seed >>> 0);
+  const w = {
+    t: 0, rng, usedNames: new Set(['Ember']), nextId: 1, seedCount: 0,
+    bodies: [], asteroids: [], comets: [], parts: [], userAdded: [], trailBodies: [], majors: [],
+    nextComet: 4 + rng() * 6, emitAcc: 0
+  };
+  // star
+  w.bodies.push({
+    id: 0, kind: 'star', name: 'Ember', tag: 'star',
+    x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, m: STAR_M, r: STAR_R,
+    major: true, alive: true, trail: null
+  });
+  // planets — desaturated palette, wide spacing
+  const PR   = [62, 102, 150, 212, 285];
+  const PM   = [700, 1500, 2400, 1100, 1700];
+  const PRAD = [3.0, 4.5, 5.4, 3.8, 4.8];
+  const PAL = [
+    ['#96a0b5', '#c6cedd', '#454e60'],
+    ['#a89483', '#d6c5b2', '#55473b'],
+    ['#8b9a8f', '#bcc9be', '#3f4d3e'],
+    ['#b0a08a', '#e0d1b8', '#5a4f3e'],
+    ['#7f8b9d', '#b0bccd', '#37404f']
+  ];
+  for (let i = 0; i < 5; i++) {
+    const R = PR[i] * (0.97 + rng() * 0.06), ang = rng() * TAU;
+    const m = PM[i] * (0.8 + rng() * 0.4);
+    const vf = vcirc(G * STAR_M, R) * (0.985 + rng() * 0.03);
+    const b = {
+      id: w.nextId++, kind: 'planet', name: genName(w), tag: 'planet',
+      x: Math.cos(ang) * R, y: Math.sin(ang) * R,
+      vx: -Math.sin(ang) * vf, vy: Math.cos(ang) * vf, ax: 0, ay: 0,
+      m, r: PRAD[i] * (0.9 + rng() * 0.2), major: true, alive: true,
+      trail: new Trail(420, 1.9), col: PAL[i]
+    };
+    b.rgb = hexRgb(b.col[0]);
+    w.bodies.push(b); w.trailBodies.push(b);
+  }
+  // moons — placed inside ~40% of the Hill radius for stability
+  for (const pi of [1, 3]) {
+    const p = w.bodies[1 + pi];
+    const dist = Math.hypot(p.x, p.y);
+    const hill = dist * Math.cbrt(p.m / (3 * STAR_M));
+    const n = pi === 1 ? 2 : 1;
+    for (let k = 0; k < n; k++) {
+      const rm = hill * (0.30 + 0.12 * k + rng() * 0.05);
+      const ang = rng() * TAU;
+      const vm = vcirc(G * p.m, rm);
+      const b = {
+        id: w.nextId++, kind: 'moon', name: p.name + ' ' + 'abcdefg'[k], tag: 'moon',
+        x: p.x + Math.cos(ang) * rm, y: p.y + Math.sin(ang) * rm,
+        vx: p.vx - Math.sin(ang) * vm, vy: p.vy + Math.cos(ang) * vm, ax: 0, ay: 0,
+        m: Math.max(2, p.m * 0.004), r: 1.3 + k * 0.3, major: true, alive: true,
+        trail: new Trail(200, 0.8), col: ['#9aa0ad', '#c3c8d2', '#4a4f5a']
+      };
+      b.rgb = hexRgb(b.col[0]);
+      w.bodies.push(b); w.trailBodies.push(b);
+    }
+  }
+  // asteroid belt — two faint clumps for texture
+  const cA = rng() * TAU, cB = rng() * TAU;
+  for (let i = 0; i < 230; i++) {
+    let R;
+    if (rng() < 0.42) {
+      const c = rng() < 0.5 ? cA : cB;
+      R = 338 + (rng() + rng() - 1) * 36;
+      var ang = c + (rng() + rng() - 1) * 0.35;
+    } else {
+      R = 338 + (rng() + rng() + rng() - 1.5) * 26;
+      ang = rng() * TAU;
+    }
+    R = clamp(R, 306, 372);
+    const vf = vcirc(G * STAR_M, R) * (0.97 + rng() * 0.06);
+    const b = {
+      id: w.nextId++, kind: 'asteroid', name: '', tag: 'asteroid',
+      x: Math.cos(ang) * R, y: Math.sin(ang) * R,
+      vx: -Math.sin(ang) * vf, vy: Math.cos(ang) * vf, ax: 0, ay: 0,
+      m: 0.4, r: 0.8, major: false, alive: true, trail: null, bright: rng() < 0.16
+    };
+    w.bodies.push(b); w.asteroids.push(b);
+  }
+  rebuildMajors(w);
+  return w;
+}
+
+/* ---------- body removal ---------- */
+function removeBody(w, b) {
+  const i = w.bodies.indexOf(b);
+  if (i < 0) return;
+  w.bodies.splice(i, 1);
+  if (b.kind === 'asteroid') { const j = w.asteroids.indexOf(b); if (j >= 0) w.asteroids.splice(j, 1); }
+  if (b.kind === 'comet') {
+    const j = w.comets.indexOf(b); if (j >= 0) w.comets.splice(j, 1);
+    w.nextComet = Math.min(w.nextComet, 4);
+  }
+  if (b.tag === 'added') { const j = w.userAdded.indexOf(b); if (j >= 0) w.userAdded.splice(j, 1); }
+  if (b.trail) { const j = w.trailBodies.indexOf(b); if (j >= 0) w.trailBodies.splice(j, 1); }
+  if (b.major) rebuildMajors(w);
+  b.alive = false;
+  if (focus === b) focus = null;
+}
+
+/* ---------- comets ---------- */
+function spawnComet(w) {
+  const rng = w.rng;
+  const R = 480 + rng() * 220, th = rng() * TAU;
+  const q = 35 + rng() * 55;                 // target perihelion
+  const a = (R + q) / 2;
+  const v = Math.sqrt(Math.max(1, G * STAR_M * (2 / R - 1 / a)));
+  const tx = -Math.sin(th), ty = Math.cos(th);   // prograde tangent
+  const ix = -Math.cos(th), iy = -Math.sin(th);  // inward radial
+  const phi = 0.35 + rng() * 0.5;                // dive angle
+  const c = Math.cos(phi), s = Math.sin(phi);
+  const b = {
+    id: w.nextId++, kind: 'comet', name: 'C/' + genName(w), tag: 'comet',
+    x: Math.cos(th) * R, y: Math.sin(th) * R,
+    vx: v * (tx * c + ix * s), vy: v * (ty * c + iy * s), ax: 0, ay: 0,
+    m: 2, r: 1.5, major: true, alive: true, trail: new Trail(1200, 2.4)
+  };
+  w.bodies.push(b); w.comets.push(b); w.trailBodies.push(b);
+  rebuildMajors(w);
+}
+
+/* ---------- physics step (semi-implicit Euler, fixed h) ---------- */
+function step(w, h) {
+  w.t += h;
+  const majors = w.majors, n = majors.length;
+  for (let i = 0; i < n; i++) { majors[i].ax = 0; majors[i].ay = 0; }
+  // pairwise gravity among major bodies (star, planets, moons, comets, added)
+  for (let i = 0; i < n; i++) {
+    const a = majors[i];
+    for (let j = i + 1; j < n; j++) {
+      const b = majors[j];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d2 = dx * dx + dy * dy + SOFT2;
+      const f = G / (d2 * Math.sqrt(d2));
+      a.ax += f * b.m * dx; a.ay += f * b.m * dy;
+      b.ax -= f * a.m * dx; b.ay -= f * a.m * dy;
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    const b = majors[i];
+    b.vx += b.ax * h; b.vy += b.ay * h;
+    b.x += b.vx * h;  b.y += b.vy * h;
+  }
+  // asteroids feel the majors only (cheap, stable belt)
+  for (const a of w.asteroids) {
+    let axx = 0, ayy = 0;
+    for (let i = 0; i < n; i++) {
+      const b = majors[i];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d2 = dx * dx + dy * dy + SOFT2;
+      const f = G * b.m / (d2 * Math.sqrt(d2));
+      axx += f * dx; ayy += f * dy;
+    }
+    a.vx += axx * h; a.vy += ayy * h;
+    a.x += a.vx * h; a.y += a.vy * h;
+  }
+  // trail recording (distance-gated, capped)
+  if (ui.trails) {
+    for (const b of w.trailBodies) b.trail.maybePush(b.x, b.y);
+  }
+  // comet lifecycle
+  w.nextComet -= h;
+  if (w.nextComet <= 0) {
+    if (w.comets.length < 3) spawnComet(w);
+    w.nextComet = 16 + w.rng() * 14;
+  }
+  for (let i = w.comets.length - 1; i >= 0; i--) {
+    const c = w.comets[i];
+    const r = Math.hypot(c.x, c.y);
+    const vr = (c.x * c.vx + c.y * c.vy) / (r || 1);
+    if (r > 1500 && vr > 0) removeBody(w, c);
+  }
+  // absorption by the star (asteroids, comets, user masses)
+  for (let i = w.bodies.length - 1; i >= 0; i--) {
+    const b = w.bodies[i];
+    if (b.kind === 'planet' || b.kind === 'moon' || b.kind === 'star') continue;
+    if (b.x * b.x + b.y * b.y < ABSORB_R2) removeBody(w, b);
+  }
+  // comet dust particles (visual tail, capped)
+  w.emitAcc += h;
+  if (w.emitAcc >= 1 / 30) {
+    w.emitAcc = 0;
+    for (const c of w.comets) {
+      const r = Math.hypot(c.x, c.y) || 1;
+      const sx = c.x / r, sy = c.y / r;
+      for (let k = 0; k < 3; k++) {
+        if (w.parts.length >= 420) w.parts.shift();
+        const sp = 14 + w.rng() * 30;
+        w.parts.push({
+          x: c.x + (w.rng() - 0.5) * 3, y: c.y + (w.rng() - 0.5) * 3,
+          vx: c.vx * 0.25 + sx * sp + (w.rng() - 0.5) * 6,
+          vy: c.vy * 0.25 + sy * sp + (w.rng() - 0.5) * 6,
+          life: 0, max: 1.8 + w.rng() * 2.6
+        });
+      }
+    }
+  }
+  for (let i = w.parts.length - 1; i >= 0; i--) {
+    const p = w.parts[i];
+    p.life += h;
+    if (p.life >= p.max) { w.parts.splice(i, 1); continue; }
+    p.x += p.vx * h; p.y += p.vy * h;
+  }
+}
+
+/* ---------- state hash (reproducibility check) ---------- */
+function hashWorld(w) {
+  let h = 2166136261 >>> 0;
+  const mix = v => { h ^= v >>> 0; h = Math.imul(h, 16777619) >>> 0; };
+  for (const b of w.bodies) {
+    mix(Math.round(b.x * 1e3)); mix(Math.round(b.y * 1e3));
+    mix(Math.round(b.vx * 1e2)); mix(Math.round(b.vy * 1e2));
+    mix(Math.round(b.m * 1e3));
+  }
+  mix(Math.round(w.t * 1e3));
+  return h.toString(16);
+}
+
+/* ---------- DOM / canvas setup ---------- */
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d', { alpha: false });
+const bloomCv = document.createElement('canvas');
+const bloomCtx = bloomCv.getContext('2d');
+const bloom2 = document.createElement('canvas');
+const bloom2Ctx = bloom2.getContext('2d');
+let bg = null, vig = null;
+let VW = 0, VH = 0, DPR = 1;
+
+const ui = { speed: 1, lastSpeed: 1, trails: true, labels: true };
+const cam = { x: 0, y: 0, z: 1 };
+let world = null;
+let focus = null;
+const DEV = { acc: 0, frames: 0, fps: 60, statT: 0 };
+const mqRM = window.matchMedia('(prefers-reduced-motion: reduce)');
+let reducedMotion = mqRM.matches;
+
+const defaultZoom = () => clamp(Math.min(VW, VH) / 1150, 0.18, 2.5);
+const clampCam = () => { cam.x = clamp(cam.x, -4000, 4000); cam.y = clamp(cam.y, -4000, 4000); };
+
+function resize() {
+  VW = window.innerWidth; VH = window.innerHeight;
+  DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+  canvas.width = Math.round(VW * DPR); canvas.height = Math.round(VH * DPR);
+  canvas.style.width = VW + 'px'; canvas.style.height = VH + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  bloomCv.width = Math.max(2, Math.round(VW / 2)); bloomCv.height = Math.max(2, Math.round(VH / 2));
+  bloom2.width = Math.max(1, Math.round(bloomCv.width / 2));
+  bloom2.height = Math.max(1, Math.round(bloomCv.height / 2));
+  makeBackground(); makeVignette();
+}
+
+/* ---------- procedural background (fixed seed, stable across resets) ---------- */
+function makeBackground() {
+  bg = document.createElement('canvas');
+  bg.width = Math.max(2, Math.round(VW * DPR)); bg.height = Math.max(2, Math.round(VH * DPR));
+  const g = bg.getContext('2d');
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const rng = mulberry32(777001);
+  const lg = g.createLinearGradient(0, 0, 0, VH);
+  lg.addColorStop(0, '#070816'); lg.addColorStop(0.5, '#0a0c22'); lg.addColorStop(1, '#05060f');
+  g.fillStyle = lg; g.fillRect(0, 0, VW, VH);
+  // faint galactic band
+  g.save(); g.translate(VW / 2, VH / 2); g.rotate(-0.5);
+  const band = g.createLinearGradient(0, -VH * 0.3, 0, VH * 0.3);
+  band.addColorStop(0, 'rgba(90,100,160,0)');
+  band.addColorStop(0.5, 'rgba(90,100,160,0.05)');
+  band.addColorStop(1, 'rgba(90,100,160,0)');
+  g.fillStyle = band; g.fillRect(-VW, -VH * 0.3, VW * 2, VH * 0.6);
+  g.restore();
+  // nebulae
+  const nebs = ['42,35,80', '27,36,80', '20,50,74', '58,40,86'];
+  for (let i = 0; i < 5; i++) {
+    const x = rng() * VW, y = rng() * VH, r = 180 + rng() * 340;
+    const c = nebs[i % nebs.length];
+    const ng = g.createRadialGradient(x, y, 0, x, y, r);
+    ng.addColorStop(0, 'rgba(' + c + ',' + (0.05 + rng() * 0.06).toFixed(3) + ')');
+    ng.addColorStop(1, 'rgba(' + c + ',0)');
+    g.fillStyle = ng; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+  }
+  // starfield
+  for (let i = 0; i < 340; i++) {
+    const x = rng() * VW, y = rng() * VH, r = 0.4 + rng() * 1.0, a = 0.12 + rng() * 0.55;
+    g.fillStyle = 'rgba(214,224,255,' + a.toFixed(3) + ')';
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+  }
+  for (let i = 0; i < 10; i++) {
+    const x = rng() * VW, y = rng() * VH, r = 6 + rng() * 14;
+    const ng = g.createRadialGradient(x, y, 0, x, y, r);
+    ng.addColorStop(0, 'rgba(200,214,255,0.20)'); ng.addColorStop(1, 'rgba(200,214,255,0)');
+    g.fillStyle = ng; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+  }
+}
+function makeVignette() {
+  vig = ctx.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.32,
+                                 VW / 2, VH / 2, Math.hypot(VW, VH) * 0.58);
+  vig.addColorStop(0, 'rgba(3,4,12,0)');
+  vig.addColorStop(1, 'rgba(3,4,12,0.5)');
+}
+
+/* ---------- rendering ---------- */
+const sxOf = b => (b.x - cam.x) * cam.z + VW / 2;
+const syOf = b => (b.y - cam.y) * cam.z + VH / 2;
+
+function glowAt(g, x, y, rad, rgb, a) {
+  if (rad < 0.6 || a <= 0) return;
+  const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+  gr.addColorStop(0, 'rgba(' + rgb + ',' + a + ')');
+  gr.addColorStop(0.35, 'rgba(' + rgb + ',' + (a * 0.45) + ')');
+  gr.addColorStop(1, 'rgba(' + rgb + ',0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(x, y, rad, 0, TAU); g.fill();
+}
+
+function drawOrbits(w) {
+  const s = w.bodies[0], z = cam.z;
+  ctx.lineWidth = 1;
+  for (const b of w.bodies) {
+    if (b.kind !== 'planet' && b.kind !== 'comet' && b.tag !== 'added') continue;
+    const rx = b.x - s.x, ry = b.y - s.y, vx = b.vx - s.vx, vy = b.vy - s.vy;
+    const r = Math.hypot(rx, ry), v2 = vx * vx + vy * vy, mu = G * (s.m + b.m);
+    if (r < 1e-6) continue;
+    const a = r * mu / (2 * mu - r * v2);           // semi-major axis (osculating)
+    if (!(a > 0)) continue;
+    const rv = rx * vx + ry * vy;
+    const k = (v2 - mu / r) / mu;
+    const ex = k * rx - rv * vx / mu, ey = k * ry - rv * vy / mu;
+    const e = Math.hypot(ex, ey);
+    if (e >= 0.97) continue;
+    const bs = a * Math.sqrt(1 - e * e);
+    const cxw = s.x - a * ex, cyw = s.y - a * ey;   // ellipse centre (focus = star)
+    const px = (cxw - cam.x) * z + VW / 2, py = (cyw - cam.y) * z + VH / 2;
+    const ra = a * z, rb = bs * z;
+    if (ra < 0.5 || ra > 1e6) continue;
+    if (px + ra < -60 || px - ra > VW + 60 || py + rb < -60 || py - rb > VH + 60) continue;
+    ctx.strokeStyle = b === focus ? 'rgba(168,186,255,0.32)'
+      : (b.kind === 'comet' ? 'rgba(148,170,214,0.12)' : 'rgba(148,160,214,0.16)');
+    ctx.beginPath();
+    ctx.ellipse(px, py, ra, rb, Math.atan2(ey, ex), 0, TAU);
+    ctx.stroke();
+  }
+}
+
+function drawTrails(w) {
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const z = cam.z;
+  for (const b of w.trailBodies) {
+    const tr = b.trail;
+    if (tr.n < 2) continue;
+    const bsx = (b.x - cam.x) * z + VW / 2, bsy = (b.y - cam.y) * z + VH / 2;
+    if (bsx < -500 || bsx > VW + 500 || bsy < -500 || bsy > VH + 500) continue;
+    const col = b.tag === 'comet' ? '170,215,255' : (b.rgb ? b.rgb.join(',') : '160,170,190');
+    const chunks = 7, per = Math.max(2, Math.ceil(tr.n / chunks));
+    const start = (tr.head - tr.n + tr.cap * 2) % tr.cap;
+    ctx.strokeStyle = 'rgba(' + col + ',1)';
+    for (let c = 0; c < chunks; c++) {
+      const i0 = c * per, i1 = Math.min(tr.n - 1, (c + 1) * per);
+      if (i1 <= i0) continue;
+      ctx.globalAlpha = (b.tag === 'comet' ? 0.62 : 0.48) * (0.08 + 0.92 * (c / (chunks - 1)));
+      ctx.lineWidth = b.tag === 'comet' ? 1.7 : 1.35;
+      ctx.beginPath();
+      for (let i = i0; i <= i1; i++) {
+        const idx = (start + i) % tr.cap;
+        const px = (tr.buf[idx * 2] - cam.x) * z + VW / 2;
+        const py = (tr.buf[idx * 2 + 1] - cam.y) * z + VH / 2;
+        if (i === i0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+function drawParticles(w) {
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = 'rgba(168,214,255,1)';
+  const z = cam.z;
+  for (const p of w.parts) {
+    const k = 1 - p.life / p.max;
+    const px = (p.x - cam.x) * z + VW / 2, py = (p.y - cam.y) * z + VH / 2;
+    if (px < 0 || px > VW || py < 0 || py > VH) continue;
+    const s = 1 + k * 1.6;
+    ctx.globalAlpha = k * 0.4;
+    ctx.fillRect(px - s / 2, py - s / 2, s, s);
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+function drawBodies(w) {
+  const z = cam.z, s = w.bodies[0];
+  // asteroid belt
+  if (z > 1.8) {
+    for (const a of w.asteroids) {
+      const px = (a.x - cam.x) * z + VW / 2, py = (a.y - cam.y) * z + VH / 2;
+      if (px < -20 || px > VW + 20 || py < -20 || py > VH + 20) continue;
+      ctx.fillStyle = a.bright ? 'rgba(160,168,190,0.95)' : 'rgba(116,124,146,0.8)';
+      ctx.beginPath(); ctx.arc(px, py, clamp(a.r * z, 0.8, 3), 0, TAU); ctx.fill();
+    }
+  } else {
+    const asz = clamp(0.8 + z * 0.18, 0.8, 2.4);
+    for (const a of w.asteroids) {
+      const px = (a.x - cam.x) * z + VW / 2, py = (a.y - cam.y) * z + VH / 2;
+      if (px < -20 || px > VW + 20 || py < -20 || py > VH + 20) continue;
+      ctx.fillStyle = a.bright ? 'rgba(160,168,190,0.95)' : 'rgba(116,124,146,0.8)';
+      ctx.fillRect(px - asz / 2, py - asz / 2, asz, asz);
+    }
+  }
+  // star, planets, moons, comets, added masses
+  for (const b of w.bodies) {
+    if (b.kind === 'asteroid') continue;
+    const px = (b.x - cam.x) * z + VW / 2, py = (b.y - cam.y) * z + VH / 2;
+    const rp = Math.max(1.1, b.r * z);
+    if (px < -120 || px > VW + 120 || py < -120 || py > VH + 120) continue;
+    if (b.kind === 'star') {
+      const rf = reducedMotion ? 1 : (1 + 0.022 * Math.sin(w.t * 1.9));
+      const R = rp * rf;
+      const g = ctx.createRadialGradient(px, py, 0, px, py, R * 3.2);
+      g.addColorStop(0, '#fff8e6'); g.addColorStop(0.18, '#ffd98f');
+      g.addColorStop(0.42, 'rgba(255,160,80,0.55)'); g.addColorStop(1, 'rgba(255,120,50,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, R * 3.2, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#fff3d8'; ctx.beginPath(); ctx.arc(px, py, R, 0, TAU); ctx.fill();
+    } else if (b.kind === 'comet') {
+      const g = ctx.createRadialGradient(px, py, 0, px, py, rp * 4);
+      g.addColorStop(0, 'rgba(190,230,255,0.5)'); g.addColorStop(1, 'rgba(140,200,255,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, rp * 4, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#eaf6ff'; ctx.beginPath(); ctx.arc(px, py, Math.max(1.2, rp), 0, TAU); ctx.fill();
+    } else {
+      // shaded sphere: lit side faces the star
+      let lx = s.x - b.x, ly = s.y - b.y;
+      const ld = Math.hypot(lx, ly) || 1; lx /= ld; ly /= ld;
+      const c0 = b.col[0], c1 = b.col[1], c2 = b.col[2];
+      const g = ctx.createRadialGradient(px + lx * rp * 0.45, py + ly * rp * 0.45, rp * 0.1, px, py, rp * 1.05);
+      g.addColorStop(0, c1); g.addColorStop(0.55, c0); g.addColorStop(1, c2);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, rp, 0, TAU); ctx.fill();
+      if (b.kind === 'planet' && rp > 6) {
+        // subtle banding at close range
+        ctx.save();
+        ctx.beginPath(); ctx.arc(px, py, rp, 0, TAU); ctx.clip();
+        ctx.globalAlpha = 0.10; ctx.strokeStyle = c2; ctx.lineWidth = Math.max(1, rp * 0.16);
+        for (let k = -2; k <= 2; k++) {
+          ctx.beginPath();
+          ctx.ellipse(px, py + k * rp * 0.34, rp * 0.98, rp * 0.28, 0, 0, TAU);
+          ctx.stroke();
+        }
+        ctx.restore(); ctx.globalAlpha = 1;
+      }
+    }
+  }
+}
+
+function bloomPass(w) {
+  const bw = bloomCv.width, bh = bloomCv.height, z = cam.z;
+  bloomCtx.setTransform(1, 0, 0, 1, 0, 0);
+  bloomCtx.clearRect(0, 0, bw, bh);
+  bloomCtx.globalCompositeOperation = 'lighter';
+  for (const b of w.bodies) {
+    const isBright = b.kind === 'star' || b.kind === 'planet' || b.kind === 'comet' || b.tag === 'added';
+    if (!isBright) continue;
+    const px = (b.x - cam.x) * z + VW / 2, py = (b.y - cam.y) * z + VH / 2;
+    if (px < -140 || px > VW + 140 || py < -140 || py > VH + 140) continue;
+    const rp = Math.max(1.1, b.r * z);
+    let rgb, rad, al;
+    if (b.kind === 'star') { rgb = '255,186,110'; rad = Math.max(14, rp * 3.4); al = 0.55; }
+    else if (b.kind === 'comet') { rgb = '172,220,255'; rad = Math.max(12, rp * 4.5); al = 0.6; }
+    else if (b.tag === 'added') { rgb = '236,192,132'; rad = Math.max(8, rp * 2.6); al = 0.34; }
+    else { rgb = b.rgb.join(','); rad = Math.max(7, rp * 1.9); al = 0.2; }
+    glowAt(bloomCtx, px / 2, py / 2, rad / 2, rgb, al);
+    // subtle radial chromatic aberration: warm fringe outward, cool inward
+    const dx = px - VW / 2, dy = py - VH / 2;
+    const d = Math.hypot(dx, dy) || 1;
+    const m = Math.min(4, 1.2 + d * 0.0045) / 2;
+    const ox = dx / d * m, oy = dy / d * m;
+    glowAt(bloomCtx, px / 2 + ox, py / 2 + oy, rad / 2, '255,120,70', al * 0.28);
+    glowAt(bloomCtx, px / 2 - ox, py / 2 - oy, rad / 2, '90,190,255', al * 0.24);
+  }
+  // two-tap blur: downsample then upscale-spread
+  const bw2 = bloom2.width, bh2 = bloom2.height;
+  bloom2Ctx.clearRect(0, 0, bw2, bh2);
+  bloom2Ctx.drawImage(bloomCv, 0, 0, bw2, bh2);
+  bloomCtx.drawImage(bloom2, 0, 0, bw2, bh2, -2, -2, bw + 4, bh + 4);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = 0.9; ctx.drawImage(bloomCv, 0, 0, VW, VH);
+  ctx.globalAlpha = 0.5; ctx.drawImage(bloom2, 0, 0, VW, VH);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+function drawLabels(w) {
+  ctx.font = '10.5px ui-monospace,Menlo,Consolas,monospace';
+  ctx.textBaseline = 'middle';
+  const z = cam.z;
+  for (const b of w.bodies) {
+    if (b.kind === 'asteroid' || !b.name) continue;
+    const px = (b.x - cam.x) * z + VW / 2, py = (b.y - cam.y) * z + VH / 2;
+    if (px < -60 || px > VW + 60 || py < -60 || py > VH + 60) continue;
+    const rp = Math.max(1.1, b.r * z);
+    ctx.fillStyle = b === focus ? 'rgba(224,231,255,0.95)' : 'rgba(198,206,232,0.72)';
+    ctx.fillText(b.name, px + (b.kind === 'star' ? rp * 1.15 + 10 : rp + 7), py + 1);
+  }
+}
+
+function drawFocusRing() {
+  if (!focus || !focus.alive) return;
+  const px = (focus.x - cam.x) * cam.z + VW / 2;
+  const py = (focus.y - cam.y) * cam.z + VH / 2;
+  const r = Math.max(9, focus.r * cam.z + 7);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(168,186,255,0.8)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.arc(px, py, r, 0, TAU); ctx.stroke();
+  ctx.restore();
+}
+
+function render(w) {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.drawImage(bg, 0, 0, VW, VH);
+  drawOrbits(w);
+  if (ui.trails) drawTrails(w);
+  drawParticles(w);
+  drawBodies(w);
+  bloomPass(w);
+  ctx.fillStyle = vig; ctx.fillRect(0, 0, VW, VH);
+  if (ui.labels) drawLabels(w);
+  drawFocusRing();
+}
+
+/* ---------- main loop: fixed-step accumulator, pauses when hidden ---------- */
+let rafId = 0, last = 0;
+function frame(now) {
+  rafId = requestAnimationFrame(frame);
+  let dt = (now - last) / 1000; last = now;
+  if (!(dt > 0)) dt = 0;
+  if (dt > 0.1) dt = 0.1;
+  DEV.frames++;
+  const w = world;
+  if (ui.speed > 0) {
+    DEV.acc += dt * ui.speed;
+    let steps = 0;
+    while (DEV.acc >= H && steps < MAX_STEPS) { step(w, H); DEV.acc -= H; steps++; }
+    if (DEV.acc >= H) DEV.acc = 0; // drop backlog rather than spiral
+  }
+  if (focus) {
+    if (!focus.alive) focus = null;
+    else {
+      const k = reducedMotion ? 1 : (1 - Math.exp(-6 * dt));
+      cam.x += (focus.x - cam.x) * k;
+      cam.y += (focus.y - cam.y) * k;
+    }
+  }
+  render(w);
+  const fpsNow = dt > 0 ? 1 / dt : 0;
+  DEV.fps += (fpsNow - DEV.fps) * 0.05;
+  if (now - DEV.statT > 250) { DEV.statT = now; updateStats(); }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+  } else if (!rafId) {
+    last = performance.now();
+    rafId = requestAnimationFrame(frame);
+  }
+});
+
+/* ---------- HUD ---------- */
+const elSpeed = document.getElementById('speed');
+const elSpeedVal = document.getElementById('speedVal');
+const elStats = document.getElementById('stats');
+const bTrails = document.getElementById('bTrails');
+const bLabels = document.getElementById('bLabels');
+const bReset = document.getElementById('bReset');
+const rmNote = document.getElementById('rmNote');
+
+function syncUI() {
+  elSpeed.value = String(ui.speed);
+  elSpeedVal.textContent = ui.speed > 0 ? ui.speed.toFixed(1) + '×' : 'paused';
+  bTrails.setAttribute('aria-pressed', String(ui.trails));
+  bLabels.setAttribute('aria-pressed', String(ui.labels));
+}
+function updateStats() {
+  const w = world;
+  elStats.textContent = w.bodies.length + ' bodies · ' + w.comets.length + ' comets · t ' +
+    w.t.toFixed(1) + 's · ' + Math.round(DEV.fps) + ' fps · ' +
+    (ui.speed > 0 ? ui.speed.toFixed(1) + '×' : 'paused') + (focus ? ' · ' + focus.name : '');
+}
+function setSpeed(v) {
+  v = clamp(v, 0, 8);
+  ui.speed = v;
+  if (v > 0) ui.lastSpeed = v;
+  syncUI();
+}
+function togglePause() {
+  if (ui.speed > 0) { ui.lastSpeed = ui.speed; setSpeed(0); }
+  else setSpeed(ui.lastSpeed || 1);
+}
+function toggleTrails() {
+  ui.trails = !ui.trails;
+  if (!ui.trails) for (const b of world.trailBodies) b.trail.clear();
+  syncUI();
+}
+function toggleLabels() { ui.labels = !ui.labels; syncUI(); }
+function doReset() {
+  world = makeWorld(SEED);
+  focus = null;
+  DEV.acc = 0;
+  cam.x = 0; cam.y = 0; cam.z = defaultZoom();
+  clampCam();
+}
+
+elSpeed.addEventListener('input', () => setSpeed(parseFloat(elSpeed.value)));
+bTrails.addEventListener('click', () => { toggleTrails(); bTrails.blur(); });
+bLabels.addEventListener('click', () => { toggleLabels(); bLabels.blur(); });
+bReset.addEventListener('click', () => { doReset(); syncUI(); bReset.blur(); });
+
+window.addEventListener('keydown', e => {
+  const isRange = e.target && e.target.tagName === 'INPUT';
+  switch (e.code) {
+    case 'Space': e.preventDefault(); togglePause(); break;
+    case 'KeyT': e.preventDefault(); toggleTrails(); break;
+    case 'KeyL': e.preventDefault(); toggleLabels(); break;
+    case 'KeyR': e.preventDefault(); doReset(); syncUI(); break;
+    case 'Escape': focus = null; break;
+    case 'ArrowLeft':  if (!isRange) { e.preventDefault(); cam.x -= 90 / cam.z; clampCam(); } break;
+    case 'ArrowRight': if (!isRange) { e.preventDefault(); cam.x += 90 / cam.z; clampCam(); } break;
+    case 'ArrowUp':    if (!isRange) { e.preventDefault(); cam.y -= 90 / cam.z; clampCam(); } break;
+    case 'ArrowDown':  if (!isRange) { e.preventDefault(); cam.y += 90 / cam.z; clampCam(); } break;
+    case 'Equal': case 'NumpadAdd': if (!isRange) setSpeed(ui.speed + 0.5); break;
+    case 'Minus': case 'NumpadSubtract': if (!isRange) setSpeed(ui.speed - 0.5); break;
+    case 'Digit0': if (!isRange) setSpeed(1); break;
+  }
+});
+
+/* ---------- pointer interaction: pan / pinch / click ---------- */
+const ptrs = new Map();
+let pinch = null;
+
+function zoomAtScreen(px, py, f) {
+  const z2 = clamp(cam.z * f, 0.05, 10);
+  const wx = cam.x + (px - VW / 2) / cam.z;
+  const wy = cam.y + (py - VH / 2) / cam.z;
+  cam.z = z2;
+  cam.x = wx - (px - VW / 2) / z2;
+  cam.y = wy - (py - VH / 2) / z2;
+  clampCam();
+}
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  zoomAtScreen(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.00125));
+}, { passive: false });
+
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0, t: performance.now() });
+  if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()];
+    pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, z0: cam.z, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+  }
+  canvas.classList.add('dragging');
+});
+canvas.addEventListener('pointermove', e => {
+  const p = ptrs.get(e.pointerId);
+  if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  p.moved += Math.hypot(dx, dy);
+  p.x = e.clientX; p.y = e.clientY;
+  if (ptrs.size === 1) {
+    if (p.moved > 4) {
+      focus = null;
+      cam.x -= dx / cam.z; cam.y -= dy / cam.z;
+      clampCam();
+    }
+  } else if (ptrs.size === 2 && pinch) {
+    const [a, b] = [...ptrs.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    zoomAtScreen(mx, my, (pinch.z0 * (d / pinch.d0)) / cam.z);
+    cam.x -= (mx - pinch.mx) / cam.z;
+    cam.y -= (my - pinch.my) / cam.z;
+    clampCam();
+    pinch.mx = mx; pinch.my = my;
+  }
+});
+function endPtr(e) {
+  const p = ptrs.get(e.pointerId);
+  ptrs.delete(e.pointerId);
+  if (ptrs.size < 2) pinch = null;
+  if (ptrs.size === 0) canvas.classList.remove('dragging');
+  if (p && ptrs.size === 0 && p.moved < 5 && performance.now() - p.t < 450) {
+    handleClick(e.clientX, e.clientY);
+  }
+}
+canvas.addEventListener('pointerup', endPtr);
+canvas.addEventListener('pointercancel', e => {
+  ptrs.delete(e.pointerId);
+  if (ptrs.size < 2) pinch = null;
+  if (ptrs.size === 0) canvas.classList.remove('dragging');
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+function nearestScreen(px, py) {
+  let bd = Infinity;
+  for (const b of world.bodies) {
+    const d = Math.hypot((b.x - cam.x) * cam.z + VW / 2 - px,
+                         (b.y - cam.y) * cam.z + VH / 2 - py);
+    if (d < bd) bd = d;
+  }
+  return bd;
+}
+
+function handleClick(px, py) {
+  let best = null, bd = Infinity;
+  for (const b of world.bodies) {
+    const d = Math.hypot((b.x - cam.x) * cam.z + VW / 2 - px,
+                         (b.y - cam.y) * cam.z + VH / 2 - py);
+    const thr = Math.max(9, b.r * cam.z + 5);
+    if (d < thr && d < bd) { bd = d; best = b; }
+  }
+  if (best) { focus = best; return; }
+  addMass((px - VW / 2) / cam.z + cam.x, (py - VH / 2) / cam.z + cam.y);
+}
+
+function addMass(wx, wy) {
+  const w = world;
+  if (w.userAdded.length >= 80) removeBody(w, w.userAdded[0]);
+  let dom = w.bodies[0], bs = -1;
+  for (const b of w.bodies) {
+    if (!b.major) continue;
+    const d2 = Math.max(1, (b.x - wx) * (b.x - wx) + (b.y - wy) * (b.y - wy));
+    const s = b.m / d2;
+    if (s > bs) { bs = s; dom = b; }
+  }
+  const rx = wx - dom.x, ry = wy - dom.y;
+  const rc = Math.max(4, Math.hypot(rx, ry));
+  const vc = vcirc(G * dom.m, rc);
+  const tx = -ry / rc, ty = rx / rc; // prograde
+  const b = {
+    id: w.nextId++, kind: 'added', name: 'Seed-' + (++w.seedCount), tag: 'added',
+    x: wx, y: wy, vx: dom.vx + vc * tx, vy: dom.vy + vc * ty, ax: 0, ay: 0,
+    m: 55, r: 2.6, major: true, alive: true, trail: new Trail(360, 1.8),
+    col: ['#c2a878', '#e8d4ac', '#5c4c33']
+  };
+  b.rgb = hexRgb(b.col[0]);
+  w.bodies.push(b); w.userAdded.push(b); w.trailBodies.push(b);
+  rebuildMajors(w);
+}
+
+/* ---------- reduced motion ---------- */
+function applyRM() {
+  reducedMotion = mqRM.matches;
+  rmNote.hidden = !reducedMotion;
+  if (reducedMotion && ui.speed > 0) { ui.lastSpeed = ui.speed; setSpeed(0); }
+}
+if (mqRM.addEventListener) mqRM.addEventListener('change', applyRM);
+else if (mqRM.addListener) mqRM.addListener(applyRM);
+
+/* ---------- debug / verification hooks ---------- */
+window.__og = {
+  version: '1.0.0',
+  stats() {
+    const w = world;
+    return {
+      bodies: w.bodies.length, added: w.userAdded.length, comets: w.comets.length,
+      parts: w.parts.length, t: w.t, speed: ui.speed, z: cam.z,
+      camX: cam.x, camY: cam.y, focus: focus ? focus.name : null,
+      frames: DEV.frames, trails: ui.trails, labels: ui.labels
+    };
+  },
+  camera() { return { x: cam.x, y: cam.y, z: cam.z }; },
+  stateHash() { return hashWorld(world); },
+  initialHash() { return hashWorld(makeWorld(SEED)); },
+  setSpeed(v) { setSpeed(v); },
+  reset() { doReset(); syncUI(); },
+  planetScreen() {
+    const b = world.bodies.find(x => x.kind === 'planet');
+    return b ? [(b.x - cam.x) * cam.z + VW / 2, (b.y - cam.y) * cam.z + VH / 2, b.name] : null;
+  },
+  nearestScreen(px, py) { return nearestScreen(px, py); },
+  simTime() { return world.t; }
+};
+
+/* ---------- boot ---------- */
+window.addEventListener('resize', resize);
+resize();
+world = makeWorld(SEED);
+cam.z = defaultZoom();
+syncUI();
+applyRM();
+last = performance.now();
+rafId = requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

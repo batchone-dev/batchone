@@ -96,6 +96,12 @@
     });
   });
 
+  var params = new URLSearchParams(window.location.search);
+  var requestedPrompt = params.get("prompt");
+  var requestedModel = params.get("model");
+  if (requestedPrompt && findPrompt(requestedPrompt)) promptId = requestedPrompt;
+  if (requestedModel && findModel(requestedModel)) modelId = requestedModel;
+
   window.addEventListener("resize", function () {
     var prompt = findPrompt(promptId);
     if (prompt && prompt.aspect) {

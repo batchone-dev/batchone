@@ -312,3 +312,13 @@ models:
       clock: "/showcase/builds/clock/deepseek-v4.1-flash-1017.html"
       fourier: "/showcase/builds/fourier/deepseek-v4.1-flash-1017.html"
       context-tax: "/showcase/builds/context-tax/deepseek-v4.1-flash-1017.html"
+
+  - id: qwen4-35b-a3b-gsq-iq3s
+    label: "Qwen4 35B-A3B IQ3_S"
+    detail: "Strata · локальный квант · 5/7"
+    results:
+      fluid: "/showcase/builds/fluid/qwen4-35b-a3b-gsq-iq3s.html"
+      lighthouse: "/showcase/builds/lighthouse/qwen4-35b-a3b-gsq-iq3s.html"
+      sand: "/showcase/builds/sand/qwen4-35b-a3b-gsq-iq3s.html"
+      orbit: "/showcase/builds/orbit/qwen4-35b-a3b-gsq-iq3s.html"
+      clock: "/showcase/builds/clock/qwen4-35b-a3b-gsq-iq3s.html"
