@@ -32,7 +32,7 @@
 - **P4 Orbital Garden** — без изменений.
 - **P5 Clockwork Orrery** — добавлено жёсткое требование: все планеты, Луна, шестерни и маятник идут от одного sim-clock; позиции планет должны меняться за 3/5 секунд, орбитальные линии не считаются движением.
 
-Опубликовано на `/ru/showcase/` и `/showcase/`: BF16 Qwen4 (OpenRouter / Alibaba Cloud Int.) — 7/7; DeepSeek V4.1 Flash (Ollama Cloud) — 7/7; Qwen4 35B-A3B Q4_K_XL (Strata, локально) — 7/7; IQ3_S (Strata, локально) — 5/7. У Q4_K_XL `sand` и `clock` упали по таймауту runner’а (3600 с), но их HTML-сцены сохранились и открываются; это стоит перепроверить отдельно. Ссылки из драфта статьи ведут на конкретную модель/промпт через `?model=...&prompt=...`.
+Опубликовано на `/ru/showcase/` и `/showcase/`: BF16 Qwen4 (OpenRouter / Alibaba Cloud Int.) — 7/7; DeepSeek V4.1 Flash (Ollama Cloud) — 7/7; Qwen4 35B-A3B Q4_K_XL (Strata, локально) — 7/7; IQ3_S (Strata, локально) — 5/7. У Q4_K_XL `sand` и `clock` упали по таймауту runner’а (3600 с), но их HTML-сцены сохранились. По умолчанию timeout теперь 21600 с (6 ч), `--timeout 0` отключает его; для `sand`/`clock` запущен повторный прогон с 6-часовым лимитом. Ссылки из статьи ведут на конкретную модель/промпт через `?model=...&prompt=...`.
 
 ## Наблюдения
 

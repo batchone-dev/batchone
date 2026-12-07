@@ -124,7 +124,10 @@ Do not edit site content. Stop when ./output/index.html and ./output/verify.md a
             try:
                 proc = subprocess.Popen(cmd, cwd=str(run_dir), stdout=log, stderr=subprocess.STDOUT, text=True)
                 try:
-                    code = proc.wait(timeout=timeout)
+                    if timeout > 0:
+                        code = proc.wait(timeout=timeout)
+                    else:
+                        code = proc.wait()
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     code = -999
@@ -158,7 +161,7 @@ def main() -> int:
     ap.add_argument("--provider", help="provider name; omit for profile default")
     ap.add_argument("--parallel", type=int, default=None, help="parallel runs; default 3 for ollama-cloud, 1 otherwise")
     ap.add_argument("--port-base", type=int, default=8840)
-    ap.add_argument("--timeout", type=int, default=3600)
+    ap.add_argument("--timeout", type=int, default=21600, help="seconds per prompt; 0 = no timeout (default 21600 = 6h)")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
