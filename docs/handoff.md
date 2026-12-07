@@ -23,6 +23,8 @@
 - Старый `drafts/` — архив.
 - Showcase: опубликован в `site/content/{ru,en}/showcase/`, данные в `site/data/showcase.yaml`; в меню между Hardware и About. Подключены 7 промптов, модели: BF16 Qwen4 (7/7), Q4_K_XL (7/7), IQ3_S (5/7), DeepSeek V4.1 Flash (7/7). У Q4_K_XL `sand`/`clock` сначала были таймауты 3600 с; повторный прогон с лимитом 6 ч завершился успешно. Статья `qwen4-quantization-notes` опубликована RU/EN.
 
+- Публикационная политика с 2026-12-07: все дальнейшие изменения сайта — только в draft; в прод — по явной команде Pavel.
+
 ## Площадки
 
 - Telegram: https://t.me/batchone_dev, бот @HermesUretroBot админ; постов нет.
