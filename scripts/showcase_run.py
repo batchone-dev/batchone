@@ -16,11 +16,14 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
+import time
 import uuid
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -30,6 +33,43 @@ RUNS = ROOT / "showcase-runs"
 ACTIVE = RUNS / "active"
 RESULTS = RUNS / "results"
 LOGS = RUNS / "logs"
+LOCKS = RUNS / ".locks"
+
+
+def provider_limit(provider: str | None) -> int:
+    value = (provider or "").lower()
+    if value in {"strata", "unsloth"} or value.startswith("local"):
+        return 1
+    if value.startswith("ollama"):
+        return 3
+    return 3
+
+
+@contextmanager
+def provider_slot(provider: str | None):
+    """Cross-process slot lock: local models 1, Ollama 3."""
+    limit = provider_limit(provider)
+    LOCKS.mkdir(parents=True, exist_ok=True)
+    prefix = slug(provider or "default")
+    while True:
+        for i in range(limit):
+            path = LOCKS / f"{prefix}-{i}.lock"
+            try:
+                fd = os.open(str(path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                os.write(fd, str(os.getpid()).encode())
+                os.close(fd)
+                break
+            except FileExistsError:
+                continue
+        else:
+            print(f"[wait] no free {provider or 'default'} slot (limit {limit})", flush=True)
+            time.sleep(2)
+            continue
+        try:
+            yield
+        finally:
+            path.unlink(missing_ok=True)
+        return
 
 
 def slug(value: str) -> str:
@@ -79,19 +119,20 @@ Do not edit site content. Stop when ./output/index.html and ./output/verify.md a
         return f"{prompt['id']}: dry-run"
 
     LOGS.mkdir(parents=True, exist_ok=True)
-    with log_path.open("w", encoding="utf-8", errors="replace") as log:
-        try:
-            proc = subprocess.Popen(cmd, cwd=str(run_dir), stdout=log, stderr=subprocess.STDOUT, text=True)
+    with provider_slot(provider):
+        with log_path.open("w", encoding="utf-8", errors="replace") as log:
             try:
-                code = proc.wait(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                code = -999
-                print(f"[{prompt['id']}] TIMEOUT after {timeout}s", flush=True)
-        except Exception as exc:
-            code = -998
-            log.write(f"\nRUNNER ERROR: {exc}\n")
-        log.flush()
+                proc = subprocess.Popen(cmd, cwd=str(run_dir), stdout=log, stderr=subprocess.STDOUT, text=True)
+                try:
+                    code = proc.wait(timeout=timeout)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    code = -999
+                    print(f"[{prompt['id']}] TIMEOUT after {timeout}s", flush=True)
+            except Exception as exc:
+                code = -998
+                log.write(f"\nRUNNER ERROR: {exc}\n")
+            log.flush()
 
     result_dir = RESULTS / slug(model or "profile-default") / prompt["id"]
     result_dir.mkdir(parents=True, exist_ok=True)
