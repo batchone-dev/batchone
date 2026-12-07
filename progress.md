@@ -14,7 +14,7 @@
 - Looped-модели: Qwen3.8 и DeepSeek V4.1 (RU + EN).
 - Qwen4-35B-A3B на V100: llama.cpp и Strata (RU + EN).
 - HF dataset `BatchOne/v100-inference-bench`: 51 benchmark-замер + 1 269 request-строк Strata, 26 raw JSON, CC BY 4.0.
-- Showcase: draft-раздел `/ru/showcase/`, 7 промптов; BF16 Qwen4 7/7, Q4_K_XL 7/7, IQ3_S 5/7 и DeepSeek V4.1 Flash 7/7; Qwen4/quant observations — `docs/qwen4-observations.md` (unverified); драфт статьи — `site/content/{ru,en}/blog/qwen4-quantization-notes.md`; в прод не отправлен.
+- Showcase опубликован: `/ru/showcase/`, 7 промптов; BF16 Qwen4 7/7, Q4_K_XL 7/7, IQ3_S 5/7 и DeepSeek V4.1 Flash 7/7; статья «Qwen4 35B-A3B: квант, BF16 и экономия на размышлениях» опубликована RU/EN; наблюдения — `docs/qwen4-observations.md` (unverified).
 - Разделы Blog, Guides, Tests и Hardware заполнены.
 - SkyrimNet, MiniMax H3 и тестовая таблица опубликованы 2 декабря 2026 (RU + EN).
 

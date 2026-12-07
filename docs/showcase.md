@@ -1,6 +1,6 @@
-# Showcase — draft
+# Showcase
 
-Новый раздел `/ru/showcase/` (RU) и `/showcase/` (EN). Пока **draft: true**: в обычную сборку не попадает. В меню добавлен между Hardware и About, но в normal build ссылка скрыта; в `--buildDrafts` кликается.
+Раздел `/ru/showcase/` (RU) и `/showcase/` (EN) опубликован: в обычной сборке доступен, в меню между Hardware и About.
 
 ## Что уже есть
 
@@ -32,11 +32,11 @@
 - **P4 Orbital Garden** — без изменений.
 - **P5 Clockwork Orrery** — добавлено жёсткое требование: все планеты, Луна, шестерни и маятник идут от одного sim-clock; позиции планет должны меняться за 3/5 секунд, орбитальные линии не считаются движением.
 
-Сейчас на странице: BF16 Qwen4 (OpenRouter / Alibaba Cloud Int.) — 7/7; DeepSeek V4.1 Flash (Ollama Cloud) — 7/7; Qwen4 35B-A3B Q4_K_XL (Strata, локально) — 7/7; IQ3_S (Strata, локально) — 5/7. У Q4_K_XL `sand` и `clock` упали по таймауту runner’а (3600 с), но их HTML-сцены сохранились и открываются; это стоит перепроверить отдельно. Ссылки из драфта статьи ведут на конкретную модель/промпт через `?model=...&prompt=...`.
+Опубликовано на `/ru/showcase/` и `/showcase/`: BF16 Qwen4 (OpenRouter / Alibaba Cloud Int.) — 7/7; DeepSeek V4.1 Flash (Ollama Cloud) — 7/7; Qwen4 35B-A3B Q4_K_XL (Strata, локально) — 7/7; IQ3_S (Strata, локально) — 5/7. У Q4_K_XL `sand` и `clock` упали по таймауту runner’а (3600 с), но их HTML-сцены сохранились и открываются; это стоит перепроверить отдельно. Ссылки из драфта статьи ведут на конкретную модель/промпт через `?model=...&prompt=...`.
 
 ## Наблюдения
 
-Предварительные, непроверенные заметки по Qwen4 и квантам: `docs/qwen4-observations.md`; черновик статьи — `site/content/{ru,en}/blog/qwen4-quantization-notes.md` (`draft: true`). В блог пока не отдавать.
+Предварительные, непроверенные заметки по Qwen4 и квантам: `docs/qwen4-observations.md`; статья — `site/content/{ru,en}/blog/qwen4-quantization-notes.md` (опубликована вместе с Showcase).
 
 ## Статус генерации
 

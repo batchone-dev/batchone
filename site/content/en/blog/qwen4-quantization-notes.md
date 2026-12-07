@@ -3,7 +3,7 @@ title: "Qwen4 35B-A3B: Quantization, BF16 and the Cost of Reasoning"
 date: 2026-12-07
 description: "Five visual scenes, Q4_K_XL versus BF16: an unexpectedly close result and a hypothesis that the model does not spend enough tokens on reasoning."
 tags: ["qwen4", "quantization", "local-llm", "showcase"]
-draft: true
+draft: false
 ---
 
 Some models fail in a predictable way: apply aggressive quantization and the scene turns into mush. Qwen4 35B-A3B behaved differently. We ran five visual prompts through three variants: BF16 in the cloud, UD-Q4_K_XL locally on Strata, and IQ3_S. The expectation was simple: BF16 first, Q4 close behind, IQ3_S as the compromise. The result was less convenient.
