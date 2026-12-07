@@ -21,7 +21,7 @@
 - Qwen4-статья с real sessions и таблица тестов с `MTP 4` опубликованы 5 декабря 2026.
 - Шаблон теста: `docs/test-template.md`, вне Hugo.
 - Старый `drafts/` — архив.
-- Showcase: опубликован в `site/content/{ru,en}/showcase/`, данные в `site/data/showcase.yaml`; в меню между Hardware и About. Подключены 7 промптов, модели: BF16 Qwen4 (7/7), Q4_K_XL (7/7), IQ3_S (5/7), DeepSeek V4.1 Flash (7/7). У Q4_K_XL `sand`/`clock` были таймауты runner’а, но сцены сохранены. Статья `qwen4-quantization-notes` опубликована RU/EN.
+- Showcase: опубликован в `site/content/{ru,en}/showcase/`, данные в `site/data/showcase.yaml`; в меню между Hardware и About. Подключены 7 промптов, модели: BF16 Qwen4 (7/7), Q4_K_XL (7/7), IQ3_S (5/7), DeepSeek V4.1 Flash (7/7). У Q4_K_XL `sand`/`clock` сначала были таймауты 3600 с; повторный прогон с лимитом 6 ч завершился успешно. Статья `qwen4-quantization-notes` опубликована RU/EN.
 
 ## Площадки
 

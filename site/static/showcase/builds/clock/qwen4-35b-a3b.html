@@ -2,1359 +2,1460 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<meta name="description" content="Clockwork Orrery — a self-contained tabletop mechanical orrery in canvas: brass rings, six planets, a moon, a gear train and a pendulum escapement, all driven by one simulation clock.">
+<meta name="description" content="Clockwork Orrery — a self-contained tabletop mechanical orrery with gear train, escapement and pendulum, all driven by one simulation clock.">
 <link rel="icon" href="data:,">
 <title>Clockwork Orrery</title>
-<script>
-window.__errs=[];
-addEventListener('error',function(e){window.__errs.push(String(e.message));});
-addEventListener('unhandledrejection',function(){window.__errs.push('unhandled rejection');});
-</script>
 <style>
   :root{
-    --ivory:#f2ead6; --brass:#c99b4e; --brass-hi:#f0d9a0; --brass-dk:#8a5f26;
-    --ink:#241a08; --sage:#8fa08a; --gold:#cbb87e;
+    --brass:#c9a24b; --brass-hi:#f0d799; --brass-dk:#6e5322;
+    --graphite:#23262b; --graphite-dk:#15171a;
+    --ivory:#f1e8d2; --ink:#3a3428;
+    --velvet:#0a1f16;
   }
   *{box-sizing:border-box}
-  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#050f08;}
+  html,body{height:100%}
   body{
-    font-family:Georgia,'Times New Roman',Times,serif;
-    color:var(--ivory);
-    -webkit-user-select:none;user-select:none;
-    -webkit-tap-highlight-color:transparent;
+    margin:0; overflow:hidden; background:var(--velvet); color:var(--ivory);
+    font-family:Georgia,'Times New Roman',serif;
+    display:flex; flex-direction:column;
+    -webkit-user-select:none; user-select:none;
   }
-  #scene{
-    position:fixed;inset:0;display:block;width:100%;height:100%;
-    touch-action:none;cursor:grab;
+  header{
+    display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center;
+    padding:10px 16px;
+    background:linear-gradient(#1b1e23,#111317);
+    border-bottom:1px solid rgba(201,162,75,.55);
+    box-shadow:0 2px 14px rgba(0,0,0,.55);
+    z-index:5;
   }
-  #scene.dragging{cursor:grabbing}
-  #scene.over-planet{cursor:pointer}
-
-  .vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
-
-  /* ---------- title plaque ---------- */
-  #plaque{
-    position:fixed;top:16px;left:0;right:0;text-align:center;
-    pointer-events:none;z-index:5;
-    text-shadow:0 1px 3px rgba(0,0,0,.85);
+  .plate{display:flex; flex-direction:column; gap:2px; margin-right:auto}
+  .plate h1{
+    margin:0; font-size:19px; font-weight:normal; letter-spacing:.24em;
+    text-transform:uppercase; color:var(--brass-hi);
+    text-shadow:0 1px 0 rgba(0,0,0,.8), 0 0 18px rgba(240,215,153,.18);
+    font-variant:small-caps;
   }
-  #plaque h1{
-    margin:0;font-weight:600;
-    font-size:clamp(15px,2.4vw,23px);
-    letter-spacing:.42em;text-indent:.42em;
-    text-transform:uppercase;
-    color:#ead9a6;
+  .plate p{margin:0; font-size:11.5px; letter-spacing:.08em; color:#b9ae93; font-style:italic}
+  .controls{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+  button{
+    font:inherit; font-size:12.5px; letter-spacing:.12em; text-transform:uppercase;
+    color:var(--ivory); background:linear-gradient(#2b2f36,#1c1f24);
+    border:1px solid rgba(201,162,75,.6); border-radius:4px;
+    padding:7px 12px; cursor:pointer;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.07), 0 1px 3px rgba(0,0,0,.5);
   }
-  #plaque .rule{
-    width:min(340px,60vw);height:0;margin:7px auto 6px;
-    border-top:1px solid rgba(201,155,78,.65);
-    border-bottom:1px solid rgba(201,155,78,.28);
-    height:3px;
+  button:hover{border-color:var(--brass-hi); color:var(--brass-hi)}
+  button:focus-visible{outline:2px solid var(--brass-hi); outline-offset:2px}
+  button[aria-pressed="true"]{
+    background:linear-gradient(#8a6a2f,#5f4a20); color:#fff6dd;
+    border-color:var(--brass-hi);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.25), 0 0 12px rgba(201,162,75,.35);
   }
-  #plaque p{
-    margin:0;font-size:clamp(9.5px,1.3vw,12px);
-    letter-spacing:.20em;text-indent:.20em;
-    color:var(--sage);font-style:italic;
-  }
-
-  /* ---------- readout ---------- */
-  #readout{
-    position:fixed;top:16px;right:18px;text-align:right;z-index:5;
-    pointer-events:none;text-shadow:0 1px 3px rgba(0,0,0,.85);
-  }
-  #readout .lbl{
-    font-size:9px;letter-spacing:.34em;color:#7d8a72;text-transform:uppercase;
-  }
-  #readout .val{
-    font-size:clamp(12px,1.6vw,16px);color:var(--gold);
-    font-variant-numeric:tabular-nums;letter-spacing:.06em;margin-top:3px;
-  }
-  #readout .sub{
-    font-size:10px;color:#7d8a72;letter-spacing:.12em;margin-top:3px;
-    font-variant-numeric:tabular-nums;
-  }
-  #beatdot{
-    display:inline-block;width:7px;height:7px;border-radius:50%;
-    background:radial-gradient(circle at 35% 30%,#ffe9a0,#c99b4e 60%,#7a5622);
-    box-shadow:0 0 6px rgba(255,220,130,.55);
-    margin-right:6px;vertical-align:middle;opacity:.5;
-  }
-  #readout.flash .val{color:#fff3cf;text-shadow:0 0 12px rgba(255,230,160,.8)}
-
-  /* ---------- control bar ---------- */
-  #bar{
-    position:fixed;left:50%;bottom:16px;transform:translateX(-50%);
-    display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;
-    padding:9px 14px;z-index:6;
-    background:linear-gradient(rgba(26,28,32,.94),rgba(14,16,19,.94));
-    border:1px solid #3a3325;border-radius:10px;
-    box-shadow:0 8px 28px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.07);
-    max-width:calc(100vw - 20px);
-  }
-  #bar button{
-    font-family:inherit;font-size:11px;letter-spacing:.14em;text-transform:uppercase;
-    color:#e8d9a8;background:linear-gradient(#3a3226,#241f16);
-    border:1px solid #57482c;border-radius:6px;
-    padding:7px 12px;cursor:pointer;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 2px 4px rgba(0,0,0,.4);
-  }
-  #bar button:hover{filter:brightness(1.18)}
-  #bar button:active{transform:translateY(1px)}
-  #bar button:focus-visible{outline:2px solid #ead9a6;outline-offset:2px}
-  #bar button[aria-pressed="true"]{
-    background:linear-gradient(#d9b46a,#8a5f26);color:var(--ink);
-    box-shadow:inset 0 2px 5px rgba(0,0,0,.45);
-    text-shadow:0 1px 0 rgba(255,255,255,.25);
-  }
-  .jewel{
-    display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;
-    background:radial-gradient(circle at 35% 30%,#8a2530,#3d0a12);
-    box-shadow:inset 0 0 2px #000;vertical-align:-1px;
-  }
-  button[aria-pressed="true"] .jewel{
-    background:radial-gradient(circle at 35% 30%,#ff9a9a,#c22030 60%,#7a1020);
-    box-shadow:0 0 9px rgba(255,90,90,.75),inset 0 0 2px #000;
-  }
-  .speedbox{display:flex;align-items:center;gap:9px;padding:0 4px}
-  .speedbox .lbl{font-size:9px;letter-spacing:.3em;color:#9a8a63;text-transform:uppercase}
-  #speedVal{
-    font-size:12px;color:var(--gold);min-width:3.6em;text-align:left;
-    font-variant-numeric:tabular-nums;letter-spacing:.05em;
+  .speed{display:flex; align-items:center; gap:8px; font-size:12.5px; letter-spacing:.1em;
+    text-transform:uppercase; color:#b9ae93; margin:0 6px}
+  .speed output{min-width:44px; text-align:right; color:var(--brass-hi); font-size:13px}
+  .stat{
+    margin-left:14px; font-size:11.5px; letter-spacing:.08em; color:#9a8f74;
+    font-variant-numeric:tabular-nums; white-space:nowrap;
   }
   input[type=range]{
-    -webkit-appearance:none;appearance:none;background:transparent;
-    width:clamp(110px,20vw,210px);height:22px;cursor:pointer;margin:0;
+    width:150px; accent-color:var(--brass); height:22px; cursor:pointer; background:transparent;
   }
-  input[type=range]:focus-visible{outline:2px solid #ead9a6;outline-offset:4px;border-radius:4px}
-  input[type=range]::-webkit-slider-runnable-track{
-    height:4px;border-radius:2px;
-    background:linear-gradient(#0c0d10,#2a2318);
-    box-shadow:inset 0 1px 2px #000,0 1px 0 rgba(255,255,255,.08);
-  }
-  input[type=range]::-webkit-slider-thumb{
-    -webkit-appearance:none;appearance:none;
-    width:16px;height:16px;border-radius:50%;margin-top:-6px;
-    background:radial-gradient(circle at 35% 30%,#f7e7b8,#c99b4e 55%,#7a5622);
-    border:1px solid #241a08;box-shadow:0 2px 4px rgba(0,0,0,.6);
-  }
-  input[type=range]::-moz-range-track{
-    height:4px;border-radius:2px;
-    background:linear-gradient(#0c0d10,#2a2318);
-    box-shadow:inset 0 1px 2px #000,0 1px 0 rgba(255,255,255,.08);
-  }
-  input[type=range]::-moz-range-thumb{
-    width:15px;height:15px;border-radius:50%;
-    background:radial-gradient(circle at 35% 30%,#f7e7b8,#c99b4e 55%,#7a5622);
-    border:1px solid #241a08;box-shadow:0 2px 4px rgba(0,0,0,.6);
-  }
-
-  /* ---------- legend ---------- */
-  #legend{
-    position:fixed;left:14px;bottom:14px;z-index:5;
-    font-size:10px;line-height:1.75;letter-spacing:.05em;color:#6f7d68;
-    pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.8);
-    max-width:26vw;
-  }
-  #legend b{color:#93a189;font-weight:600}
-  @media (max-width:900px){ #legend{display:none} }
-
-  /* ---------- tooltip ---------- */
+  input[type=range]:focus-visible{outline:2px solid var(--brass-hi); outline-offset:2px}
+  #stage{position:relative; flex:1; min-height:0}
+  canvas{position:absolute; inset:0; width:100%; height:100%; display:block;
+    touch-action:none; cursor:grab; outline:none}
+  canvas:focus-visible{outline:2px solid rgba(240,215,153,.7); outline-offset:-2px}
+  canvas.dragging{cursor:grabbing}
+  canvas.pointing{cursor:pointer}
   #tooltip{
-    position:fixed;z-index:7;pointer-events:none;
-    transform:translate(-50%,-100%);
-    background:linear-gradient(#f6efdc,#e2d6b8);
-    color:#2a2413;border:1px solid #8a7a52;border-radius:4px;
-    padding:8px 12px 9px;
-    box-shadow:0 6px 18px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.6);
-    opacity:0;transition:opacity .13s ease;
-    white-space:nowrap;
+    position:absolute; left:0; top:0; transform:translate(-50%,-100%);
+    pointer-events:none; opacity:0; transition:opacity .12s;
+    background:linear-gradient(#f4ecd8,#e4d8ba); color:var(--ink);
+    border:1px solid var(--brass-dk); border-radius:5px;
+    box-shadow:0 4px 16px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.5);
+    padding:7px 11px 8px; font-size:12.5px; line-height:1.45; white-space:nowrap;
+    max-width:280px;
   }
   #tooltip.show{opacity:1}
-  #tooltip .tt-name{
-    font-style:italic;font-size:15px;letter-spacing:.05em;color:#33290f;
-    border-bottom:1px solid rgba(138,122,82,.55);padding-bottom:3px;margin-bottom:5px;
+  #tooltip b{font-size:14px; letter-spacing:.14em; text-transform:uppercase; font-variant:small-caps}
+  #tooltip .sym{color:#7a5c22; font-size:14px}
+  #tooltip .dim{color:#6d6350; font-size:11px}
+  #hint{
+    position:absolute; left:12px; bottom:9px; font-size:11px; letter-spacing:.05em;
+    color:rgba(241,232,210,.5); pointer-events:none; text-shadow:0 1px 2px #000;
   }
-  #tooltip .tt-row{font-size:11px;color:#5a4f33;letter-spacing:.03em;margin-top:2px}
-  #tooltip .tt-row b{color:#33290f;font-weight:600}
-
-  /* ---------- reduced motion note ---------- */
-  #rm-note{
-    position:fixed;top:74px;left:50%;transform:translateX(-50%);z-index:6;
-    font-size:11px;letter-spacing:.08em;color:#cbb87e;font-style:italic;
-    background:rgba(0,0,0,.45);border:1px solid rgba(201,155,78,.35);
-    padding:6px 12px;border-radius:6px;pointer-events:none;text-align:center;
-    max-width:88vw;
+  #rmnote{
+    position:absolute; right:12px; bottom:9px; font-size:11px; font-style:italic;
+    color:rgba(240,215,153,.75); pointer-events:none; text-shadow:0 1px 2px #000;
+    display:none;
+  }
+  #help{
+    position:absolute; right:14px; top:12px; width:min(360px, calc(100% - 28px));
+    background:linear-gradient(#1d2026ee,#14161bee); border:1px solid rgba(201,162,75,.65);
+    border-radius:6px; padding:14px 16px; font-size:12.5px; line-height:1.65;
+    box-shadow:0 10px 34px rgba(0,0,0,.6); z-index:6;
+  }
+  #help h2{margin:0 0 6px; font-size:13px; letter-spacing:.2em; text-transform:uppercase;
+    color:var(--brass-hi); font-weight:normal; font-variant:small-caps}
+  #help dl{margin:0; display:grid; grid-template-columns:auto 1fr; gap:2px 12px}
+  #help dt{color:var(--brass-hi); white-space:nowrap}
+  #help dd{margin:0; color:#cfc5aa}
+  #help p{margin:10px 0 0; color:#a89e85; font-size:11.5px; font-style:italic}
+  #help .close{position:absolute; top:6px; right:8px; padding:2px 8px; font-size:14px}
+  noscript{display:block; padding:30px; text-align:center; font-size:15px}
+  @media (max-width:720px){
+    .plate p{display:none}
+    .plate h1{font-size:15px; letter-spacing:.16em}
+    input[type=range]{width:100px}
+    #hint{font-size:10px}
   }
   @media (prefers-reduced-motion: reduce){
-    *{transition:none !important}
+    #tooltip{transition:none}
   }
 </style>
 </head>
 <body>
-<canvas id="scene" role="img"
-  aria-label="Animated mechanical orrery: a brass-ringed tabletop model with the Sun at centre, six planets and the Moon on rotating arms, a pendulum and a gear train inside the pedestal drum. Drag to rotate, scroll to zoom."></canvas>
-<p class="vh">Clockwork Orrery. A mechanical model of six planets orbiting a central sun, driven by a
-pendulum clock and gear train inside a brass drum. Controls: drag or arrow keys to rotate, wheel or
-plus/minus to zoom, space to pause, C for cutaway view, R to reset to the current time, and a speed
-slider from 1x to 120x.</p>
-
-<header id="plaque">
-  <h1>Clockwork Orrery</h1>
-  <div class="rule" aria-hidden="true"></div>
-  <p>set from the present sky &middot; twelve simulated days per second at 1&times;</p>
+<header>
+  <div class="plate">
+    <h1>Clockwork Orrery</h1>
+    <p>a tabletop machine &middot; planet longitudes set to today&rsquo;s date</p>
+  </div>
+  <div class="controls" role="group" aria-label="Orrery controls">
+    <button id="btnPause" aria-pressed="false" title="Pause or resume the movement (Space)">Pause</button>
+    <span class="speed">
+      <label for="speed">Speed</label>
+      <input id="speed" type="range" min="1" max="120" step="1" value="1"
+             aria-label="Speed multiplier, 1 times to 120 times">
+      <output id="speedOut" for="speed">1&times;</output>
+    </span>
+    <button id="btnCut" aria-pressed="false" title="Open the movement cover (C)">Cutaway</button>
+    <button id="btnReset" title="Return the mechanism to the current time (R)">Now</button>
+    <button id="btnHelp" aria-expanded="false" aria-controls="help" title="Help (H)">?</button>
+  </div>
+  <div class="stat" id="stat" aria-hidden="true">T+0.0 d</div>
 </header>
 
-<div id="readout" aria-hidden="true">
-  <div class="lbl">Orrery date</div>
-  <div class="val" id="dateVal">&mdash;</div>
-  <div class="sub"><span id="beatdot"></span><span id="stateVal">running</span></div>
-</div>
-
-<div id="tooltip" hidden aria-hidden="true">
-  <div class="tt-name"></div>
-  <div class="tt-row tt-period"></div>
-  <div class="tt-row tt-dist"></div>
-</div>
-
-<div id="rm-note" hidden>Reduced motion is respected &mdash; the orrery is paused. Press RUN to set it going.</div>
-
-<footer id="bar" role="group" aria-label="Orrery controls">
-  <button id="btnPause" type="button" title="Pause or resume the movement (space)">Pause</button>
-  <div class="speedbox">
-    <span class="lbl" id="speedLbl">Speed</span>
-    <input id="speed" type="range" min="1" max="120" step="1" value="1"
-           aria-labelledby="speedLbl" aria-valuetext="1x">
-    <span id="speedVal">1&times;</span>
+<div id="stage">
+  <canvas id="scene" tabindex="0" role="img"
+    aria-label="Animated clockwork orrery: brass planets on arms around a central sun, above a drum base whose cutaway reveals a gear train, escapement and swinging pendulum. Drag to rotate the view, scroll to zoom."></canvas>
+  <div id="tooltip" role="status" aria-live="polite"></div>
+  <div id="hint">drag &mdash; rotate &nbsp;&middot;&nbsp; wheel / pinch &mdash; zoom &nbsp;&middot;&nbsp; hover or tap a planet &nbsp;&middot;&nbsp; space pause &nbsp;&middot;&nbsp; C cutaway &nbsp;&middot;&nbsp; R now &nbsp;&middot;&nbsp; H help</div>
+  <div id="rmnote">reduced motion is on &mdash; the movement starts paused; press Play to run it</div>
+  <div id="help" hidden>
+    <button class="close" id="btnHelpClose" aria-label="Close help">&times;</button>
+    <h2>The machine</h2>
+    <dl>
+      <dt>drag / &larr;&rarr;&uarr;&darr;</dt><dd>rotate the view</dd>
+      <dt>wheel / pinch / + &minus;</dt><dd>zoom</dd>
+      <dt>hover / tap</dt><dd>a planet&rsquo;s name, symbol and orbital period</dd>
+      <dt>space</dt><dd>pause or resume the whole movement</dd>
+      <dt>C</dt><dd>cutaway &mdash; slide open the movement cover</dd>
+      <dt>R</dt><dd>reset the mechanism to the current time</dd>
+    </dl>
+    <p>One simulation clock drives everything: the pendulum beats one second
+    at 1&times;, the escape wheel steps one tooth per beat, and the wheel train
+    turns at fixed tooth ratios (72&thinsp;/&thinsp;24&thinsp;/&thinsp;48&thinsp;/&thinsp;20).
+    Planet arms run at 68.5 simulated days per second at 1&times;, with mean
+    longitudes taken from J2000 elements evaluated at today&rsquo;s date.
+    If your system asks for reduced motion, the piece starts paused.</p>
   </div>
-  <button id="btnCut" type="button" aria-pressed="false" title="Reveal the gear train and escapement (C)"><span class="jewel" aria-hidden="true"></span>Cutaway</button>
-  <button id="btnNow" type="button" title="Return the mechanism to the current real time (R)">&#8634; Now</button>
-</footer>
-
-<div id="legend" aria-hidden="true">
-  <b>drag</b> rotate &nbsp;&middot;&nbsp; <b>wheel / pinch</b> zoom &nbsp;&middot;&nbsp; <b>hover</b> a planet<br>
-  <b>&larr;&rarr;&uarr;&darr;</b> rotate &nbsp;&middot;&nbsp; <b>+ &minus;</b> zoom &nbsp;&middot;&nbsp; <b>space</b> pause<br>
-  <b>C</b> cutaway &nbsp;&middot;&nbsp; <b>R</b> reset to now
+  <noscript>This orrery is a mechanical simulation and needs JavaScript to run its movement.</noscript>
 </div>
-
-<noscript><p style="position:fixed;top:40%;width:100%;text-align:center">This orrery needs JavaScript to turn its wheels.</p></noscript>
 
 <script>
-(function(){
+(() => {
 'use strict';
-/* =====================================================================
-   CLOCKWORK ORRERY
-   One simulation clock (simDays) drives everything: the six planets and
-   the Moon (from mean-longitude elements), the pendulum, the escapement
-   and the whole gear train (through a stepped beat count).
-   ===================================================================== */
 
-var TAU = Math.PI*2, D2R = Math.PI/180;
-var DAYS_PER_SEC  = 12;     // simulated days per real second at 1x
-var BEATS_PER_DAY = 0.2083333; // pendulum beats (half-swings) per simulated day
-                            // -> 2.5 beats/s at 1x -> 0.8 s pendulum period
-var J2000 = Date.UTC(2000,0,1,12,0,0);
+/* ------------------------------------------------------------------ *
+ *  error tracking + inspection hook (used by automated verification)
+ * ------------------------------------------------------------------ */
+const errs = [];
+window.addEventListener('error', e => errs.push(String(e.message || e)));
+window.addEventListener('unhandledrejection', e => errs.push('rejection: ' + e.reason));
 
-/* ----- geometry of the machine (world units) ----- */
-var PLINTH_R=0.74, PLINTH_Z0=0,    PLINTH_Z1=0.06;
-var DRUM_R  =0.62, DRUM_Z0 =0.06,  DRUM_Z1  =0.52;   // dial sits on DRUM_Z1
-var DIAL_Z  =DRUM_Z1;
-var COL_TOP =0.80, SUN_Z   =0.87,  SUN_R    =0.075;
-var ARM_Z0  =0.56, ARM_DZ  =0.038;
+/* ------------------------------------------------------------------ *
+ *  constants & data
+ * ------------------------------------------------------------------ */
+const TAU = Math.PI * 2, D2R = Math.PI / 180;
+const DW = 1200, DH = 840;            // design space
+const CX = 600, CY = 330;             // projection centre (sun)
+const E_REF = 30 * D2R;               // reference elevation (window natural scale)
 
-/* cutaway opening + door (on the drum wall, facing azimuth 270 deg) */
-var HOLE_A0=232*D2R, HOLE_A1=308*D2R, HOLE_Z0=0.09, HOLE_ZS=0.385, HOLE_ARCH=0.075;
-var DOOR_A0=229.5*D2R, DOOR_A1=310.5*D2R, DOOR_Z0=0.078, DOOR_ZS=0.397, DOOR_ARCH=0.085, DOOR_R=0.633;
-var GLAZ_C=[0,-DOOR_R,0.17], GLAZ_R=0.058;
-var KEY_Z=0.31;
+const K_DAYS   = 68.5;                 // simulated days per real second at 1x
+const BEAT     = 1.0;                 // escapement beat, sim seconds (pendulum half-period)
+const PEND_AMP = 0.125;               // pendulum amplitude, rad
+const ELEV_MIN = 16 * D2R, ELEV_MAX = 58 * D2R;
+const ZOOM_MIN = 0.65, ZOOM_MAX = 2.0;
 
-/* movement plate (flat, inside the drum, parallel to the opening) */
-var PLATE_Y=-0.44, PLATE_CZ=0.27, PLATE_U=0.405, PLATE_V=0.195;
+const RB = 230;                       // drum radius
+const Y_TOP = -110, Y_BOT = -330;     // drum top / bottom (world y, up positive)
 
-/* gear train: one module, integer tooth counts, exact mesh ratios.
-   great wheel 48 -> pinion 12 (arbor 1) -> wheel 40 -> pinion 10 (escape arbor)
-   escape wheel 30 teeth, one tooth per pendulum beat.                  */
-var MOD=0.0052083;
-var GW={x:-0.215,y:-0.030,N:48,rp:MOD*48/2};
-var A1a=-18*D2R, A1D=GW.rp+MOD*12/2;
-var A1={x:GW.x+A1D*Math.cos(A1a), y:GW.y+A1D*Math.sin(A1a)};          // arbor 1
-var P1={N:12,rp:MOD*12/2}, W2={N:40,rp:MOD*40/2};
-var A2a=38*D2R, A2D=W2.rp+MOD*10/2;
-var ESC={x:A1.x+A2D*Math.cos(A2a), y:A1.y+A2D*Math.sin(A2a)};         // escape arbor
-var P2={N:10,rp:MOD*10/2}, EW={N:30,rp:MOD*30/2};
-var PIV={x:ESC.x, y:0.100};            // pendulum suspension / anchor pivot
-var PEND_L=0.22, PEND_AMP=0.20, BOB_R=0.050;
+const BRASS_HI = '#f0d799', BRASS = '#c9a24b', BRASS_MID = '#a5813a',
+      BRASS_DK = '#6e5322', BRASS_DP = '#4a3714';
+const GRAPHITE = '#23262b', GRAPHITE_DK = '#15171a', GRAPHITE_LT = '#34383f';
+const IVORY = '#f1e8d2', IVORY_DK = '#d9cba8', INK = '#3a3428';
+const STEEL = '#9aa4ad', STEEL_DK = '#5d666e', RUBY = '#a4243b';
 
-/* ----- the six planets (mean longitude elements, circular orbits) ----- */
-var PLANETS=[
- {name:'Mercury',period:87.97,  au:0.387,L0:252.25,rate:4.09234,r:0.150,size:0.016,
-  col:['#cbbba6','#9c8e82','#5f554c']},
- {name:'Venus',  period:224.70, au:0.723,L0:181.98,rate:1.60213,r:0.230,size:0.026,
-  col:['#f7e6bc','#e0c48f','#a3763e']},
- {name:'Earth',  period:365.26, au:1.000,L0:100.46,rate:0.98561,r:0.310,size:0.028,
-  col:['#a8d0e8','#4a7fa5','#1f4560']},
- {name:'Mars',   period:686.98, au:1.524,L0:355.45,rate:0.52402,r:0.390,size:0.021,
-  col:['#e89a6a','#c1613a','#7a3418']},
- {name:'Jupiter',period:4332.59,au:5.203,L0:34.40, rate:0.08309,r:0.490,size:0.052,
-  col:['#f0dcb4','#d9b98a','#9a6a42']},
- {name:'Saturn', period:10759.2,au:9.537,L0:49.94, rate:0.03344,r:0.600,size:0.045,
-  col:['#f5e6bc','#e0c48f','#a8874f']}
+// planets: P = sidereal period (days), L0/rate = mean longitude elements at J2000,
+// R = orbit radius (design units), r = sphere radius, h = arm height above ecliptic.
+const PLANETS = [
+  { name:'Mercury', sym:'☿', P:87.969,   L0:252.25, rate:4.09233, R:61,  r:5.2,  h:16,
+    c1:'#c4b6a4', c2:'#6e6154', per:'87.97 days' },
+  { name:'Venus',   sym:'♀', P:224.701,  L0:181.98, rate:1.60213, R:90,  r:7.6,  h:10,
+    c1:'#f2dda6', c2:'#a8854e', per:'224.70 days' },
+  { name:'Earth',   sym:'♁', P:365.256,  L0:100.46, rate:0.98561, R:122, r:8.2,  h:4,
+    c1:'#7fa9cc', c2:'#28527a', per:'365.26 days' },
+  { name:'Mars',    sym:'♂', P:686.980,  L0:355.43, rate:0.52403, R:153, r:6.2,  h:-2,
+    c1:'#d0764a', c2:'#7c3a20', per:'686.98 days' },
+  { name:'Jupiter', sym:'♃', P:4332.59,  L0:34.35,  rate:0.08309, R:184, r:15.0, h:-9,
+    c1:'#e3c99c', c2:'#96703f', per:'11.86 years' },
+  { name:'Saturn',  sym:'♄', P:10759.22, L0:50.08,  rate:0.03346, R:216, r:12.5, h:-16,
+    c1:'#ecd7a4', c2:'#a2854e', per:'29.45 years' },
 ];
-var MOON={name:'Moon',period:27.32,L0:218.32,rate:13.17639,r:0.048,size:0.0095,
-  col:['#e8e2d6','#cfc8bd','#8f887d']};
+const MOON = { name:'Moon', sym:'☾', P:27.3216, L0:218.316, rate:13.17639,
+               orb:17, r:2.8, per:'27.32 days about the Earth' };
 
-/* ----- state ----- */
-var cv=document.getElementById('scene'), ctx=cv.getContext('2d');
-var W=0,H=0,dpr=1,S=300,cx0=0,cy0=0;
-var cosY=1,sinY=0,sinP=0,cosP=1;
-var cam={yaw:-0.45,pitch:0.40,zoom:1};
-var simDays=(Date.now()-J2000)/86400000;
-var speed=1;
-var rmQ=matchMedia('(prefers-reduced-motion: reduce)');
-var paused=rmQ.matches;
-var cutaway=false, doorT=0;
-var hover=-1, hoverPin=0, pinTimer=0;
-var last=performance.now(), rafId=0, frames=0, emaMs=0;
-var bg=null, noiseTile=null;
-var planetScreen=[]; for(var i=0;i<7;i++)planetScreen.push({x:0,y:0,r:0});
-var sunScr={x:0,y:0};
-var lastDateStr='';
+// gear train: one shared module => consistent tooth size everywhere.
+const MOD = 1.5, GN = [72, 24, 48, 20];           // great wheel, second, third, escape
+const gr = GN.map(n => MOD * n / 2);              // pitch radii 54 / 18 / 36 / 15
+const RATIOS = [0, 0, 0, 1];                      // angular rate relative to escape wheel
+for (let k = 2; k >= 0; k--) RATIOS[k] = -RATIOS[k + 1] * GN[k + 1] / GN[k];
 
-function clamp(v,a,b){return v<a?a:(v>b?b:v);}
-function smooth(a,b,x){var t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);}
-function frac(x){return x-Math.floor(x);}
+/* ------------------------------------------------------------------ *
+ *  state
+ * ------------------------------------------------------------------ */
+const J2000 = Date.UTC(2000, 0, 1, 12, 0, 0);
+let epochWall = Date.now();                       // wall time the mechanism is set to
+let d0 = (epochWall - J2000) / 86400000;          // J2000 days at epoch
+let tau = 0;                                      // simulation clock, seconds
+let speed = 1;
+let paused = false;
+let yaw = 0, elev = 30 * D2R, zoom = 1;
+let coverT = 0, coverTarget = 0;                  // cutaway door 0..1
+let reduced = false;
 
-/* ----- projection (orthographic, yaw about vertical, pitch elevation) ----- */
-function P(x,y,z){
-  var xr=x*cosY-y*sinY, yr=x*sinY+y*cosY;
-  return [cx0+S*xr, cy0-S*(yr*sinP+z*cosP), yr*cosP-z*sinP];
+let lastT = null;
+let frameMs = 0;
+let hits = [];                                    // hover targets, design coords
+let pointerD = null;                              // pointer in design coords
+let dragging = false, dragDist = 0;
+let pointers = new Map();
+let pinchDist = 0;
+let pinnedKey = null;                             // touch-picked planet
+let hoverKey = null;
+
+/* ------------------------------------------------------------------ *
+ *  dom
+ * ------------------------------------------------------------------ */
+const stage   = document.getElementById('stage');
+const canvas  = document.getElementById('scene');
+const ctx     = canvas.getContext('2d');
+const tooltip = document.getElementById('tooltip');
+const btnPause = document.getElementById('btnPause');
+const btnCut   = document.getElementById('btnCut');
+const btnReset = document.getElementById('btnReset');
+const btnHelp  = document.getElementById('btnHelp');
+const btnHelpClose = document.getElementById('btnHelpClose');
+const helpEl   = document.getElementById('help');
+const speedIn  = document.getElementById('speed');
+const speedOut = document.getElementById('speedOut');
+const rmnote   = document.getElementById('rmnote');
+const statEl   = document.getElementById('stat');
+
+/* ------------------------------------------------------------------ *
+ *  small helpers
+ * ------------------------------------------------------------------ */
+const mod1 = x => ((x % 1) + 1) % 1;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const polar = (r, a) => [r * Math.cos(a), r * Math.sin(a)];
+
+function rr(c, x, y, w, h, r) {                    // rounded rect path
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
 }
-function depth(x,y,z){
-  var yr=x*sinY+y*cosY; return yr*cosP-z*sinP;
+
+// world (x,y,z; y up) -> design coords. yaw about vertical, elevation e.
+let cyaw = 1, syaw = 0, celev = 1, selev = 0;
+function updTrig() {
+  cyaw = Math.cos(yaw); syaw = Math.sin(yaw);
+  celev = Math.cos(elev); selev = Math.sin(elev);
+}
+function proj(x, y, z) {
+  const u = x * cyaw + z * syaw;
+  const w = -x * syaw + z * cyaw;
+  const v = y * celev - w * selev;
+  return [CX + u, CY - v, y * selev + w * celev];  // [sx, sy, depth]
 }
 
-/* ----- backdrop (velvet + noise + vignette), pre-rendered ----- */
-function makeNoise(){
-  if(noiseTile)return;
-  noiseTile=document.createElement('canvas');
-  noiseTile.width=noiseTile.height=140;
-  var ng=noiseTile.getContext('2d'), id=ng.createImageData(140,140),d=id.data;
-  for(var i=0;i<d.length;i+=4){
-    var v=(Math.random()*255)|0;
-    d[i]=d[i+1]=d[i+2]=v; d[i+3]=13;
+/* ------------------------------------------------------------------ *
+ *  gear train geometry — chain placement + tooth phasing (solved once)
+ * ------------------------------------------------------------------ */
+// chain: great wheel at 130 deg / r 77.2, then mesh directions 25, 0, -125 deg.
+const GC = [polar(77.2, 130 * D2R)];
+const GMES = [25 * D2R, 0, -125 * D2R];
+for (let k = 0; k < 3; k++) {
+  const d = gr[k] + gr[k + 1];
+  GC.push([GC[k][0] + d * Math.cos(GMES[k]), GC[k][1] + d * Math.sin(GMES[k])]);
+}
+// phase each wheel so a tooth of one meets a gap of the next at every mesh.
+// invariant: u_k + u_{k+1}' = 1/2 (mod 1) where u = (alpha - phi) * N / TAU.
+const GPH = [0, 0, 0, 0];
+for (let k = 0; k < 3; k++) {
+  const u = mod1((GMES[k] - GPH[k]) * GN[k] / TAU);
+  GPH[k + 1] = GMES[k] + Math.PI - (TAU / GN[k + 1]) * (0.5 - u);
+}
+// the escape wheel's ratchet teeth are asymmetric: its root gap is centred at
+// 0.775P instead of 0.5P, so rotate it back by 0.275P to keep the mesh phase.
+GPH[3] -= 0.275 * TAU / GN[3];
+
+// cached tooth outlines (local coords, tooth 0 along +x)
+function gearBodyPath(N, rp) {
+  const rt = rp + MOD * 0.95, rr_ = rp - MOD * 1.15, P = TAU / N;
+  const p = new Path2D();
+  p.moveTo(rr_ * Math.cos(-0.70 * P), rr_ * Math.sin(-0.70 * P));
+  for (let k = 0; k < N; k++) {
+    const ac = k * P;
+    p.arc(0, 0, rr_, ac - 0.70 * P, ac - 0.30 * P);          // gap at root
+    p.lineTo(rt * Math.cos(ac - 0.17 * P), rt * Math.sin(ac - 0.17 * P));
+    p.arc(0, 0, rt, ac - 0.17 * P, ac + 0.17 * P);           // tip
+    p.lineTo(rr_ * Math.cos(ac + 0.30 * P), rr_ * Math.sin(ac + 0.30 * P));
   }
-  ng.putImageData(id,0,0);
+  p.arc(0, 0, rr_, (N - 1) * P + 0.30 * P, N * P - 0.70 * P);
+  p.closePath();
+  return { path: p, rt, rr: rr_ };
 }
-function makeBackdrop(){
-  makeNoise();
-  bg=document.createElement('canvas');
-  bg.width=cv.width; bg.height=cv.height;
-  var g=bg.getContext('2d');
-  g.setTransform(dpr,0,0,dpr,0,0);
-  var rg=g.createRadialGradient(W*0.5,H*0.42,0,W*0.5,H*0.42,Math.max(W,H)*0.78);
-  rg.addColorStop(0,'#1d4529'); rg.addColorStop(0.45,'#123018'); rg.addColorStop(1,'#050f08');
-  g.fillStyle=rg; g.fillRect(0,0,W,H);
-  g.globalAlpha=0.5; g.fillStyle=g.createPattern(noiseTile,'repeat');
-  g.fillRect(0,0,W,H); g.globalAlpha=1;
-  var wg=g.createRadialGradient(cx0,cy0-S*0.2,S*0.1,cx0,cy0-S*0.2,S*1.5);
-  wg.addColorStop(0,'rgba(120,95,45,0.10)'); wg.addColorStop(1,'rgba(120,95,45,0)');
-  g.fillStyle=wg; g.fillRect(0,0,W,H);
-  var vg=g.createRadialGradient(W/2,H/2,Math.min(W,H)*0.34,W/2,H/2,Math.max(W,H)*0.74);
-  vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,0,0.55)');
-  g.fillStyle=vg; g.fillRect(0,0,W,H);
-}
-
-function layout(){
-  W=innerWidth; H=innerHeight;
-  dpr=Math.min(window.devicePixelRatio||1,2.5);
-  cv.width=Math.max(1,Math.round(W*dpr)); cv.height=Math.max(1,Math.round(H*dpr));
-  cv.style.width=W+'px'; cv.style.height=H+'px';
-  cx0=W/2; cy0=H*0.575;
-  makeBackdrop();
-}
-addEventListener('resize',layout);
-
-/* =====================================================================
-   drawing helpers
-   ===================================================================== */
-function ellipseAt(x,y,z,r){
-  var p=P(x,y,z);
-  ctx.beginPath();
-  ctx.ellipse(p[0],p[1],S*r,S*r*sinP,0,0,TAU);
-}
-function bandPath(z0,z1,r){
-  var N=26,i,th,x,y;
-  ctx.beginPath();
-  for(i=0;i<=N;i++){
-    th=Math.PI+(i/N)*Math.PI;
-    x=cx0+S*r*Math.cos(th); y=cy0-S*(r*Math.sin(th)*sinP+z1*cosP);
-    if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);
+function escapeBodyPath(N, rp) {                     // asymmetric ratchet teeth
+  const rt = rp + MOD * 1.0, rr_ = rp - MOD * 1.1, P = TAU / N;
+  const p = new Path2D();
+  const pol = (r, a) => [r * Math.cos(a), r * Math.sin(a)];
+  let m = pol(rr_, 0);
+  p.moveTo(m[0], m[1]);
+  for (let k = 0; k < N; k++) {
+    const ac = k * P;
+    // impulse face: near-radial rise from root to tip
+    let t = pol(rt, ac + 0.06 * P);
+    p.lineTo(t[0], t[1]);
+    // convex back: curve from tip down to the root
+    let q = pol(rt * 1.02, ac + 0.30 * P);
+    let e = pol(rr_, ac + 0.55 * P);
+    p.quadraticCurveTo(q[0], q[1], e[0], e[1]);
+    // root gap to the next tooth
+    p.arc(0, 0, rr_, ac + 0.55 * P, ac + P, false);
   }
-  for(i=N;i>=0;i--){
-    th=Math.PI+(i/N)*Math.PI;
-    x=cx0+S*r*Math.cos(th); y=cy0-S*(r*Math.sin(th)*sinP+z0*cosP);
-    ctx.lineTo(x,y);
+  p.closePath();
+  return { path: p, rt, rr: rr_ };
+}
+const GEAR_P = [
+  gearBodyPath(GN[0], gr[0]),
+  gearBodyPath(GN[1], gr[1]),
+  gearBodyPath(GN[2], gr[2]),
+  escapeBodyPath(GN[3], gr[3]),
+];
+
+// pendulum & anchor anchor points in movement coords (y down)
+const ESC = GC[3];                                   // escape wheel centre
+const PEND_PIV = [ESC[0], ESC[1] - 36];              // pendulum suspension
+const ROD_LEN = 102;
+const ANCH_PIV = [ESC[0], ESC[1] - 24];              // pallet arbor
+const PAL_R = gr[3] + MOD * 1.0 + 0.6;
+
+// movement bounding box (for centring inside the window)
+const MB = (() => {
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  const add = (x, y) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+                          y0 = Math.min(y0, y); y1 = Math.max(y1, y); };
+  for (let k = 0; k < 4; k++) {
+    add(GC[k][0] - GEAR_P[k].rt, GC[k][1] - GEAR_P[k].rt);
+    add(GC[k][0] + GEAR_P[k].rt, GC[k][1] + GEAR_P[k].rt);
   }
-  ctx.closePath();
-}
-function nearArc(z,r){
-  var N=26,i,th;
-  ctx.beginPath();
-  for(i=0;i<=N;i++){
-    th=Math.PI+(i/N)*Math.PI;
-    var x=cx0+S*r*Math.cos(th), y=cy0-S*(r*Math.sin(th)*sinP+z*cosP);
-    if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);
+  add(ANCH_PIV[0] - 12, ANCH_PIV[1] - 15);           // anchor + crutch
+  add(PEND_PIV[0] - 10, PEND_PIV[1] - 8);            // suspension bracket
+  add(ESC[0] - ROD_LEN * Math.sin(PEND_AMP) - 14, PEND_PIV[1] + ROD_LEN + 20); // bob + nut
+  add(ESC[0] + ROD_LEN * Math.sin(PEND_AMP) + 14, PEND_PIV[1] + ROD_LEN + 20);
+  return { x0, x1, y0, y1, w: x1 - x0, h: y1 - y0,
+           ox: -(x0 + x1) / 2, oy: -(y0 + y1) / 2 };
+})();
+const WIN_W = MB.w + 26, WIN_H = MB.h + 26;          // aperture size (natural units)
+const WIN_A = 0,        WIN_Y = -220;                // window centre on drum surface
+const DIAL_A = -44 * D2R, DIAL_Y = -252, DIAL_R = 32;
+
+/* ------------------------------------------------------------------ *
+ *  velvet backdrop (noise tile generated once, no external assets)
+ * ------------------------------------------------------------------ */
+const noiseTile = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const id = g.createImageData(128, 128);
+  for (let i = 0; i < id.data.length; i += 4) {
+    const v = 200 + Math.random() * 55;
+    id.data[i] = id.data[i + 1] = id.data[i + 2] = v;
+    id.data[i + 3] = Math.random() * 15;
   }
-}
-function brassGradX(x0,x1){
-  var g=ctx.createLinearGradient(x0,0,x1,0);
-  g.addColorStop(0,'#4a3312'); g.addColorStop(0.18,'#8a5f26');
-  g.addColorStop(0.38,'#d9b46a'); g.addColorStop(0.47,'#f0d9a0');
-  g.addColorStop(0.56,'#d9b46a'); g.addColorStop(0.80,'#8a5f26');
-  g.addColorStop(1,'#3d2a0e');
-  return g;
-}
+  g.putImageData(id, 0, 0);
+  return c;
+})();
+let noisePat = null;
 
-/* ----- gear outline in local (plate) space ----- */
-function gearOutline(cx,cy,N,rp,rot){
-  var m=2*rp/N, tipR=rp+m*0.95, rootR=rp-m*1.15, p=TAU/N, th=0.16*p, rh=0.30*p;
-  var i,a;
-  ctx.beginPath();
-  for(i=0;i<N;i++){
-    a=rot+i*p;
-    ctx.arc(cx,cy,rootR,a-p+rh,a-rh);
-    ctx.lineTo(cx+tipR*Math.cos(a-th),cy+tipR*Math.sin(a-th));
-    ctx.arc(cx,cy,tipR,a-th,a+th);
-    ctx.lineTo(cx+rootR*Math.cos(a+rh),cy+rootR*Math.sin(a+rh));
-  }
-  ctx.closePath();
+/* ------------------------------------------------------------------ *
+ *  sizing
+ * ------------------------------------------------------------------ */
+let cw = 0, chh = 0, dpr = 1, S = 1, ox = 0, oy = 0;
+const ZX = CX, ZY = 460;              // zoom pivot (design coords, visual centre)
+function designToCss(x, y) {
+  return [ox + S * (ZX + zoom * (x - ZX)), oy + S * (ZY + zoom * (y - ZY))];
 }
-function windowsPath(cx,cy,rIn,rOut,K,sw){
-  var k,a0,a1;
-  for(k=0;k<K;k++){
-    a0=k*TAU/K+sw/2; a1=(k+1)*TAU/K-sw/2;
-    ctx.moveTo(cx+rOut*Math.cos(a0),cy+rOut*Math.sin(a0));
-    ctx.arc(cx,cy,rOut,a0,a1);
-    ctx.arc(cx,cy,rIn,a1,a0,true);
-    ctx.closePath();
-  }
+function resize() {
+  cw = stage.clientWidth; chh = stage.clientHeight;
+  if (cw === 0 || chh === 0) return;
+  dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  canvas.width = Math.round(cw * dpr);
+  canvas.height = Math.round(chh * dpr);
+  S = Math.min(cw / DW, chh / DH);
+  ox = (cw - DW * S) / 2;
+  oy = (chh - DH * S) / 2;
+  noisePat = ctx.createPattern(noiseTile, 'repeat');
+  // setting canvas.width clears it; repaint at once so the scene is never
+  // left blank (matters when rAF is paused, e.g. a backgrounded window)
+  updTrig();
+  render();
 }
-function drawWheel(cx,cy,N,rp,rot,style){
-  var m=2*rp/N, rootR=rp-m*1.15;
-  var big=rp>0.06;
-  var K=big?(N>34?5:4):0, sw=big?Math.min(0.5,0.030/rp):0;
-  var rIn=rp*0.30, rOut=rootR-m*1.7;
-  var g=ctx.createLinearGradient(cx-rp,cy-rp,cx+rp,cy+rp);
-  if(style==='steel'){g.addColorStop(0,'#d8dee4');g.addColorStop(0.5,'#9aa4ad');g.addColorStop(1,'#5a636c');}
-  else{g.addColorStop(0,'#f0d9a0');g.addColorStop(0.55,'#c99b4e');g.addColorStop(1,'#8a5f26');}
-  gearOutline(cx,cy,N,rp,rot);
-  if(big&&rOut>rIn+0.01)windowsPath(cx,cy,rIn,rOut,K,sw);
-  ctx.fillStyle=g; ctx.fill('evenodd');
-  ctx.lineWidth=0.0035; ctx.strokeStyle='rgba(40,26,8,0.85)'; ctx.stroke();
-  /* hub + arbor */
-  ctx.beginPath(); ctx.arc(cx,cy,Math.max(0.014,rp*0.16),0,TAU);
-  ctx.fillStyle=style==='steel'?'#7d868f':'#a8843e'; ctx.fill();
-  ctx.lineWidth=0.003; ctx.strokeStyle='rgba(40,26,8,0.8)'; ctx.stroke();
-  ctx.beginPath(); ctx.arc(cx,cy,0.006,0,TAU); ctx.fillStyle='#241a08'; ctx.fill();
+new ResizeObserver(resize).observe(stage);
+window.addEventListener('resize', resize);
+
+/* ------------------------------------------------------------------ *
+ *  simulation clock — one clock for everything
+ * ------------------------------------------------------------------ */
+function escapeTheta() {                    // escape wheel angle, stepped per beat
+  const b = tau / BEAT, n = Math.floor(b), f = b - n;
+  let adv = 0;
+  const w0 = 0.62, w1 = 0.95;               // unlock + jump window inside the beat
+  if (f > w0) { const x = Math.min(1, (f - w0) / (w1 - w0)); adv = x * x * (3 - 2 * x); }
+  return (n + adv) * (TAU / GN[3]);
 }
-/* escape wheel with riven (saw) teeth */
-function drawEscape(cx,cy,N,rp,rot){
-  var m=2*rp/N, tipR=rp+m*1.05, rootR=rp-m*1.25, p=TAU/N, i,a;
-  ctx.beginPath();
-  for(i=0;i<N;i++){
-    a=rot+i*p;
-    ctx.arc(cx,cy,rootR,a,a+0.55*p);
-    ctx.quadraticCurveTo(
-      cx+(rootR+m*0.5)*Math.cos(a+0.62*p), cy+(rootR+m*0.5)*Math.sin(a+0.62*p),
-      cx+tipR*Math.cos(a+0.78*p), cy+tipR*Math.sin(a+0.78*p));
-    ctx.quadraticCurveTo(
-      cx+(rp*0.9)*Math.cos(a+0.95*p), cy+(rp*0.9)*Math.sin(a+0.95*p),
-      cx+rootR*Math.cos(a+p), cy+rootR*Math.sin(a+p));
-  }
-  ctx.closePath();
-  windowsPath(cx,cy,rp*0.26,rootR-m*1.9,4,0.30);
-  var g=ctx.createLinearGradient(cx-rp,cy-rp,cx+rp,cy+rp);
-  g.addColorStop(0,'#d8dee4');g.addColorStop(0.5,'#9aa4ad');g.addColorStop(1,'#5a636c');
-  ctx.fillStyle=g; ctx.fill('evenodd');
-  ctx.lineWidth=0.0032; ctx.strokeStyle='rgba(30,34,40,0.9)'; ctx.stroke();
-  ctx.beginPath(); ctx.arc(cx,cy,0.012,0,TAU);
-  ctx.fillStyle='#7d868f'; ctx.fill();
-  ctx.lineWidth=0.003; ctx.strokeStyle='rgba(30,34,40,0.8)'; ctx.stroke();
+function pendAngle() { return PEND_AMP * Math.sin(Math.PI * tau / BEAT); }
+function planetLon(p) {
+  return (p.L0 + p.rate * (d0 + tau * K_DAYS)) * D2R;   // radians, prograde
 }
 
-/* text drawn in plate space without mirroring */
-function plateText(u,v,str,worldSize,color){
-  var F=Math.abs(dUx)||1;
-  var ax=P0x+u*dUx+v*dVx, ay=P0y+u*dUy+v*dVy;
-  ctx.save();
-  ctx.transform(dUx/F,dUy/F,-dVx/F,-dVy/F,ax,ay);
-  ctx.font=Math.round(worldSize*F)+'px Georgia, serif';
-  ctx.textAlign='center'; ctx.textBaseline='middle';
-  ctx.fillStyle=color; ctx.fillText(str,0,0);
-  ctx.restore();
-}
-
-/* =====================================================================
-   the movement (gear train + escapement + pendulum), plate-local space
-   ===================================================================== */
-var dUx=1,dUy=0,dVx=0,dVy=-1,P0x=0,P0y=0;
-
-function drawMovement(b,c){
-  /* angles from the stepped beat count: whole train inches forward */
-  var thGW=-TAU*c/480;
-  var thA1=(A1a+Math.PI-Math.PI/P1.N)-(GW.N/P1.N)*(thGW-A1a);
-  var thW2=thA1;
-  var thE =(A2a+Math.PI-Math.PI/P2.N)-(W2.N/P2.N)*(thW2-A2a);
-  var psi=PEND_AMP*Math.cos(Math.PI*b);       // pendulum angle
-  var psiA=0.5*psi;                            // anchor rocks with it
-
-  /* plate plane -> screen affine */
-  var O=P(0,PLATE_Y,PLATE_CZ);
-  var UX=P(1,PLATE_Y,PLATE_CZ), VX=P(0,PLATE_Y,PLATE_CZ+1);
-  P0x=O[0];P0y=O[1];dUx=UX[0]-O[0];dUy=UX[1]-O[1];dVx=VX[0]-O[0];dVy=VX[1]-O[1];
-
-  ctx.save();
-  ctx.transform(dUx,dUy,dVx,dVy,P0x,P0y);
-
-  /* --- plate --- */
-  var pg=ctx.createLinearGradient(-PLATE_U,-PLATE_V,PLATE_U,PLATE_V);
-  pg.addColorStop(0,'#8a6a34'); pg.addColorStop(0.5,'#6e5228'); pg.addColorStop(1,'#523c1c');
-  ctx.beginPath();
-  ctx.moveTo(-PLATE_U+0.02,-PLATE_V);
-  ctx.lineTo(PLATE_U-0.02,-PLATE_V); ctx.quadraticCurveTo(PLATE_U,-PLATE_V,PLATE_U,-PLATE_V+0.02);
-  ctx.lineTo(PLATE_U,PLATE_V-0.02); ctx.quadraticCurveTo(PLATE_U,PLATE_V,PLATE_U-0.02,PLATE_V);
-  ctx.lineTo(-PLATE_U+0.02,PLATE_V); ctx.quadraticCurveTo(-PLATE_U,PLATE_V,-PLATE_U,PLATE_V-0.02);
-  ctx.lineTo(-PLATE_U,-PLATE_V+0.02); ctx.quadraticCurveTo(-PLATE_U,-PLATE_V,-PLATE_U+0.02,-PLATE_V);
-  ctx.closePath();
-  ctx.fillStyle=pg; ctx.fill();
-  ctx.lineWidth=0.004; ctx.strokeStyle='rgba(20,12,4,0.8)'; ctx.stroke();
-  /* engraved border */
-  ctx.beginPath();
-  ctx.moveTo(-PLATE_U+0.03,-PLATE_V+0.024); ctx.lineTo(PLATE_U-0.03,-PLATE_V+0.024);
-  ctx.lineTo(PLATE_U-0.03,PLATE_V-0.024); ctx.lineTo(-PLATE_U+0.03,PLATE_V-0.024);
-  ctx.closePath();
-  ctx.lineWidth=0.0035; ctx.strokeStyle='rgba(0,0,0,0.4)'; ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(-PLATE_U+0.032,-PLATE_V+0.028); ctx.lineTo(PLATE_U-0.032,-PLATE_V+0.028);
-  ctx.lineTo(PLATE_U-0.032,PLATE_V-0.020); ctx.lineTo(-PLATE_U+0.032,PLATE_V-0.020);
-  ctx.closePath();
-  ctx.strokeStyle='rgba(255,230,170,0.14)'; ctx.stroke();
-  /* corner screws */
-  var sx,sy,sa;
-  for(sx=0;sx<2;sx++)for(sy=0;sy<2;sy++){
-    var ux=(sx?1:-1)*(PLATE_U-0.035), vy=(sy?1:-1)*(PLATE_V-0.032);
-    sa=(sx*2+sy)*0.7+0.4;
-    ctx.beginPath(); ctx.arc(ux,vy,0.013,0,TAU);
-    var sg=ctx.createRadialGradient(ux-0.004,vy-0.004,0.001,ux,vy,0.014);
-    sg.addColorStop(0,'#cfd6dc'); sg.addColorStop(1,'#5f6870');
-    ctx.fillStyle=sg; ctx.fill();
-    ctx.lineWidth=0.0025; ctx.strokeStyle='rgba(20,22,26,0.9)'; ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(ux-0.009*Math.cos(sa),vy-0.009*Math.sin(sa));
-    ctx.lineTo(ux+0.009*Math.cos(sa),vy+0.009*Math.sin(sa));
-    ctx.lineWidth=0.0035; ctx.strokeStyle='rgba(20,22,26,0.85)'; ctx.stroke();
-  }
-  /* warm pool of light on the plate */
-  var lg=ctx.createRadialGradient(0,0.02,0.02,0,0.02,0.46);
-  lg.addColorStop(0,'rgba(255,220,150,0.10)'); lg.addColorStop(1,'rgba(255,220,150,0)');
-  ctx.fillStyle=lg; ctx.fillRect(-PLATE_U,-PLATE_V,PLATE_U*2,PLATE_V*2);
-
-  /* --- mainspring barrel behind the great wheel --- */
-  ctx.beginPath(); ctx.arc(GW.x,GW.y,0.098,0,TAU);
-  var bg2=ctx.createRadialGradient(GW.x-0.03,GW.y+0.03,0.01,GW.x,GW.y,0.10);
-  bg2.addColorStop(0,'#6e5228'); bg2.addColorStop(1,'#3d2c12');
-  ctx.fillStyle=bg2; ctx.fill();
-  ctx.lineWidth=0.0035; ctx.strokeStyle='rgba(20,12,4,0.85)'; ctx.stroke();
-  ctx.beginPath(); ctx.arc(GW.x,GW.y,0.080,0,TAU);
-  ctx.lineWidth=0.0025; ctx.strokeStyle='rgba(0,0,0,0.35)'; ctx.stroke();
-
-  /* --- gear train --- */
-  drawWheel(GW.x,GW.y,GW.N,GW.rp,thGW,'brass');
-  drawWheel(A1.x,A1.y,W2.N,W2.rp,thW2,'brass');
-  drawWheel(A1.x,A1.y,P1.N,P1.rp,thW2,'brass');       /* pinion on arbor 1 */
-  drawEscape(ESC.x,ESC.y,EW.N,EW.rp,thE);
-  drawWheel(ESC.x,ESC.y,P2.N,P2.rp,thE,'brass');      /* escape pinion */
-
-  /* --- anchor (pallets) over the escape wheel --- */
-  var tipR=EW.rp+(2*EW.rp/EW.N)*1.05;                 // escape wheel tip radius
-  var wcy=ESC.y-PIV.y;                                 // wheel centre, pivot-relative
-  var pa=62*D2R;                                       // pallet span angle
-  var palL={x:-tipR*Math.sin(pa), y:wcy+tipR*Math.cos(pa)};
-  var palR={x: tipR*Math.sin(pa), y:wcy+tipR*Math.cos(pa)};
-  ctx.save();
-  ctx.translate(PIV.x,PIV.y); ctx.rotate(psiA);
-  ctx.lineWidth=0.011; ctx.lineCap='round';
-  ctx.strokeStyle='#46587a';
-  ctx.beginPath();
-  ctx.moveTo(0,0); ctx.quadraticCurveTo(palL.x*0.5,palL.y*0.30,palL.x,palL.y);
-  ctx.moveTo(0,0); ctx.quadraticCurveTo( palR.x*0.5, palR.y*0.30, palR.x, palR.y);
-  ctx.stroke();
-  ctx.lineWidth=0.004; ctx.strokeStyle='rgba(160,180,210,0.5)';
-  ctx.beginPath();
-  ctx.moveTo(0,-0.003); ctx.quadraticCurveTo(palL.x*0.5,palL.y*0.30-0.004,palL.x,palL.y-0.003);
-  ctx.moveTo(0,-0.003); ctx.quadraticCurveTo( palR.x*0.5, palR.y*0.30-0.004, palR.x, palR.y-0.003);
-  ctx.stroke();
-  /* ruby pallets */
-  var pr;
-  for(pr of [palL,palR]){
-    ctx.save(); ctx.translate(pr.x,pr.y); ctx.rotate(pr.x<0?0.55:-0.55);
-    ctx.fillStyle='#8a1f2b'; ctx.fillRect(-0.011,-0.005,0.022,0.010);
-    ctx.fillStyle='rgba(255,120,130,0.55)'; ctx.fillRect(-0.011,-0.005,0.022,0.003);
+/* ------------------------------------------------------------------ *
+ *  drawing — backdrop & drum
+ * ------------------------------------------------------------------ */
+function drawBackdrop() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const g = ctx.createRadialGradient(cw * 0.5, chh * 0.36, 40,
+                                     cw * 0.5, chh * 0.42, Math.max(cw, chh) * 0.78);
+  g.addColorStop(0, '#17422f');
+  g.addColorStop(0.55, '#0b2318');
+  g.addColorStop(1, '#04100a');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, cw, chh);
+  if (noisePat) {
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = noisePat;
+    ctx.fillRect(0, 0, cw, chh);
     ctx.restore();
   }
-  /* pivot boss */
-  ctx.beginPath(); ctx.arc(0,0,0.013,0,TAU);
-  ctx.fillStyle='#5d6a84'; ctx.fill();
-  ctx.lineWidth=0.003; ctx.strokeStyle='rgba(15,18,26,0.9)'; ctx.stroke();
-  ctx.restore();
-
-  /* --- jewels at the arbors --- */
-  var jew;
-  for(jew of [[GW.x,GW.y],[A1.x,A1.y],[ESC.x,ESC.y]]){
-    ctx.beginPath(); ctx.arc(jew[0],jew[1],0.0105,0,TAU);
-    ctx.fillStyle='#d9b46a'; ctx.fill();
-    ctx.lineWidth=0.0025; ctx.strokeStyle='rgba(40,26,8,0.8)'; ctx.stroke();
-    ctx.beginPath(); ctx.arc(jew[0],jew[1],0.0055,0,TAU);
-    ctx.fillStyle='#a32330'; ctx.fill();
-    ctx.beginPath(); ctx.arc(jew[0]-0.0018,jew[1]-0.0018,0.0016,0,TAU);
-    ctx.fillStyle='rgba(255,170,170,0.9)'; ctx.fill();
-  }
-
-  /* --- pendulum: suspension cock, rod, bob, rating nut --- */
-  ctx.fillStyle='#7a5c28';
-  ctx.fillRect(PIV.x-0.015,PIV.y+0.006,0.030,0.016);
-  ctx.lineWidth=0.003; ctx.strokeStyle='rgba(20,12,4,0.8)';
-  ctx.strokeRect(PIV.x-0.015,PIV.y+0.006,0.030,0.016);
-  var bx=PIV.x+PEND_L*Math.sin(psi), by=PIV.y-PEND_L*Math.cos(psi);
-  var tx=PIV.x+(PEND_L+0.030)*Math.sin(psi), ty=PIV.y-(PEND_L+0.030)*Math.cos(psi);
-  ctx.lineCap='round';
-  ctx.beginPath(); ctx.moveTo(PIV.x,PIV.y-0.012); ctx.lineTo(tx,ty);
-  ctx.lineWidth=0.0065; ctx.strokeStyle='#8f979e'; ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(PIV.x-0.0012,PIV.y-0.012); ctx.lineTo(tx-0.0012,ty);
-  ctx.lineWidth=0.0022; ctx.strokeStyle='rgba(230,238,244,0.75)'; ctx.stroke();
-  /* bob */
-  var bgd=ctx.createRadialGradient(bx-0.018,by+0.018,0.004,bx,by,BOB_R*1.15);
-  bgd.addColorStop(0,'#f7e7b8'); bgd.addColorStop(0.55,'#c99b4e'); bgd.addColorStop(1,'#6e4c1c');
-  ctx.beginPath(); ctx.arc(bx,by,BOB_R,0,TAU);
-  ctx.fillStyle=bgd; ctx.fill();
-  ctx.lineWidth=0.0035; ctx.strokeStyle='rgba(35,22,6,0.9)'; ctx.stroke();
-  ctx.beginPath(); ctx.arc(bx,by,BOB_R*0.72,0,TAU);
-  ctx.lineWidth=0.0022; ctx.strokeStyle='rgba(60,40,12,0.55)'; ctx.stroke();
-  ctx.beginPath(); ctx.arc(bx,by,0.006,0,TAU); ctx.fillStyle='#3d2a0e'; ctx.fill();
-  /* rating nut */
-  var nx=PIV.x+(PEND_L+0.040)*Math.sin(psi), ny=PIV.y-(PEND_L+0.040)*Math.cos(psi);
-  ctx.beginPath(); ctx.arc(nx,ny,0.0085,0,TAU);
-  ctx.fillStyle='#a8843e'; ctx.fill();
-  ctx.lineWidth=0.0025; ctx.strokeStyle='rgba(35,22,6,0.9)'; ctx.stroke();
-
-  /* maker's plate, engraved (upper right — revealed when the view is tipped down) */
-  plateText(0.235,0.152,'CLOCKWORK ORRERY · LONDINI',0.017,'rgba(255,235,180,0.16)');
-  plateText(0.235,0.150,'CLOCKWORK ORRERY · LONDINI',0.017,'rgba(30,18,4,0.65)');
-
-  ctx.restore();
-  return {psi:psi};
+  const v = ctx.createRadialGradient(cw * 0.5, chh * 0.45, Math.min(cw, chh) * 0.34,
+                                     cw * 0.5, chh * 0.5, Math.max(cw, chh) * 0.72);
+  v.addColorStop(0, 'rgba(0,0,0,0)');
+  v.addColorStop(1, 'rgba(0,0,0,0.55)');
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, cw, chh);
 }
 
-/* ----- cavity + hole outline ----- */
-function holePoly(infl){
-  var pts=[],i,t,a,z;
-  function add(aa,zz){var p=P(DRUM_R*Math.cos(aa),DRUM_R*Math.sin(aa),zz);pts.push(p);}
-  var n=10;
-  for(i=0;i<=n;i++){a=HOLE_A0+(HOLE_A1-HOLE_A0)*i/n;add(a,HOLE_Z0-(infl||0));}
-  for(i=1;i<=4;i++){z=HOLE_Z0+(HOLE_ZS-HOLE_Z0)*i/4;add(HOLE_A1,z);}
-  for(i=1;i<24;i++){t=i/24;a=HOLE_A1+(HOLE_A0-HOLE_A1)*t;z=HOLE_ZS+HOLE_ARCH*Math.sin(Math.PI*t)+(infl||0)*0;add(a,z+(infl||0));}
-  for(i=3;i>=1;i--){z=HOLE_Z0+(HOLE_ZS-HOLE_Z0)*i/4;add(HOLE_A0,z);}
-  return pts;
-}
-function tracePoly(pts){
-  ctx.beginPath();
-  for(var i=0;i<pts.length;i++){if(i)ctx.lineTo(pts[i][0],pts[i][1]);else ctx.moveTo(pts[i][0],pts[i][1]);}
-  ctx.closePath();
-}
-function doorPoly(zOff){
-  var pts=[],i,t,a,z;
-  function add(aa,zz){var p=P(DOOR_R*Math.cos(aa),DOOR_R*Math.sin(aa),zz+zOff);pts.push(p);}
-  var n=12;
-  for(i=0;i<=n;i++){a=DOOR_A0+(DOOR_A1-DOOR_A0)*i/n;add(a,DOOR_Z0);}
-  for(i=1;i<=4;i++){z=DOOR_Z0+(DOOR_ZS-DOOR_Z0)*i/4;add(DOOR_A1,z);}
-  for(i=1;i<26;i++){t=i/26;a=DOOR_A1+(DOOR_A0-DOOR_A1)*t;z=DOOR_ZS+DOOR_ARCH*Math.sin(Math.PI*t);add(a,z);}
-  for(i=3;i>=1;i--){z=DOOR_Z0+(DOOR_ZS-DOOR_Z0)*i/4;add(DOOR_A0,z);}
-  return pts;
-}
-/* circle on the door's tangent plane (for the glazing / keyhole) */
-function tangentCircle(c,r,n){
-  var pts=[],i,t;
-  for(i=0;i<(n||26);i++){
-    t=i/(n||26)*TAU;
-    var x=c[0]+r*Math.cos(t), y=c[1], z=c[2]+r*Math.sin(t);
-    pts.push(P(x,y,z));
-  }
-  return pts;
+function brassStroke(c, w) {
+  c.strokeStyle = BRASS_DK; c.lineWidth = w;
 }
 
-/* =====================================================================
-   the orrery proper
-   ===================================================================== */
-function drawContactShadow(){
-  var p=P(0,0,0);
+function drawDrum() {
+  const yTopC = CY - Y_TOP * celev;          // screen y of top-face centre
+  const yBotC = CY - Y_BOT * celev;
+  const ry = RB * selev;
+
+  // contact shadow on the velvet
   ctx.save();
-  ctx.translate(p[0],p[1]+S*0.015);
-  ctx.scale(1,0.42);
-  var g=ctx.createRadialGradient(0,0,S*0.1,0,0,S*0.95);
-  g.addColorStop(0,'rgba(0,0,0,0.55)'); g.addColorStop(0.7,'rgba(0,0,0,0.30)');
-  g.addColorStop(1,'rgba(0,0,0,0)');
-  ctx.beginPath(); ctx.arc(0,0,S*0.95,0,TAU);
-  ctx.fillStyle=g; ctx.fill();
-  ctx.restore();
-}
-
-function drawPlinth(){
-  bandPath(PLINTH_Z0,PLINTH_Z1,PLINTH_R);
-  var g=ctx.createLinearGradient(cx0-S*PLINTH_R,0,cx0+S*PLINTH_R,0);
-  g.addColorStop(0,'#101216'); g.addColorStop(0.35,'#2e3238');
-  g.addColorStop(0.5,'#3a3f46'); g.addColorStop(0.72,'#22252a'); g.addColorStop(1,'#0c0e11');
-  ctx.fillStyle=g; ctx.fill();
-  /* fluting on the screen-near half (follows the yaw) */
-  ctx.lineWidth=1;
-  for(var a=Math.PI+cam.yaw;a<TAU+cam.yaw;a+=7*D2R){
-    var p1=P(PLINTH_R*Math.cos(a),PLINTH_R*Math.sin(a),PLINTH_Z0+0.008);
-    var p2=P(PLINTH_R*Math.cos(a),PLINTH_R*Math.sin(a),PLINTH_Z1-0.008);
-    ctx.strokeStyle='rgba(0,0,0,0.35)';
-    ctx.beginPath(); ctx.moveTo(p1[0],p1[1]); ctx.lineTo(p2[0],p2[1]); ctx.stroke();
-    ctx.strokeStyle='rgba(255,255,255,0.05)';
-    ctx.beginPath(); ctx.moveTo(p1[0]+1,p1[1]); ctx.lineTo(p2[0]+1,p2[1]); ctx.stroke();
-  }
-  /* top */
-  ellipseAt(0,0,PLINTH_Z1,PLINTH_R);
-  var g2=ctx.createRadialGradient(cx0,cy0-S*PLINTH_Z1*cosP,S*0.2,cx0,cy0-S*PLINTH_Z1*cosP,S*PLINTH_R);
-  g2.addColorStop(0,'#2c3036'); g2.addColorStop(1,'#171a1e');
-  ctx.fillStyle=g2; ctx.fill();
-  ctx.lineWidth=1.4;
-  ctx.strokeStyle='rgba(201,155,78,0.55)';
-  ctx.stroke();
-  /* ambient occlusion where drum meets plinth */
-  ellipseAt(0,0,PLINTH_Z1+0.001,DRUM_R+0.028);
-  ctx.lineWidth=S*0.030; ctx.strokeStyle='rgba(0,0,0,0.30)'; ctx.stroke();
-}
-
-function drawDrumBody(){
-  bandPath(DRUM_Z0,DRUM_Z1,DRUM_R);
-  ctx.fillStyle=brassGradX(cx0-S*DRUM_R,cx0+S*DRUM_R);
+  const shY = yBotC + ry * 0.55;
+  const sg = ctx.createRadialGradient(CX, shY, 10, CX, shY, RB * 1.3);
+  sg.addColorStop(0, 'rgba(0,0,0,0.55)');
+  sg.addColorStop(0.6, 'rgba(0,0,0,0.30)');
+  sg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = sg;
+  ctx.beginPath();
+  ctx.ellipse(CX, shY, RB * 1.3, ry * 0.62 + 18, 0, 0, TAU);
   ctx.fill();
-  /* engraved beads */
-  nearArc(DRUM_Z0+0.028,DRUM_R+0.001);
-  ctx.lineWidth=1.6; ctx.strokeStyle='rgba(30,18,4,0.55)'; ctx.stroke();
-  nearArc(DRUM_Z0+0.036,DRUM_R+0.001);
-  ctx.lineWidth=1; ctx.strokeStyle='rgba(255,235,180,0.20)'; ctx.stroke();
-  nearArc(DRUM_Z1-0.045,DRUM_R+0.001);
-  ctx.lineWidth=1.6; ctx.strokeStyle='rgba(30,18,4,0.55)'; ctx.stroke();
-  nearArc(DRUM_Z1-0.037,DRUM_R+0.001);
-  ctx.lineWidth=1; ctx.strokeStyle='rgba(255,235,180,0.20)'; ctx.stroke();
-}
-
-function drawInterior(b,c,visA){
-  var hole=holePoly(0);
-  ctx.save();
-  tracePoly(hole); ctx.clip();
-  /* cavity */
-  var ys=1e9,ye=-1e9;
-  for(var i=0;i<hole.length;i++){if(hole[i][1]<ys)ys=hole[i][1];if(hole[i][1]>ye)ye=hole[i][1];}
-  var cg=ctx.createLinearGradient(0,ys,0,ye);
-  cg.addColorStop(0,'#191009'); cg.addColorStop(0.5,'#0d0805'); cg.addColorStop(1,'#070403');
-  ctx.globalAlpha=visA;
-  ctx.fillStyle=cg; ctx.fillRect(cx0-S*0.7,ys-2,S*1.4,ye-ys+4);
-  drawMovement(b,c);
-  /* inner shadow lip */
-  tracePoly(hole);
-  ctx.lineWidth=S*0.05; ctx.strokeStyle='rgba(0,0,0,0.30)'; ctx.stroke();
-  tracePoly(hole);
-  ctx.lineWidth=S*0.016; ctx.strokeStyle='rgba(0,0,0,0.55)'; ctx.stroke();
-  /* cut edge catches the light */
-  tracePoly(hole);
-  ctx.lineWidth=1.6; ctx.strokeStyle='rgba(240,217,160,0.4)'; ctx.stroke();
   ctx.restore();
-}
 
-function drawDoor(visA){
-  var e=doorT*doorT*(3-2*doorT);
-  var zOff=-0.42*e;
-  var door=doorPoly(zOff);
-  var glaz=tangentCircle(GLAZ_C,GLAZ_R,26);
-  /* keyhole escutcheon */
-  var keyPts=tangentCircle([0,-DOOR_R,KEY_Z],0.016,18);
-  ctx.save();
-  ctx.globalAlpha=visA;
-  /* clip to drum band so the door sinks into the plinth */
-  bandPath(DRUM_Z0-0.002,DRUM_Z1,DRUM_R+0.004);
-  ctx.clip();
-  /* door plate with glazing hole (evenodd) */
+  // cylinder side
   ctx.beginPath();
-  var i;
-  for(i=0;i<door.length;i++){if(i)ctx.lineTo(door[i][0],door[i][1]);else ctx.moveTo(door[i][0],door[i][1]);}
+  ctx.moveTo(CX - RB, yTopC);
+  ctx.ellipse(CX, yTopC, RB, ry, 0, Math.PI, 0, true);   // top rim, front half L->R
+  ctx.lineTo(CX + RB, yBotC);
+  ctx.ellipse(CX, yBotC, RB, ry, 0, 0, Math.PI, false);  // bottom rim, front half R->L
   ctx.closePath();
-  for(i=0;i<glaz.length;i++){if(i)ctx.lineTo(glaz[i][0],glaz[i][1]);else ctx.moveTo(glaz[i][0],glaz[i][1]);}
-  ctx.closePath();
-  var dg=ctx.createLinearGradient(cx0-S*0.5,0,cx0+S*0.5,0);
-  dg.addColorStop(0,'#5f4318'); dg.addColorStop(0.35,'#b98d45');
-  dg.addColorStop(0.5,'#d9b46a'); dg.addColorStop(0.75,'#a3762e'); dg.addColorStop(1,'#4a3312');
-  ctx.fillStyle=dg; ctx.fill('evenodd');
-  /* engraved border on the door */
-  var mid=[0,0];for(i=0;i<door.length;i++){mid[0]+=door[i][0];mid[1]+=door[i][1];}
-  mid[0]/=door.length; mid[1]/=door.length;
-  ctx.beginPath();
-  for(i=0;i<door.length;i++){
-    var x=mid[0]+(door[i][0]-mid[0])*0.90, y=mid[1]+(door[i][1]-mid[1])*0.90;
-    if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);
-  }
-  ctx.closePath();
-  ctx.lineWidth=1.3; ctx.strokeStyle='rgba(30,18,4,0.6)'; ctx.stroke();
-  ctx.beginPath();
-  for(i=0;i<door.length;i++){
-    var x2=mid[0]+(door[i][0]-mid[0])*0.90, y2=mid[1]+(door[i][1]-mid[1])*0.90+1.2;
-    if(i)ctx.lineTo(x2,y2);else ctx.moveTo(x2,y2);
-  }
-  ctx.closePath();
-  ctx.lineWidth=1; ctx.strokeStyle='rgba(255,235,180,0.18)'; ctx.stroke();
-  /* keyhole */
-  tracePoly(keyPts);
-  ctx.fillStyle='#8a6a30'; ctx.fill();
-  ctx.lineWidth=1; ctx.strokeStyle='rgba(30,18,4,0.7)'; ctx.stroke();
-  var kc=P(0,-DOOR_R-0.002,KEY_Z);
-  ctx.beginPath(); ctx.arc(kc[0],kc[1],S*0.006,0,TAU);
-  ctx.fillStyle='#120a04'; ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(kc[0]-S*0.004,kc[1]+S*0.002);
-  ctx.lineTo(kc[0]+S*0.004,kc[1]+S*0.002);
-  ctx.lineTo(kc[0]+S*0.0022,kc[1]+S*0.014);
-  ctx.lineTo(kc[0]-S*0.0022,kc[1]+S*0.014);
-  ctx.closePath(); ctx.fill();
-  /* glazing: tint + rim + specular (hole already punched in the plate) */
-  tracePoly(glaz);
-  ctx.fillStyle='rgba(170,205,235,0.10)'; ctx.fill();
-  ctx.lineWidth=1.4; ctx.strokeStyle='rgba(20,12,4,0.75)'; ctx.stroke();
-  var g0=glaz[0],g1=glaz[7];
-  ctx.beginPath();
-  ctx.moveTo(g0[0]+(g1[0]-g0[0])*0.15,g0[1]+(g1[1]-g0[1])*0.15-S*0.012);
-  ctx.quadraticCurveTo((g0[0]+g1[0])/2,Math.min(g0[1],g1[1])-S*0.02,
-                       g1[0]-(g1[0]-g0[0])*0.1,g1[1]-(g1[1]-g0[1])*0.1-S*0.010);
-  ctx.lineWidth=2; ctx.strokeStyle='rgba(235,245,255,0.30)'; ctx.stroke();
-  ctx.restore();
-}
+  const side = ctx.createLinearGradient(CX - RB, 0, CX + RB, 0);
+  side.addColorStop(0.00, '#101215');
+  side.addColorStop(0.30, '#22262b');
+  side.addColorStop(0.50, '#31353c');
+  side.addColorStop(0.72, '#22262b');
+  side.addColorStop(1.00, '#101215');
+  ctx.fillStyle = side;
+  ctx.fill();
+  const shade = ctx.createLinearGradient(0, yTopC, 0, yBotC + ry);
+  shade.addColorStop(0, 'rgba(0,0,0,0)');
+  shade.addColorStop(1, 'rgba(0,0,0,0.42)');
+  ctx.fillStyle = shade;
+  ctx.fill();
 
-function drawDial(){
-  /* ivory top */
-  ellipseAt(0,0,DIAL_Z,DRUM_R);
-  var g=ctx.createRadialGradient(cx0-S*0.15,cy0-S*DIAL_Z*cosP-S*0.10,S*0.05,
-                                 cx0,cy0-S*DIAL_Z*cosP,S*DRUM_R);
-  g.addColorStop(0,'#f8f1de'); g.addColorStop(0.6,'#eee2c6'); g.addColorStop(1,'#d3c5a4');
-  ctx.fillStyle=g; ctx.fill();
-  /* engraved fine circles flanking each orbit */
-  ctx.lineWidth=1;
-  for(var i=0;i<PLANETS.length;i++){
-    var r=PLANETS[i].r;
-    ctx.strokeStyle='rgba(122,106,74,0.42)';
-    ellipseAt(0,0,DIAL_Z+0.001,r-0.014); ctx.stroke();
-    ellipseAt(0,0,DIAL_Z+0.001,r+0.014); ctx.stroke();
+  // engraved brass bands around the side (front halves)
+  for (const by of [-150, -296]) {
+    const byC = CY - by * celev;
+    ctx.beginPath();
+    ctx.ellipse(CX, byC, RB, ry, 0, 0, Math.PI);
+    ctx.strokeStyle = 'rgba(201,162,75,0.5)'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(CX, byC + 2.2, RB, ry, 0, 0.12, Math.PI - 0.12);
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 1; ctx.stroke();
   }
-  /* degree ticks */
-  var a,r1,r2,p1,p2;
-  for(var k=0;k<72;k++){
-    a=k*5*D2R; r1=(k%6===0)?0.575:0.588; r2=0.601;
-    p1=P(r1*Math.cos(a),r1*Math.sin(a),DIAL_Z+0.001);
-    p2=P(r2*Math.cos(a),r2*Math.sin(a),DIAL_Z+0.001);
-    ctx.beginPath(); ctx.moveTo(p1[0],p1[1]); ctx.lineTo(p2[0],p2[1]);
-    ctx.lineWidth=(k%6===0)?1.6:1;
-    ctx.strokeStyle=(k%6===0)?'rgba(90,74,48,0.8)':'rgba(122,106,74,0.55)';
+  // bottom rim
+  ctx.beginPath();
+  ctx.ellipse(CX, yBotC, RB, ry, 0, 0, Math.PI);
+  ctx.strokeStyle = BRASS_DK; ctx.lineWidth = 2.4; ctx.stroke();
+
+  // top face
+  ctx.beginPath();
+  ctx.ellipse(CX, yTopC, RB, ry, 0, 0, TAU);
+  const top = ctx.createLinearGradient(CX - RB, yTopC - ry, CX + RB, yTopC + ry);
+  top.addColorStop(0, '#2b2f35');
+  top.addColorStop(0.45, '#3a3f47');
+  top.addColorStop(0.55, '#34383f');
+  top.addColorStop(1, '#1c1f23');
+  ctx.fillStyle = top;
+  ctx.fill();
+  ctx.strokeStyle = BRASS; ctx.lineWidth = 2.6; ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(CX, yTopC, RB - 4, Math.max(ry - 4 * selev, 2), 0, 0, TAU);
+  ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1; ctx.stroke();
+
+  // rim index ticks (rotate with yaw); the orbit tracks themselves float at arm height
+  ctx.strokeStyle = 'rgba(240,215,153,0.28)';
+  for (let i = 0; i < 36; i++) {
+    const b = i * 10 * D2R - yaw;
+    const p1 = [CX + 218 * Math.cos(b), yTopC + 218 * selev * Math.sin(b)];
+    const p2 = [CX + (i % 3 === 0 ? 226 : 223) * Math.cos(b),
+                yTopC + (i % 3 === 0 ? 226 : 223) * selev * Math.sin(b)];
+    ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]);
+    ctx.lineWidth = i % 3 === 0 ? 1.6 : 0.8;
     ctx.stroke();
   }
-  /* outer engraved band */
-  ctx.strokeStyle='rgba(122,106,74,0.5)'; ctx.lineWidth=1;
-  ellipseAt(0,0,DIAL_Z+0.001,0.575); ctx.stroke();
-  /* brass orbit rings (raised) */
-  for(i=0;i<PLANETS.length;i++){
-    var rr=PLANETS[i].r;
-    ellipseAt(0,0,DIAL_Z+0.004,rr);
-    ctx.lineWidth=Math.max(1.2,S*0.0052);
-    ctx.strokeStyle='rgba(138,95,38,0.95)'; ctx.stroke();
-    ellipseAt(0,0,DIAL_Z+0.006,rr);
-    ctx.lineWidth=Math.max(0.8,S*0.0026);
-    ctx.strokeStyle='rgba(240,217,160,0.75)'; ctx.stroke();
-  }
-  /* centre rosette + column shadow */
-  ellipseAt(0,0,DIAL_Z+0.001,0.075);
-  ctx.lineWidth=1; ctx.strokeStyle='rgba(122,106,74,0.5)'; ctx.stroke();
-  ellipseAt(0,0,DIAL_Z+0.002,0.052);
-  ctx.fillStyle='rgba(60,45,20,0.25)'; ctx.fill();
-  /* planet shadows on the dial */
-  for(i=0;i<PLANETS.length;i++){
-    var pl=PLANETS[i], lam=planetAngle(i);
-    var sx2=(pl.r+pl.size*0.4)*Math.cos(lam), sy2=(pl.r+pl.size*0.4)*Math.sin(lam);
-    var sp=P(sx2,sy2,DIAL_Z+0.002);
-    ctx.save();
-    ctx.translate(sp[0],sp[1]); ctx.scale(1,0.55);
-    var sg=ctx.createRadialGradient(0,0,0,0,0,pl.size*S*1.5);
-    sg.addColorStop(0,'rgba(25,17,6,0.30)'); sg.addColorStop(1,'rgba(25,17,6,0)');
-    ctx.beginPath(); ctx.arc(0,0,pl.size*S*1.5,0,TAU);
-    ctx.fillStyle=sg; ctx.fill();
-    ctx.restore();
-  }
-  /* brass rim */
-  ellipseAt(0,0,DIAL_Z,DRUM_R);
-  ctx.lineWidth=Math.max(2,S*0.014);
-  ctx.strokeStyle=brassGradX(cx0-S*DRUM_R,cx0+S*DRUM_R); ctx.stroke();
-  ellipseAt(0,0,DIAL_Z,DRUM_R-0.008);
-  ctx.lineWidth=1; ctx.strokeStyle='rgba(30,18,4,0.5)'; ctx.stroke();
-}
 
-function planetAngle(i){
-  var p=PLANETS[i];
-  return (p.L0+p.rate*simDays)*D2R;
-}
-function moonAngle(){
-  return (MOON.L0+MOON.rate*simDays)*D2R;
-}
-
-function drawColumn(){
-  /* base collar */
-  bandPath(DIAL_Z,DIAL_Z+0.030,0.055);
-  ctx.fillStyle=brassGradX(cx0-S*0.06,cx0+S*0.06); ctx.fill();
-  ellipseAt(0,0,DIAL_Z+0.030,0.055);
-  ctx.fillStyle='#d9b46a'; ctx.fill();
-  ctx.lineWidth=1; ctx.strokeStyle='rgba(30,18,4,0.6)'; ctx.stroke();
-  /* shaft */
-  bandPath(DIAL_Z+0.030,COL_TOP,0.024);
-  var g=ctx.createLinearGradient(cx0-S*0.024,0,cx0+S*0.024,0);
-  g.addColorStop(0,'#6e4c1c'); g.addColorStop(0.45,'#e8cd8f'); g.addColorStop(0.6,'#d9b46a'); g.addColorStop(1,'#5f4318');
-  ctx.fillStyle=g; ctx.fill();
-  /* arm collars */
-  for(var i=0;i<6;i++){
-    var z=ARM_Z0+i*ARM_DZ;
-    bandPath(z-0.008,z+0.008,0.040);
-    ctx.fillStyle='#b98d45'; ctx.fill();
-    ellipseAt(0,0,z+0.008,0.040);
-    ctx.fillStyle='#e8cd8f'; ctx.fill();
-    ctx.lineWidth=0.8; ctx.strokeStyle='rgba(30,18,4,0.5)'; ctx.stroke();
-  }
-  /* capital + neck */
-  bandPath(COL_TOP,COL_TOP+0.018,0.038);
-  ctx.fillStyle='#c9a558'; ctx.fill();
-  ellipseAt(0,0,COL_TOP+0.018,0.038);
-  ctx.fillStyle='#e8cd8f'; ctx.fill();
-  ctx.lineWidth=1; ctx.strokeStyle='rgba(30,18,4,0.55)'; ctx.stroke();
-  bandPath(COL_TOP+0.018,SUN_Z-SUN_R*0.4,0.010);
-  ctx.fillStyle='#a8843e'; ctx.fill();
-}
-
-function drawSun(b){
-  var p=P(0,0,SUN_Z); sunScr.x=p[0]; sunScr.y=p[1];
-  var pulse=0.85+0.15*Math.abs(Math.cos(Math.PI*b));
-  var gr=S*0.185*(0.96+0.04*pulse);
-  var g=ctx.createRadialGradient(p[0],p[1],S*0.02,p[0],p[1],gr);
-  g.addColorStop(0,'rgba(255,214,110,'+(0.34*pulse)+')');
-  g.addColorStop(0.55,'rgba(255,190,80,0.12)');
-  g.addColorStop(1,'rgba(255,180,60,0)');
-  ctx.beginPath(); ctx.arc(p[0],p[1],gr,0,TAU);
-  ctx.fillStyle=g; ctx.fill();
-  var r=S*SUN_R;
-  var sg=ctx.createRadialGradient(p[0]-r*0.35,p[1]-r*0.4,r*0.1,p[0],p[1],r*1.15);
-  sg.addColorStop(0,'#fffdf0'); sg.addColorStop(0.4,'#ffe9a0');
-  sg.addColorStop(0.75,'#f5b942'); sg.addColorStop(1,'#d97e1f');
-  ctx.beginPath(); ctx.arc(p[0],p[1],r,0,TAU);
-  ctx.fillStyle=sg; ctx.fill();
-  ctx.lineWidth=1; ctx.strokeStyle='rgba(160,90,20,0.55)'; ctx.stroke();
-}
-
-function sphereAt(sx,sy,r,cols,lx,ly){
-  var g=ctx.createRadialGradient(sx+lx*r*0.45,sy+ly*r*0.45-r*0.1,r*0.08,sx,sy,r*1.18);
-  g.addColorStop(0,cols[0]); g.addColorStop(0.52,cols[1]); g.addColorStop(1,cols[2]);
-  ctx.beginPath(); ctx.arc(sx,sy,r,0,TAU);
-  ctx.fillStyle=g; ctx.fill();
-}
-
-function drawArmPlanet(i){
-  var pl=PLANETS[i], lam=planetAngle(i), z=ARM_Z0+i*ARM_DZ;
-  var c=Math.cos(lam), s2=Math.sin(lam);
-  var p1=P(0.040*c,0.040*s2,z);
-  var p2=P((pl.r-0.004)*c,(pl.r-0.004)*s2,z);
-  /* arm rod: dark under-stroke + brass + bevel */
-  ctx.lineCap='round';
-  ctx.beginPath(); ctx.moveTo(p1[0],p1[1]); ctx.lineTo(p2[0],p2[1]);
-  ctx.lineWidth=Math.max(1.6,S*0.0105); ctx.strokeStyle='#57390f'; ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(p1[0],p1[1]-0.6); ctx.lineTo(p2[0],p2[1]-0.6);
-  ctx.lineWidth=Math.max(1,S*0.006); ctx.strokeStyle='#d9b46a'; ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(p1[0],p1[1]-1.4); ctx.lineTo(p2[0],p2[1]-1.4);
-  ctx.lineWidth=0.8; ctx.strokeStyle='rgba(255,240,200,0.5)'; ctx.stroke();
-  /* pin + sphere */
-  var zs=z+0.030;
-  var pin1=P(pl.r*c,pl.r*s2,z), pin2=P(pl.r*c,pl.r*s2,zs);
-  ctx.beginPath(); ctx.moveTo(pin1[0],pin1[1]); ctx.lineTo(pin2[0],pin2[1]);
-  ctx.lineWidth=Math.max(1.2,S*0.006); ctx.strokeStyle='#8a6a30'; ctx.stroke();
-  var sp=P(pl.r*c,pl.r*s2,zs);
-  var r=Math.max(2.2,pl.size*S);
-  planetScreen[i].x=sp[0]; planetScreen[i].y=sp[1]; planetScreen[i].r=r;
-  var dx=sunScr.x-sp[0], dy=sunScr.y-sp[1], dl=Math.hypot(dx,dy)||1;
-  /* Saturn: ring behind */
-  if(pl.name==='Saturn'){
-    ctx.save();
+  // column base collars on the top face
+  for (const [cr, lw] of [[24, 2], [15, 1.4]]) {
     ctx.beginPath();
-    ctx.ellipse(sp[0],sp[1],S*0.088,S*0.088*sinP,0,Math.PI,TAU);
-    ctx.lineWidth=Math.max(1.5,S*0.020); ctx.strokeStyle='rgba(201,179,132,0.9)'; ctx.stroke();
-    ctx.lineWidth=1; ctx.strokeStyle='rgba(60,42,16,0.5)';
-    ctx.beginPath(); ctx.ellipse(sp[0],sp[1],S*0.068,S*0.068*sinP,0,Math.PI,TAU); ctx.stroke();
-    ctx.restore();
+    ctx.ellipse(CX, yTopC - 2, cr, cr * selev, 0, 0, TAU);
+    ctx.strokeStyle = BRASS_DK; ctx.lineWidth = lw; ctx.stroke();
   }
-  sphereAt(sp[0],sp[1],r,pl.col,dx/dl,dy/dl);
-  if(pl.name==='Earth'){
-    ctx.save();
-    ctx.beginPath(); ctx.arc(sp[0],sp[1],r,0,TAU); ctx.clip();
-    ctx.fillStyle='rgba(74,122,79,0.6)';
-    ctx.beginPath(); ctx.ellipse(sp[0]-r*0.3,sp[1]-r*0.15,r*0.42,r*0.30,0.5,0,TAU); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(sp[0]+r*0.35,sp[1]+r*0.35,r*0.30,r*0.22,-0.4,0,TAU); ctx.fill();
-    ctx.fillStyle='rgba(240,248,255,0.55)';
-    ctx.beginPath(); ctx.ellipse(sp[0],sp[1]-r*0.82,r*0.42,r*0.18,0,0,TAU); ctx.fill();
-    ctx.restore();
-  }
-  if(pl.name==='Jupiter'){
-    ctx.save();
-    ctx.beginPath(); ctx.arc(sp[0],sp[1],r,0,TAU); ctx.clip();
-    ctx.fillStyle='rgba(154,106,66,0.55)';
-    ctx.beginPath(); ctx.ellipse(sp[0],sp[1]-r*0.38,r*1.05,r*0.14,0,0,TAU); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(sp[0],sp[1]+r*0.08,r*1.05,r*0.17,0,0,TAU); ctx.fill();
-    ctx.fillStyle='rgba(185,138,90,0.6)';
-    ctx.beginPath(); ctx.ellipse(sp[0],sp[1]+r*0.52,r*1.05,r*0.12,0,0,TAU); ctx.fill();
-    ctx.fillStyle='rgba(176,88,56,0.8)';
-    ctx.beginPath(); ctx.ellipse(sp[0]+r*0.3,sp[1]+r*0.22,r*0.17,r*0.10,0,0,TAU); ctx.fill();
-    ctx.restore();
-  }
-  if(pl.name==='Saturn'){
-    ctx.save();
-    ctx.beginPath();
-    ctx.ellipse(sp[0],sp[1],S*0.088,S*0.088*sinP,0,0,Math.PI);
-    ctx.lineWidth=Math.max(1.5,S*0.020); ctx.strokeStyle='rgba(216,194,148,0.95)'; ctx.stroke();
-    ctx.lineWidth=1; ctx.strokeStyle='rgba(60,42,16,0.5)';
-    ctx.beginPath(); ctx.ellipse(sp[0],sp[1],S*0.068,S*0.068*sinP,0,0,Math.PI); ctx.stroke();
-    ctx.restore();
-  }
-  /* terminator: subtle shade away from the sun */
+}
+
+/* ------------------------------------------------------------------ *
+ *  drawing — movement window (gear train, escapement, pendulum)
+ * ------------------------------------------------------------------ */
+function surfPoint(alpha, y) {
+  // point on drum surface at world angle alpha, height y -> design coords + matrix
+  const ph = alpha + yaw;
+  const p = proj(RB * Math.sin(alpha), y, RB * Math.cos(alpha));
+  return { x: p[0], y: p[1], vis: Math.cos(ph),
+           a: Math.cos(ph), b: Math.sin(ph) * selev, d: celev / Math.cos(E_REF) };
+}
+
+function drawGear(k, ang) {
+  const gp = GEAR_P[k], rp = gr[k];
   ctx.save();
-  ctx.beginPath(); ctx.arc(sp[0],sp[1],r,0,TAU); ctx.clip();
-  var tg=ctx.createRadialGradient(sp[0]+dx/dl*r*0.7,sp[1]+dy/dl*r*0.7,r*0.2,
-                                  sp[0]-dx/dl*r*0.9,sp[1]-dy/dl*r*0.9,r*1.7);
-  tg.addColorStop(0,'rgba(0,0,0,0)'); tg.addColorStop(1,'rgba(10,6,2,0.42)');
-  ctx.fillStyle=tg; ctx.fillRect(sp[0]-r,sp[1]-r,r*2,r*2);
+  ctx.translate(GC[k][0], GC[k][1]);
+  // contact shadow: the wheel sits proud of the back plate
+  ctx.save();
+  ctx.translate(2.2, 3);
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.fill(gp.path);
+  ctx.restore();
+  ctx.rotate(ang);
+  // body
+  const g = ctx.createRadialGradient(-rp * 0.4, -rp * 0.4, rp * 0.1, 0, 0, gp.rt * 1.05);
+  g.addColorStop(0, k === 3 ? '#e8d49b' : '#dfc182');
+  g.addColorStop(0.55, k === 3 ? '#c9a24b' : '#c19a45');
+  g.addColorStop(1, '#7c5f28');
+  ctx.fillStyle = g;
+  ctx.fill(gp.path);
+  ctx.strokeStyle = 'rgba(40,28,8,0.85)';
+  ctx.lineWidth = 0.8;
+  ctx.stroke(gp.path);
+  // rim inner line
+  ctx.beginPath(); ctx.arc(0, 0, gp.rr - 2.2, 0, TAU);
+  ctx.strokeStyle = 'rgba(60,42,12,0.65)'; ctx.lineWidth = 1; ctx.stroke();
+  // web details
+  if (rp > 24) {
+    const nS = k === 0 ? 5 : 4;
+    ctx.fillStyle = 'rgba(21,23,26,0.92)';
+    for (let s = 0; s < nS; s++) {
+      ctx.save();
+      ctx.rotate(s * TAU / nS + 0.3);
+      ctx.beginPath();
+      const r0 = 8.5, r1 = gp.rr - 5, w0 = 4.6, w1 = 2.6;
+      ctx.moveTo(r0, -w0);
+      ctx.lineTo(r1, -w1);
+      ctx.arc(0, 0, r1, -Math.atan2(w1, r1), Math.atan2(w1, r1));
+      ctx.lineTo(r0, w0);
+      ctx.arc(0, 0, r0, Math.atan2(w0, r0), -Math.atan2(w0, r0), true);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    if (k === 0) {                       // mainspring spiral on the great wheel
+      ctx.beginPath();
+      for (let t = 0; t <= 1.001; t += 0.01) {
+        const a = t * 3.4 * TAU, rS = 9 + t * (gp.rr - 17);
+        const x = rS * Math.cos(a), y = rS * Math.sin(a);
+        t === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = 'rgba(90,70,30,0.75)'; ctx.lineWidth = 0.9; ctx.stroke();
+    }
+  } else {
+    ctx.fillStyle = 'rgba(21,23,26,0.92)';
+    for (let s = 0; s < 3; s++) {
+      const a = s * TAU / 3 + 0.5, hr = (gp.rr + 6) / 2;
+      ctx.beginPath();
+      ctx.arc(hr * Math.cos(a), hr * Math.sin(a), 2.6, 0, TAU);
+      ctx.fill();
+    }
+  }
+  // hub + arbor + jewel
+  ctx.beginPath(); ctx.arc(0, 0, 6.4, 0, TAU);
+  ctx.fillStyle = '#8a6a2f'; ctx.fill();
+  ctx.strokeStyle = 'rgba(40,28,8,0.8)'; ctx.lineWidth = 0.8; ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, 2.3, 0, TAU);
+  ctx.fillStyle = '#3d2f12'; ctx.fill();
+  ctx.beginPath(); ctx.arc(0, 0, 1.3, 0, TAU);
+  ctx.fillStyle = RUBY; ctx.fill();
   ctx.restore();
 }
 
-function drawMoon(){
-  var e=PLANETS[2], lam=planetAngle(2), z=ARM_Z0+2*ARM_DZ+0.030;
-  var ex=e.r*Math.cos(lam), ey=e.r*Math.sin(lam);
-  var ml=moonAngle();
-  var mx=ex+MOON.r*Math.cos(ml), my=ey+MOON.r*Math.sin(ml);
-  var pe=P(ex,ey,z), pm=P(mx,my,z);
-  ctx.beginPath(); ctx.moveTo(pe[0],pe[1]); ctx.lineTo(pm[0],pm[1]);
-  ctx.lineWidth=1; ctx.strokeStyle='rgba(138,106,58,0.85)'; ctx.stroke();
-  var r=Math.max(1.4,MOON.size*S);
-  planetScreen[6].x=pm[0]; planetScreen[6].y=pm[1]; planetScreen[6].r=r;
-  var dx=sunScr.x-pm[0], dy=sunScr.y-pm[1], dl=Math.hypot(dx,dy)||1;
-  sphereAt(pm[0],pm[1],r,MOON.col,dx/dl,dy/dl);
+function drawMovement(thE) {
+  const pend = pendAngle();
+  const anch = pend * 0.55;
+
+  // back plate
+  rr(ctx, -WIN_W / 2, -WIN_H / 2, WIN_W, WIN_H, 7);
+  const bp = ctx.createLinearGradient(0, -WIN_H / 2, 0, WIN_H / 2);
+  bp.addColorStop(0, '#1c1f24');
+  bp.addColorStop(1, '#121417');
+  ctx.fillStyle = bp;
+  ctx.fill();
+
+  ctx.save();
+  rr(ctx, -WIN_W / 2, -WIN_H / 2, WIN_W, WIN_H, 7);
+  ctx.clip();
+
+  ctx.save();
+  ctx.translate(MB.ox, MB.oy);
+
+  // engraved plate circles behind the wheels
+  ctx.strokeStyle = 'rgba(201,162,75,0.10)';
+  ctx.lineWidth = 1;
+  for (let k = 0; k < 4; k++) {
+    ctx.beginPath(); ctx.arc(GC[k][0], GC[k][1], GEAR_P[k].rt + 6, 0, TAU); ctx.stroke();
+  }
+
+  // pendulum (behind the wheels)
+  {
+    const bx = PEND_PIV[0] + ROD_LEN * Math.sin(pend);
+    const by = PEND_PIV[1] + ROD_LEN * Math.cos(pend);
+    // suspension bracket
+    ctx.fillStyle = '#4a3d20';
+    rr(ctx, PEND_PIV[0] - 9, PEND_PIV[1] - 8, 18, 7, 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 0.8; ctx.stroke();
+    // rod
+    ctx.beginPath();
+    ctx.moveTo(PEND_PIV[0], PEND_PIV[1]);
+    ctx.lineTo(bx, by);
+    ctx.strokeStyle = '#454d55'; ctx.lineWidth = 3.4; ctx.stroke();
+    ctx.strokeStyle = '#b8c0c8'; ctx.lineWidth = 1.4; ctx.stroke();
+    // bob
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.rotate(-pend * 0.5);
+    const bg = ctx.createRadialGradient(-4, -5, 2, 0, 0, 16);
+    bg.addColorStop(0, '#f0d799'); bg.addColorStop(0.6, '#c9a24b'); bg.addColorStop(1, '#6e5322');
+    ctx.beginPath(); ctx.ellipse(0, 0, 12.5, 15, 0, 0, TAU);
+    ctx.fillStyle = bg; ctx.fill();
+    ctx.strokeStyle = 'rgba(40,28,8,0.85)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0, 0, 8.5, 10.6, 0, 0, TAU);
+    ctx.strokeStyle = 'rgba(74,55,18,0.7)'; ctx.lineWidth = 0.8; ctx.stroke();
+    // rating nut
+    ctx.fillStyle = '#8a6a2f';
+    ctx.fillRect(-3.4, 15, 6.8, 4.4);
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.strokeRect(-3.4, 15, 6.8, 4.4);
+    ctx.restore();
+  }
+
+  // wheel train
+  drawGear(0, GPH[0] + RATIOS[0] * thE);
+  drawGear(1, GPH[1] + RATIOS[1] * thE);
+  drawGear(2, GPH[2] + RATIOS[2] * thE);
+  drawGear(3, GPH[3] + RATIOS[3] * thE);
+
+  // crutch: from pallet arbor to the pendulum rod
+  {
+    const rodXAt = y => PEND_PIV[0] + (y - PEND_PIV[1]) * Math.tan(pend);
+    const cy1 = ANCH_PIV[1] - 9;
+    ctx.beginPath();
+    ctx.moveTo(ANCH_PIV[0], ANCH_PIV[1]);
+    ctx.lineTo(rodXAt(cy1), cy1);
+    ctx.strokeStyle = STEEL_DK; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(rodXAt(cy1) - 2.4, cy1);
+    ctx.lineTo(rodXAt(cy1) - 2.4, cy1 - 4);
+    ctx.moveTo(rodXAt(cy1) + 2.4, cy1);
+    ctx.lineTo(rodXAt(cy1) + 2.4, cy1 - 4);
+    ctx.stroke();
+  }
+
+  // anchor / pallets over the escape wheel
+  {
+    ctx.save();
+    ctx.translate(ANCH_PIV[0], ANCH_PIV[1]);
+    ctx.rotate(anch);
+    const a1 = -125 * D2R, a2 = -55 * D2R;
+    const p1 = [PAL_R * Math.cos(a1), 24 + PAL_R * Math.sin(a1)];
+    const p2 = [PAL_R * Math.cos(a2), 24 + PAL_R * Math.sin(a2)];
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(p1[0], p1[1]);
+    ctx.moveTo(0, 0); ctx.lineTo(p2[0], p2[1]);
+    ctx.moveTo(0, 0); ctx.lineTo(0, -9);
+    ctx.strokeStyle = '#565f68'; ctx.lineWidth = 3.6; ctx.stroke();
+    ctx.strokeStyle = STEEL; ctx.lineWidth = 1.4; ctx.stroke();
+    // pallet faces
+    for (const [px, py, aa] of [[p1[0], p1[1], a1 + Math.PI / 2], [p2[0], p2[1], a2 + Math.PI / 2]]) {
+      ctx.save();
+      ctx.translate(px, py); ctx.rotate(aa);
+      ctx.fillStyle = '#77808a';
+      ctx.fillRect(-3.4, -1.6, 6.8, 3.2);
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 0.7;
+      ctx.strokeRect(-3.4, -1.6, 6.8, 3.2);
+      ctx.restore();
+    }
+    // arbor boss + jewel
+    ctx.beginPath(); ctx.arc(0, 0, 3.4, 0, TAU);
+    ctx.fillStyle = '#8a6a2f'; ctx.fill();
+    ctx.strokeStyle = 'rgba(40,28,8,0.8)'; ctx.lineWidth = 0.8; ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 1.2, 0, TAU);
+    ctx.fillStyle = RUBY; ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.restore(); // movement offset
+
+  // warm light inside when the door is open
+  if (coverT > 0.02) {
+    const wg = ctx.createRadialGradient(ESC[0] + MB.ox, ESC[1] + MB.oy, 4,
+                                        ESC[0] + MB.ox, ESC[1] + MB.oy, WIN_W * 0.62);
+    wg.addColorStop(0, `rgba(255,196,110,${0.13 * coverT})`);
+    wg.addColorStop(1, 'rgba(255,196,110,0)');
+    ctx.fillStyle = wg;
+    ctx.fillRect(-WIN_W / 2, -WIN_H / 2, WIN_W, WIN_H);
+  }
+
+  // inner shadow at the top of the aperture
+  const isg = ctx.createLinearGradient(0, -WIN_H / 2, 0, -WIN_H / 2 + 16);
+  isg.addColorStop(0, 'rgba(0,0,0,0.55)');
+  isg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = isg;
+  ctx.fillRect(-WIN_W / 2, -WIN_H / 2, WIN_W, 16);
+
+  // cover door (hinged left, swings open with scaleX)
+  if (coverT < 0.999) {
+    const sx = Math.max(0.045, 1 - 0.955 * coverT);
+    ctx.save();
+    ctx.translate(-WIN_W / 2, 0);
+    ctx.scale(sx, 1);
+    const dg = ctx.createLinearGradient(0, -WIN_H / 2, 0, WIN_H / 2);
+    dg.addColorStop(0, '#d8b565');
+    dg.addColorStop(0.12, '#b98f3e');
+    dg.addColorStop(0.5, '#8a6a2f');
+    dg.addColorStop(0.88, '#a5813a');
+    dg.addColorStop(1, '#6e5322');
+    rr(ctx, 0, -WIN_H / 2, WIN_W, WIN_H, 6);
+    ctx.fillStyle = dg;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(40,28,8,0.9)'; ctx.lineWidth = 1.4; ctx.stroke();
+    // bead engraving
+    rr(ctx, 7, -WIN_H / 2 + 7, WIN_W - 14, WIN_H - 14, 4);
+    ctx.strokeStyle = 'rgba(74,55,18,0.8)'; ctx.lineWidth = 1; ctx.stroke();
+    rr(ctx, 9, -WIN_H / 2 + 9, WIN_W - 18, WIN_H - 18, 3);
+    ctx.strokeStyle = 'rgba(240,215,153,0.35)'; ctx.lineWidth = 0.8; ctx.stroke();
+    // knob + keyhole
+    ctx.beginPath(); ctx.arc(WIN_W - 20, 0, 5.2, 0, TAU);
+    const kg = ctx.createRadialGradient(WIN_W - 22, -2, 1, WIN_W - 20, 0, 6);
+    kg.addColorStop(0, '#f0d799'); kg.addColorStop(1, '#6e5322');
+    ctx.fillStyle = kg; ctx.fill();
+    ctx.strokeStyle = 'rgba(40,28,8,0.8)'; ctx.lineWidth = 0.9; ctx.stroke();
+    ctx.beginPath(); ctx.arc(WIN_W - 20, -1.6, 1.7, 0, TAU);
+    ctx.fillStyle = '#2c2109'; ctx.fill();
+    ctx.fillRect(WIN_W - 21.2, -1.6, 2.4, 4.4);
+    // engraved label (squashes with the door, as paint on a hinged panel would)
+    ctx.fillStyle = 'rgba(52,38,12,0.85)';
+    ctx.font = 'italic 10px Georgia, serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('MOVEMENT · No. 7', WIN_W / 2 - 8, -WIN_H / 2 + 20);
+    // shading as it opens
+    ctx.fillStyle = `rgba(0,0,0,${0.34 * (1 - sx)})`;
+    rr(ctx, 0, -WIN_H / 2, WIN_W, WIN_H, 6);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.restore(); // clip
+
+  // bezel
+  rr(ctx, -WIN_W / 2, -WIN_H / 2, WIN_W, WIN_H, 7);
+  ctx.strokeStyle = BRASS_DK; ctx.lineWidth = 5; ctx.stroke();
+  rr(ctx, -WIN_W / 2 + 2.4, -WIN_H / 2 + 2.4, WIN_W - 4.8, WIN_H - 4.8, 5);
+  ctx.strokeStyle = 'rgba(240,215,153,0.5)'; ctx.lineWidth = 1; ctx.stroke();
+  // corner screws
+  for (const [qx, qy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const x = qx * (WIN_W / 2 - 7), y = qy * (WIN_H / 2 - 7);
+    ctx.beginPath(); ctx.arc(x, y, 2.6, 0, TAU);
+    ctx.fillStyle = '#8a6a2f'; ctx.fill();
+    ctx.strokeStyle = 'rgba(30,20,5,0.8)'; ctx.lineWidth = 0.7; ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - 1.7, y - 1.7); ctx.lineTo(x + 1.7, y + 1.7);
+    ctx.stroke();
+  }
 }
 
-function drawHoverRing(){
-  if(hover<0)return;
-  var ps=planetScreen[hover];
-  ctx.beginPath(); ctx.arc(ps.x,ps.y,ps.r+6,0,TAU);
-  ctx.lineWidth=4; ctx.strokeStyle='rgba(244,236,216,0.22)'; ctx.stroke();
-  ctx.beginPath(); ctx.arc(ps.x,ps.y,ps.r+6,0,TAU);
-  ctx.lineWidth=1.4; ctx.strokeStyle='rgba(244,236,216,0.9)'; ctx.stroke();
+function drawWindow() {
+  const s = surfPoint(WIN_A, WIN_Y);
+  if (s.vis < 0.08) return;
+  ctx.save();
+  ctx.translate(s.x, s.y);
+  ctx.transform(s.a, s.b, 0, s.d, 0, 0);
+  drawMovement(escapeTheta());
+  ctx.restore();
 }
 
-/* =====================================================================
-   frame
-   ===================================================================== */
-function draw(){
-  var t0=performance.now();
-  ctx.setTransform(dpr,0,0,dpr,0,0);
-  if(bg)ctx.drawImage(bg,0,0,W,H); else{ctx.fillStyle='#0a1f12';ctx.fillRect(0,0,W,H);}
+/* ------------------------------------------------------------------ *
+ *  drawing — sub-dial keeping real time
+ * ------------------------------------------------------------------ */
+function drawDial() {
+  const s = surfPoint(DIAL_A, DIAL_Y);
+  if (s.vis < 0.08) return;
+  ctx.save();
+  ctx.translate(s.x, s.y);
+  ctx.transform(s.a, s.b, 0, s.d, 0, 0);
 
-  cosY=Math.cos(cam.yaw); sinY=Math.sin(cam.yaw);
-  sinP=Math.sin(cam.pitch); cosP=Math.cos(cam.pitch);
-  S=Math.min(H/1.68,W/1.52)*cam.zoom;
+  // bezel + face
+  ctx.beginPath(); ctx.arc(0, 0, DIAL_R + 4, 0, TAU);
+  ctx.fillStyle = '#8a6a2f'; ctx.fill();
+  ctx.strokeStyle = 'rgba(40,28,8,0.9)'; ctx.lineWidth = 1.2; ctx.stroke();
+  const fg = ctx.createRadialGradient(-6, -8, 3, 0, 0, DIAL_R);
+  fg.addColorStop(0, '#f6eeda'); fg.addColorStop(0.75, '#ece0c2'); fg.addColorStop(1, '#d5c6a2');
+  ctx.beginPath(); ctx.arc(0, 0, DIAL_R, 0, TAU);
+  ctx.fillStyle = fg; ctx.fill();
 
-  var b=simDays*BEATS_PER_DAY;                 // continuous beats
-  var c=Math.floor(b)+smooth(0.42,0.58,frac(b)); // stepped: one escape tooth per beat
+  // ticks
+  for (let i = 0; i < 60; i++) {
+    const a = i * TAU / 60 - Math.PI / 2;
+    const maj = i % 5 === 0;
+    const r0 = DIAL_R - (maj ? 7 : 3.6), r1 = DIAL_R - 1.6;
+    ctx.beginPath();
+    ctx.moveTo(r0 * Math.cos(a), r0 * Math.sin(a));
+    ctx.lineTo(r1 * Math.cos(a), r1 * Math.sin(a));
+    ctx.strokeStyle = maj ? 'rgba(58,52,40,0.9)' : 'rgba(58,52,40,0.45)';
+    ctx.lineWidth = maj ? 1.5 : 0.7;
+    ctx.stroke();
+  }
+  ctx.beginPath(); ctx.arc(0, 0, DIAL_R - 9.5, 0, TAU);
+  ctx.strokeStyle = 'rgba(58,52,40,0.3)'; ctx.lineWidth = 0.7; ctx.stroke();
 
-  drawContactShadow();
-  drawPlinth();
-  drawDrumBody();
+  // hands — machine time (epoch wall + tau)
+  const ms = epochWall + tau * 1000;
+  const sec = (ms / 1000) % 60, min = (ms / 60000) % 60, hr = (ms / 3600000) % 12;
+  const hand = (ang, len, w, col) => {
+    ctx.save();
+    ctx.rotate(ang);
+    ctx.beginPath();
+    ctx.moveTo(-w * 2.2, 0);
+    ctx.lineTo(0, -w * 0.7);
+    ctx.lineTo(len, 0);
+    ctx.lineTo(0, w * 0.7);
+    ctx.closePath();
+    ctx.fillStyle = col; ctx.fill();
+    ctx.restore();
+  };
+  hand(hr / 12 * TAU - Math.PI / 2, DIAL_R * 0.52, 2.6, '#3a3428');
+  hand(min / 60 * TAU - Math.PI / 2, DIAL_R * 0.78, 1.8, '#3a3428');
+  hand(sec / 60 * TAU - Math.PI / 2, DIAL_R * 0.86, 0.8, '#8a3324');
+  ctx.beginPath(); ctx.arc(0, 0, 2.6, 0, TAU);
+  ctx.fillStyle = '#8a6a2f'; ctx.fill();
+  ctx.strokeStyle = 'rgba(40,28,8,0.8)'; ctx.lineWidth = 0.7; ctx.stroke();
 
-  var visA=clamp((cosY-0.05)*2.5,0,1);
-  if(visA>0.01)drawInterior(b,c,visA);
+  // glass glint
+  ctx.beginPath();
+  ctx.ellipse(-DIAL_R * 0.3, -DIAL_R * 0.38, DIAL_R * 0.52, DIAL_R * 0.3, -0.6, 0, TAU);
+  ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fill();
 
+  ctx.restore();
+  hits.push({ key: 'dial', x: s.x, y: s.y, r: DIAL_R + 6 });
+}
+
+/* ------------------------------------------------------------------ *
+ *  drawing — museum label plaque (free-standing, faces the viewer)
+ * ------------------------------------------------------------------ */
+function drawPlaque() {
+  const x = CX, y = 752, w = 292, h = 40;
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(x, y + h / 2 + 5, w * 0.55, 7, 0, 0, TAU);
+  ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fill();
+  rr(ctx, x - w / 2, y - h / 2, w, h, 5);
+  const pg = ctx.createLinearGradient(0, y - h / 2, 0, y + h / 2);
+  pg.addColorStop(0, '#f4ecd8'); pg.addColorStop(1, '#ddd0ae');
+  ctx.fillStyle = pg; ctx.fill();
+  ctx.strokeStyle = '#8a6a2f'; ctx.lineWidth = 2; ctx.stroke();
+  rr(ctx, x - w / 2 + 4, y - h / 2 + 4, w - 8, h - 8, 3);
+  ctx.strokeStyle = 'rgba(138,106,47,0.55)'; ctx.lineWidth = 0.8; ctx.stroke();
+  ctx.fillStyle = INK;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '13px Georgia, serif';
+  ctx.fillText('C L O C K W O R K   O R R E R Y', x, y - 6);
+  ctx.font = 'italic 11px Georgia, serif';
+  ctx.fillStyle = '#6d6350';
+  ctx.fillText('mean longitudes · set to today', x, y + 10);
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------------ *
+ *  drawing — orrery (rings, arms, planets, sun, column)
+ * ------------------------------------------------------------------ */
+function ringArc(R, h, front) {
+  const cy0 = CY - h * celev;
+  ctx.beginPath();
+  if (front) ctx.ellipse(CX, cy0, R, R * selev, 0, 0, Math.PI);
+  else ctx.ellipse(CX, cy0, R, R * selev, 0, Math.PI, TAU);
+  ctx.stroke();
+}
+
+function sphere(x, y, r, c1, c2, lx, ly) {
+  const g = ctx.createRadialGradient(x + lx * r * 0.45, y + ly * r * 0.45, r * 0.12, x, y, r * 1.02);
+  g.addColorStop(0, c1);
+  g.addColorStop(0.62, c1);
+  g.addColorStop(1, c2);
+  ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
+  ctx.fillStyle = g; ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 0.7; ctx.stroke();
+}
+
+function drawPlanetBody(p, x, y) {
+  const dx = CX - x, dy = CY - y;
+  const dl = Math.hypot(dx, dy) || 1;
+  const lx = dx / dl, ly = dy / dl;
+  if (p.name === 'Saturn') {
+    // rings: back half, then sphere, then front half
+    const rot = -16 * D2R;
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(rot);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, p.r * 2.25, p.r * 0.68, 0, Math.PI, TAU);
+    ctx.strokeStyle = 'rgba(214,186,120,0.85)'; ctx.lineWidth = 3.4; ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(0, 0, p.r * 1.75, p.r * 0.52, 0, Math.PI, TAU);
+    ctx.strokeStyle = 'rgba(160,130,70,0.6)'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.restore();
+  }
+  sphere(x, y, p.r, p.c1, p.c2, lx, ly);
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, p.r, 0, TAU); ctx.clip();
+  if (p.name === 'Jupiter') {
+    ctx.fillStyle = 'rgba(150,112,63,0.5)';
+    for (const [oy0, hh] of [[-0.42, 0.16], [0.02, 0.2], [0.48, 0.14]]) {
+      ctx.beginPath();
+      ctx.ellipse(x, y + oy0 * p.r, p.r * 1.05, p.r * hh, 0, 0, TAU);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(178,92,52,0.65)';
+    ctx.beginPath();
+    ctx.ellipse(x + p.r * 0.32, y + p.r * 0.28, p.r * 0.22, p.r * 0.12, 0.2, 0, TAU);
+    ctx.fill();
+  } else if (p.name === 'Earth') {
+    ctx.fillStyle = 'rgba(88,140,84,0.8)';
+    ctx.beginPath();
+    ctx.ellipse(x - p.r * 0.3, y - p.r * 0.22, p.r * 0.42, p.r * 0.26, 0.5, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(x + p.r * 0.28, y + p.r * 0.34, p.r * 0.3, p.r * 0.2, -0.4, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.beginPath();
+    ctx.ellipse(x, y - p.r * 0.78, p.r * 0.4, p.r * 0.16, 0, 0, TAU);
+    ctx.fill();
+  } else if (p.name === 'Mars') {
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.beginPath();
+    ctx.ellipse(x, y - p.r * 0.72, p.r * 0.34, p.r * 0.14, 0, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+  if (p.name === 'Saturn') {
+    const rot = -16 * D2R;
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(rot);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, p.r * 2.25, p.r * 0.68, 0, 0, Math.PI);
+    ctx.strokeStyle = 'rgba(230,203,138,0.95)'; ctx.lineWidth = 3.4; ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(0, 0, p.r * 1.75, p.r * 0.52, 0, 0, Math.PI);
+    ctx.strokeStyle = 'rgba(180,148,82,0.7)'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawArmUnit(p, x, y, depth, colX, colY) {
+  // counterweight stub + arm rod
+  const dx = x - colX, dy = y - colY;
+  const dl = Math.hypot(dx, dy) || 1;
+  const ux = dx / dl, uy = dy / dl;
+  ctx.beginPath();
+  ctx.moveTo(colX - ux * 15, colY - uy * 15);
+  ctx.lineTo(x, y);
+  ctx.strokeStyle = 'rgba(58,42,14,0.9)'; ctx.lineWidth = 3.4; ctx.stroke();
+  ctx.strokeStyle = BRASS_MID; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(colX - ux * 15, colY - uy * 15, 3.1, 0, TAU);
+  ctx.fillStyle = '#8a6a2f'; ctx.fill();
+  ctx.strokeStyle = 'rgba(40,28,8,0.7)'; ctx.lineWidth = 0.7; ctx.stroke();
+  drawPlanetBody(p, x, y);
+}
+
+function drawOrrery() {
+  hits.length = 0;
+  const thE = escapeTheta();
+
+  // collect units
+  const units = [];
+  for (const p of PLANETS) {
+    const lam = planetLon(p);
+    const phi = -lam - yaw;                 // screen phase (prograde CCW from above)
+    const x = CX + p.R * Math.cos(phi);
+    const y = CY - p.h * celev + p.R * selev * Math.sin(phi);
+    const depth = p.h * selev + p.R * Math.sin(phi) * celev;
+    units.push({ p, x, y, depth, colX: CX, colY: CY - p.h * celev });
+  }
+  // earth & moon handled together
+  const earth = units.find(u => u.p.name === 'Earth');
+  const lamM = (MOON.L0 + MOON.rate * (d0 + tau * K_DAYS)) * D2R;
+  const phiM = -lamM - yaw;
+  const moon = {
+    x: earth.x + MOON.orb * Math.cos(phiM),
+    y: earth.y + MOON.orb * selev * Math.sin(phiM),
+    depth: earth.depth + MOON.orb * Math.sin(phiM) * celev,
+    frontOfEarth: Math.sin(phiM) >= 0,
+  };
+
+  // orbit rings: back halves
+  ctx.lineWidth = 1.5;
+  for (const p of PLANETS) {
+    ctx.strokeStyle = 'rgba(122,96,44,0.55)';
+    ringArc(p.R, p.h, false);
+  }
+  // back planets & arms
+  const back = units.filter(u => u.depth < 0).sort((a, b) => a.depth - b.depth);
+  for (const u of back) {
+    if (u.p === earth && !moon.frontOfEarth) {
+      // moon behind earth
+      ctx.beginPath();
+      ctx.ellipse(earth.x, earth.y, MOON.orb, MOON.orb * selev, 0, Math.PI, TAU);
+      ctx.strokeStyle = 'rgba(200,190,160,0.3)'; ctx.lineWidth = 0.8; ctx.stroke();
+      ctx.beginPath(); ctx.arc(moon.x, moon.y, MOON.r, 0, TAU);
+      ctx.fillStyle = '#c9c2b2'; ctx.fill();
+      drawArmUnit(u.p, u.x, u.y, u.depth, u.colX, u.colY);
+    } else {
+      drawArmUnit(u.p, u.x, u.y, u.depth, u.colX, u.colY);
+    }
+  }
+
+  // column
+  {
+    const topY = CY, botY = CY - Y_TOP * celev;
+    const g = ctx.createLinearGradient(CX - 9, 0, CX + 9, 0);
+    g.addColorStop(0, '#5f4a20'); g.addColorStop(0.4, '#d8b565');
+    g.addColorStop(0.6, '#c9a24b'); g.addColorStop(1, '#4a3714');
+    ctx.beginPath();
+    ctx.moveTo(CX - 9.5, botY);
+    ctx.lineTo(CX - 6, topY + 6);
+    ctx.lineTo(CX + 6, topY + 6);
+    ctx.lineTo(CX + 9.5, botY);
+    ctx.closePath();
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = 'rgba(40,28,8,0.6)'; ctx.lineWidth = 0.8; ctx.stroke();
+    // collars at arm heights
+    for (const p of PLANETS) {
+      const y = CY - p.h * celev;
+      ctx.beginPath();
+      ctx.ellipse(CX, y, 8.6, 3, 0, 0, TAU);
+      ctx.fillStyle = '#a5813a'; ctx.fill();
+      ctx.strokeStyle = 'rgba(40,28,8,0.7)'; ctx.lineWidth = 0.7; ctx.stroke();
+    }
+  }
+
+  // sun
+  {
+    const pulse = 1 + 0.015 * Math.sin(tau * 0.8);
+    const R = 26 * pulse;
+    const gg = ctx.createRadialGradient(CX, CY, R * 0.4, CX, CY, R * 3);
+    gg.addColorStop(0, 'rgba(255,206,110,0.34)');
+    gg.addColorStop(0.5, 'rgba(255,170,70,0.10)');
+    gg.addColorStop(1, 'rgba(255,170,70,0)');
+    ctx.beginPath(); ctx.arc(CX, CY, R * 3, 0, TAU);
+    ctx.fillStyle = gg; ctx.fill();
+    const sg = ctx.createRadialGradient(CX - R * 0.25, CY - R * 0.3, R * 0.1, CX, CY, R);
+    sg.addColorStop(0, '#fff8dd');
+    sg.addColorStop(0.45, '#ffd977');
+    sg.addColorStop(0.8, '#f2a83e');
+    sg.addColorStop(1, '#c97a24');
+    ctx.beginPath(); ctx.arc(CX, CY, R, 0, TAU);
+    ctx.fillStyle = sg; ctx.fill();
+    ctx.strokeStyle = 'rgba(160,90,20,0.55)'; ctx.lineWidth = 1; ctx.stroke();
+    hits.push({ key: 'sun', x: CX, y: CY, r: R + 6 });
+  }
+
+  // front rings & planets
+  for (const p of PLANETS) {
+    ctx.strokeStyle = 'rgba(201,162,75,0.75)';
+    ringArc(p.R, p.h, true);
+  }
+  const front = units.filter(u => u.depth >= 0).sort((a, b) => a.depth - b.depth);
+  for (const u of front) {
+    if (u.p === earth && moon.frontOfEarth) {
+      ctx.beginPath();
+      ctx.ellipse(earth.x, earth.y, MOON.orb, MOON.orb * selev, 0, Math.PI, TAU);
+      ctx.strokeStyle = 'rgba(200,190,160,0.3)'; ctx.lineWidth = 0.8; ctx.stroke();
+    }
+    drawArmUnit(u.p, u.x, u.y, u.depth, u.colX, u.colY);
+    if (u.p === earth && moon.frontOfEarth) {
+      ctx.beginPath();
+      ctx.ellipse(earth.x, earth.y, MOON.orb, MOON.orb * selev, 0, 0, Math.PI);
+      ctx.strokeStyle = 'rgba(220,210,180,0.4)'; ctx.lineWidth = 0.8; ctx.stroke();
+      ctx.beginPath(); ctx.arc(moon.x, moon.y, MOON.r, 0, TAU);
+      const mg = ctx.createRadialGradient(moon.x - 1, moon.y - 1, 0.5, moon.x, moon.y, MOON.r);
+      mg.addColorStop(0, '#e8e2d4'); mg.addColorStop(1, '#8f887a');
+      ctx.fillStyle = mg; ctx.fill();
+    }
+  }
+
+  // hover targets
+  for (const u of units) hits.push({ key: u.p.name, x: u.x, y: u.y, r: Math.max(13, u.p.r + 7), p: u.p });
+  hits.push({ key: 'moon', x: moon.x, y: moon.y, r: 11, p: MOON });
+}
+
+/* ------------------------------------------------------------------ *
+ *  hover highlight + tooltip
+ * ------------------------------------------------------------------ */
+function hitTest(pd) {
+  if (!pd) return null;
+  let best = null, bestD = 1e9;
+  for (const h of hits) {
+    const d = Math.hypot(pd.x - h.x, pd.y - h.y);
+    if (d < h.r && d < bestD) { best = h; bestD = d; }
+  }
+  return best;
+}
+
+function tooltipHTML(h) {
+  if (h.key === 'sun')
+    return '<b>Sol <span class="sym">☉</span></b><br>the fixed heart of the machine' +
+           '<br><span class="dim">every wheel below turns on one clock</span>';
+  if (h.key === 'dial')
+    return '<b>The going dial</b><br>keeps the epoch&rsquo;s real time' +
+           '<br><span class="dim">one beat per second at 1&times;</span>';
+  if (h.key === 'moon')
+    return `<b>Luna <span class="sym">${MOON.sym}</span></b><br>orbital period ${MOON.per}`;
+  const p = h.p;
+  const lam = ((planetLon(p) / D2R) % 360 + 360) % 360;
+  return `<b>${p.name} <span class="sym">${p.sym}</span></b><br>` +
+         `orbital period&nbsp; ${p.per}<br>` +
+         `<span class="dim">mean longitude ${lam.toFixed(1)}° · ${K_DAYS} days/s at 1&times;</span>`;
+}
+
+let tipKey = null;
+function updateTooltip() {
+  const key = hoverKey || pinnedKey;
+  const h = key ? hits.find(q => q.key === key) : null;
+  if (!h) {
+    tooltip.classList.remove('show');
+    tipKey = null;
+    return;
+  }
+  if (tipKey !== h.key) { tooltip.innerHTML = tooltipHTML(h); tipKey = h.key; }
+  const [cssX0, cssY0] = designToCss(h.x, h.y);
+  tooltip.style.left = clamp(cssX0, 90, cw - 90) + 'px';
+  tooltip.style.top = Math.max(cssY0 - 14, 64) + 'px';
+  tooltip.classList.add('show');
+}
+
+/* ------------------------------------------------------------------ *
+ *  main render
+ * ------------------------------------------------------------------ */
+function render() {
+  const t0 = performance.now();
+  drawBackdrop();
+  updTrig();
+  ctx.setTransform(dpr * S * zoom, 0, 0, dpr * S * zoom,
+                   dpr * (ox + S * ZX * (1 - zoom)),
+                   dpr * (oy + S * ZY * (1 - zoom)));
+
+  drawDrum();
+  drawPlaque();
+  drawWindow();
   drawDial();
+  drawOrrery();
 
-  /* sorted orrery parts (painter) */
-  var items=[];
-  items.push({d:depth(0,0,(DIAL_Z+COL_TOP)/2),fn:drawColumn});
-  items.push({d:depth(0,0,SUN_Z),fn:function(){drawSun(b);}});
-  for(var i=0;i<6;i++){
-    (function(i){
-      var lam=planetAngle(i), z=ARM_Z0+i*ARM_DZ+0.030;
-      var d=depth(PLANETS[i].r*Math.cos(lam),PLANETS[i].r*Math.sin(lam),z);
-      items.push({d:d,fn:function(){drawArmPlanet(i);}});
-    })(i);
+  // hover highlight
+  const hk = hoverKey || pinnedKey;
+  if (hk) {
+    const h = hits.find(q => q.key === hk);
+    if (h) {
+      ctx.beginPath(); ctx.arc(h.x, h.y, h.r + 3, 0, TAU);
+      ctx.strokeStyle = 'rgba(241,232,210,0.75)'; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.beginPath(); ctx.arc(h.x, h.y, h.r + 6.5, 0, TAU);
+      ctx.strokeStyle = 'rgba(240,215,153,0.28)'; ctx.lineWidth = 3; ctx.stroke();
+    }
   }
-  (function(){
-    var e=PLANETS[2], lam=planetAngle(2), z=ARM_Z0+2*ARM_DZ+0.030;
-    var ml=moonAngle();
-    var mx=(e.r+MOON.r)*Math.cos(lam)*0+e.r*Math.cos(lam)+MOON.r*Math.cos(ml);
-    var my=e.r*Math.sin(lam)+MOON.r*Math.sin(ml);
-    items.push({d:depth(mx,my,z),fn:drawMoon});
-  })();
-  items.sort(function(a,b2){return b2.d-a.d;});
-  /* sun screen position is needed for planet shading before sun is drawn */
-  var sp0=P(0,0,SUN_Z); sunScr.x=sp0[0]; sunScr.y=sp0[1];
-  for(i=0;i<items.length;i++)items[i].fn();
-
-  if(visA>0.01)drawDoor(visA);
-  drawHoverRing();
   updateTooltip();
-  updateReadout(b);
 
-  var dt=performance.now()-t0;
-  emaMs=emaMs?emaMs*0.92+dt*0.08:dt;
-  frames++;
+  frameMs = frameMs * 0.9 + (performance.now() - t0) * 0.1;
 }
 
-/* =====================================================================
-   UI
-   ===================================================================== */
-var $=function(id){return document.getElementById(id);};
-var tooltip=$('tooltip'), ttName=tooltip.querySelector('.tt-name'),
-    ttPeriod=tooltip.querySelector('.tt-period'), ttDist=tooltip.querySelector('.tt-dist');
-var dateVal=$('dateVal'), stateVal=$('stateVal'), beatdot=$('beatdot'),
-    readout=$('readout'), speedEl=$('speed'), speedVal=$('speedVal'),
-    btnPause=$('btnPause'), btnCut=$('btnCut'), btnNow=$('btnNow'),
-    rmNote=$('rm-note');
-
-var MONTHS=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
-function fmtDate(){
-  var d=new Date(J2000+simDays*86400000);
-  return String(d.getUTCDate()).padStart(2,'0')+' '+MONTHS[d.getUTCMonth()]+' '+
-         d.getUTCFullYear()+' · '+
-         String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0')+' UTC';
-}
-function updateReadout(b){
-  var s=fmtDate();
-  if(s!==lastDateStr){dateVal.textContent=s;lastDateStr=s;}
-  beatdot.style.opacity=(0.35+0.65*Math.abs(Math.cos(Math.PI*b))).toFixed(2);
-  var st=paused?'paused':'running · '+speed+'×';
-  if(stateVal.textContent!==st)stateVal.textContent=st;
-}
-function setPaused(v){
-  paused=v;
-  btnPause.textContent=v?'Run':'Pause';
-  btnPause.setAttribute('aria-pressed',v?'true':'false');
-  if(!v)rmNote.hidden=true;
-}
-function setCutaway(v){
-  cutaway=v;
-  btnCut.setAttribute('aria-pressed',v?'true':'false');
-  if(rmQ.matches)doorT=v?1:0;
-}
-function resetNow(){
-  simDays=(Date.now()-J2000)/86400000;
-  readout.classList.add('flash');
-  setTimeout(function(){readout.classList.remove('flash');},650);
-}
-function setSpeed(v){
-  speed=clamp(Math.round(v),1,120);
-  speedEl.value=speed;
-  speedEl.setAttribute('aria-valuetext',speed+'x');
-  speedVal.textContent=speed+'×';
-}
-
-btnPause.addEventListener('click',function(){setPaused(!paused);});
-btnCut.addEventListener('click',function(){setCutaway(!cutaway);});
-btnNow.addEventListener('click',resetNow);
-speedEl.addEventListener('input',function(){setSpeed(+speedEl.value);});
-
-/* ----- tooltip ----- */
-function bodyFor(i){
-  if(i===6)return {name:MOON.name,period:MOON.period+' days',dist:'around Earth',moon:true};
-  var p=PLANETS[i];
-  return {name:p.name,period:p.period.toFixed(2)+' days',dist:p.au.toFixed(3)+' AU from the Sun'};
-}
-function updateTooltip(){
-  var show=hover;
-  if(show<0&&performance.now()<hoverPin)show=6; /* keep pin target */
-  if(show>=0){
-    var b=bodyFor(show), ps=planetScreen[show];
-    if(ttName.textContent!==b.name){
-      ttName.textContent=b.name;
-      ttPeriod.innerHTML='<b>orbital period</b> — '+b.period;
-      ttDist.innerHTML=b.moon?'<b>around</b> — Earth':'<b>mean distance</b> — '+b.dist;
-    }
-    var x=clamp(ps.x,90,W-90), y=ps.y-ps.r-14;
-    var below=false;
-    if(y<110){y=ps.y+ps.r+14;below=true;}
-    tooltip.style.left=x+'px'; tooltip.style.top=y+'px';
-    tooltip.style.transform=below?'translate(-50%,0)':'translate(-50%,-100%)';
-    if(tooltip.hidden){tooltip.hidden=false;requestAnimationFrame(function(){tooltip.classList.add('show');});}
-    cv.classList.add('over-planet');
-  }else{
-    if(!tooltip.hidden){tooltip.classList.remove('show');tooltip.hidden=true;}
-    cv.classList.remove('over-planet');
+/* ------------------------------------------------------------------ *
+ *  loop
+ * ------------------------------------------------------------------ */
+let lastStat = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (cw === 0) { resize(); if (cw === 0) return; }
+  const dt = lastT == null ? 0 : Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+  if (!paused && !document.hidden) tau += dt * speed;
+  if (reduced) coverT = coverTarget;
+  else coverT += (coverTarget - coverT) * Math.min(1, dt * 7);
+  if (Math.abs(coverT - coverTarget) < 0.002) coverT = coverTarget;
+  render();
+  // status readout, throttled to ~4 Hz
+  if (now - lastStat > 250) {
+    lastStat = now;
+    statEl.textContent = 'T+' + (tau * K_DAYS).toFixed(1) + ' d · ' +
+                         frameMs.toFixed(1) + ' ms/frame';
   }
 }
 
-/* ----- pointer interaction ----- */
-var ptrs=new Map(), dragging=false, moved=0, lastPinch=0;
-function pinchDist(){
-  var v=[]; ptrs.forEach(function(p){v.push(p);});
-  return Math.hypot(v[0].x-v[1].x,v[0].y-v[1].y);
+/* ------------------------------------------------------------------ *
+ *  input — pointer (drag / tap / pinch), wheel, keyboard
+ * ------------------------------------------------------------------ */
+function toDesign(cx, cyy) {
+  const rect = canvas.getBoundingClientRect();
+  const px = (cx - rect.left - ox) / S, py = (cyy - rect.top - oy) / S;
+  return { x: ZX + (px - ZX) / zoom, y: ZY + (py - ZY) / zoom };
 }
-cv.addEventListener('pointerdown',function(e){
-  cv.setPointerCapture(e.pointerId);
-  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(ptrs.size===1){dragging=true;moved=0;cv.classList.add('dragging');}
-  if(ptrs.size===2)lastPinch=pinchDist();
+
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1) {
+    dragging = true; dragDist = 0;
+    canvas.classList.add('dragging');
+  } else if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+  }
+  pointerD = toDesign(e.clientX, e.clientY);
 });
-cv.addEventListener('pointermove',function(e){
-  if(ptrs.has(e.pointerId)){
-    var p=ptrs.get(e.pointerId);
-    var dx=e.clientX-p.x, dy=e.clientY-p.y;
-    p.x=e.clientX; p.y=e.clientY;
-    if(ptrs.size===1&&dragging){
-      moved+=Math.abs(dx)+Math.abs(dy);
-      cam.yaw+=dx*0.0062;
-      cam.pitch=clamp(cam.pitch+dy*0.0045,0.12,1.25);
-      hover=-1;
-    }else if(ptrs.size===2){
-      var d=pinchDist();
-      if(lastPinch>0)cam.zoom=clamp(cam.zoom*d/lastPinch,0.55,2.4);
-      lastPinch=d;
-    }
-  }else if(e.pointerType==='mouse'){
-    hitTest(e.clientX,e.clientY);
+
+canvas.addEventListener('pointermove', e => {
+  const pt = pointers.get(e.pointerId);
+  pointerD = toDesign(e.clientX, e.clientY);
+  if (pt) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinchDist > 0) zoom = clamp(zoom * d / pinchDist, ZOOM_MIN, ZOOM_MAX);
+    pinchDist = d;
+    dragDist = 1e9;                       // a pinch is never a tap
+    return;
+  }
+  if (dragging && pt && pointers.size === 1) {
+    const dx = e.clientX - pt.x, dy = e.clientY - pt.y;
+    dragDist += Math.hypot(dx, dy);
+    yaw += dx * 0.005;
+    elev = clamp(elev + dy * 0.004, ELEV_MIN, ELEV_MAX);
   }
 });
-function endPtr(e){
-  if(ptrs.has(e.pointerId)){
-    ptrs.delete(e.pointerId);
-    if(ptrs.size<2)lastPinch=0;
-    if(ptrs.size===0){
-      cv.classList.remove('dragging');
-      if(dragging&&moved<6&&e.pointerType!=='mouse'){
-        hitTest(e.clientX,e.clientY);
-        if(hover>=0){hoverPin=performance.now()+3500;}
-      }
-      dragging=false;
+
+function endPointer(e) {
+  const wasDrag = dragging;
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinchDist = 0;
+  if (pointers.size === 0) {
+    dragging = false;
+    canvas.classList.remove('dragging');
+    if (wasDrag && dragDist < 6) {
+      // tap: pick a planet (touch-friendly), or unpin. Mouse users rely on hover.
+      const h = hitTest(toDesign(e.clientX, e.clientY));
+      if (e.pointerType === 'mouse') pinnedKey = null;
+      else if (h && (h.key === pinnedKey)) pinnedKey = null;
+      else if (h) pinnedKey = h.key;
+      else pinnedKey = null;
     }
   }
 }
-cv.addEventListener('pointerup',endPtr);
-cv.addEventListener('pointercancel',endPtr);
-cv.addEventListener('pointerleave',function(e){if(!dragging)hover=-1;});
-cv.addEventListener('contextmenu',function(e){e.preventDefault();});
-cv.addEventListener('wheel',function(e){
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); dragging = false; canvas.classList.remove('dragging'); });
+canvas.addEventListener('pointerleave', () => { if (!dragging) pointerD = null; });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+canvas.addEventListener('wheel', e => {
   e.preventDefault();
-  cam.zoom=clamp(cam.zoom*Math.exp(-e.deltaY*0.0011),0.55,2.4);
-},{passive:false});
+  const f = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.036 : 0.0012));
+  zoom = clamp(zoom * f, ZOOM_MIN, ZOOM_MAX);
+}, { passive: false });
 
-function hitTest(x,y){
-  var best=-1,bd=1e9;
-  for(var i=0;i<7;i++){
-    var ps=planetScreen[i];
-    var d=Math.hypot(ps.x-x,ps.y-y);
-    var rad=Math.max(14,ps.r+7);
-    if(d<rad&&d<bd){bd=d;best=i;}
-  }
-  hover=best;
+// hover state each frame (planets move under a still pointer)
+setInterval(() => {
+  if (dragging) { hoverKey = null; return; }
+  const h = hitTest(pointerD);
+  hoverKey = h ? h.key : null;
+  canvas.classList.toggle('pointing', !!h || !!pinnedKey);
+}, 60);
+
+function togglePause() {
+  paused = !paused;
+  btnPause.textContent = paused ? 'Play' : 'Pause';
+  btnPause.setAttribute('aria-pressed', String(paused));
+}
+function toggleCut() {
+  coverTarget = coverTarget > 0.5 ? 0 : 1;
+  btnCut.setAttribute('aria-pressed', String(coverTarget > 0.5));
+}
+function resetNow() {
+  epochWall = Date.now();
+  d0 = (epochWall - J2000) / 86400000;
+  tau = 0;
+  yaw = 0; elev = 30 * D2R; zoom = 1;
+  speed = 1; speedIn.value = '1'; speedOut.textContent = '1×';
+}
+function toggleHelp(force) {
+  const show = force != null ? force : helpEl.hidden;
+  helpEl.hidden = !show;
+  btnHelp.setAttribute('aria-expanded', String(show));
 }
 
-/* ----- keyboard ----- */
-addEventListener('keydown',function(e){
-  var t=e.target, tag=t&&t.tagName;
-  if(tag==='INPUT'||tag==='BUTTON'||tag==='TEXTAREA'||tag==='SELECT'){
-    if(t===speedEl&&(e.key===' '||e.key.indexOf('Arrow')===0))return; // native slider
-    if(tag==='BUTTON'&&(e.key===' '||e.key==='Enter'))return;          // native button
+btnPause.addEventListener('click', togglePause);
+btnCut.addEventListener('click', toggleCut);
+btnReset.addEventListener('click', resetNow);
+btnHelp.addEventListener('click', () => toggleHelp());
+btnHelpClose.addEventListener('click', () => toggleHelp(false));
+speedIn.addEventListener('input', () => {
+  speed = +speedIn.value;
+  speedOut.textContent = speed + '×';
+});
+
+document.addEventListener('keydown', e => {
+  const t = e.target;
+  if (t && t !== document.body && /^(INPUT|BUTTON|SELECT|TEXTAREA)$/.test(t.tagName)) {
+    if (e.key === ' ') return;               // let buttons/sliders behave natively
   }
-  var used=true;
-  switch(e.key){
-    case ' ': setPaused(!paused); break;
-    case 'ArrowLeft':  cam.yaw-=0.09; break;
-    case 'ArrowRight': cam.yaw+=0.09; break;
-    case 'ArrowUp':    cam.pitch=clamp(cam.pitch-0.06,0.12,1.25); break;
-    case 'ArrowDown':  cam.pitch=clamp(cam.pitch+0.06,0.12,1.25); break;
-    case '+': case '=': cam.zoom=clamp(cam.zoom*1.12,0.55,2.4); break;
-    case '-': case '_': cam.zoom=clamp(cam.zoom/1.12,0.55,2.4); break;
-    case 'c': case 'C': setCutaway(!cutaway); break;
+  switch (e.key) {
+    case ' ': e.preventDefault(); togglePause(); break;
+    case 'c': case 'C': toggleCut(); break;
     case 'r': case 'R': resetNow(); break;
-    default: used=false;
-  }
-  if(used)e.preventDefault();
-});
-
-/* ----- pause when hidden ----- */
-var hiddenPaused=false;
-document.addEventListener('visibilitychange',function(){
-  if(document.hidden){
-    if(rafId){cancelAnimationFrame(rafId);rafId=0;}
-    hiddenPaused=true;
-  }else if(hiddenPaused){
-    hiddenPaused=false; last=performance.now();
-    if(!rafId)rafId=requestAnimationFrame(frame);
+    case 'h': case 'H': case '?': toggleHelp(); break;
+    case 'ArrowLeft':  e.preventDefault(); yaw -= 0.07; break;
+    case 'ArrowRight': e.preventDefault(); yaw += 0.07; break;
+    case 'ArrowUp':    e.preventDefault(); elev = clamp(elev + 0.05, ELEV_MIN, ELEV_MAX); break;
+    case 'ArrowDown':  e.preventDefault(); elev = clamp(elev - 0.05, ELEV_MIN, ELEV_MAX); break;
+    case '+': case '=': zoom = clamp(zoom * 1.08, ZOOM_MIN, ZOOM_MAX); break;
+    case '-': case '_': zoom = clamp(zoom / 1.08, ZOOM_MIN, ZOOM_MAX); break;
+    case 'Escape': toggleHelp(false); break;
   }
 });
 
-/* ----- reduced motion ----- */
-if(rmQ.matches){setPaused(true);rmNote.hidden=false;}
-if(rmQ.addEventListener)rmQ.addEventListener('change',function(ev){
-  if(ev.matches){setPaused(true);rmNote.hidden=false;}
-});
+document.addEventListener('visibilitychange', () => { lastT = null; });
 
-/* ----- main loop ----- */
-function frame(now){
-  rafId=requestAnimationFrame(frame);
-  var dt=Math.min((now-last)/1000,0.05);
-  last=now;
-  if(!paused)simDays+=dt*speed*DAYS_PER_SEC;
-  var target=cutaway?1:0;
-  if(rmQ.matches)doorT=target;
-  else doorT+=clamp(target-doorT,-dt/0.65,dt/0.65);
-  draw();
+// reduced motion: start paused, but allow an explicit opt-in via Play
+const mqRM = window.matchMedia('(prefers-reduced-motion: reduce)');
+function applyRM() {
+  reduced = mqRM.matches;
+  if (reduced) {
+    paused = true;
+    btnPause.textContent = 'Play';
+    btnPause.setAttribute('aria-pressed', 'true');
+    rmnote.style.display = 'block';
+  } else {
+    rmnote.style.display = 'none';
+  }
 }
+if (mqRM.addEventListener) mqRM.addEventListener('change', applyRM);
+applyRM();
 
-/* ----- debug / verification hook ----- */
-window.__clockwork={
-  state:function(){return {simDays:simDays,beats:simDays*BEATS_PER_DAY,speed:speed,
-    paused:paused,yaw:cam.yaw,pitch:cam.pitch,zoom:cam.zoom,cutaway:cutaway,
-    doorT:doorT,hover:hover,frames:frames,frameMs:emaMs,errs:window.__errs.length};},
-  planets:function(){
-    var out=[];
-    for(var i=0;i<6;i++)out.push({name:PLANETS[i].name,x:planetScreen[i].x,y:planetScreen[i].y});
-    out.push({name:'Moon',x:planetScreen[6].x,y:planetScreen[6].y});
-    return out;
+/* ------------------------------------------------------------------ *
+ *  inspection hook
+ * ------------------------------------------------------------------ */
+window.__orrery = {
+  version: '1.1',
+  get errors() { return errs.length; },
+  errorList: errs,
+  get frameMs() { return frameMs; },
+  toCss(x, y) { return designToCss(x, y); },
+  get view() { return { ox, oy, S, zoom, yaw, elev, cw, chh, dpr }; },
+  state() {
+    return {
+      tau, speed, paused, reduced,
+      yaw, elev, zoom,
+      coverT, coverTarget,
+      epochWall, d0,
+      simDays: tau * K_DAYS,
+      escapeTheta: escapeTheta(),
+      pend: pendAngle(),
+      gears: [0, 1, 2, 3].map(k => GPH[k] + RATIOS[k] * escapeTheta()),
+      planets: PLANETS.map(p => {
+        const lam = planetLon(p);
+        const phi = -lam - yaw;
+        return {
+          name: p.name,
+          x: CX + p.R * Math.cos(phi),
+          y: CY - p.h * celev + p.R * selev * Math.sin(phi),
+          lon: ((lam / D2R) % 360 + 360) % 360,
+        };
+      }),
+      frameMs,
+    };
   },
-  mech:function(){
-    var b=simDays*BEATS_PER_DAY;
-    var c=Math.floor(b)+smooth(0.42,0.58,frac(b));
-    var thGW=-TAU*c/480;
-    var thA1=(A1a+Math.PI-Math.PI/P1.N)-(GW.N/P1.N)*(thGW-A1a);
-    var thE=(A2a+Math.PI-Math.PI/P2.N)-(W2.N/P2.N)*(thA1-A2a);
-    return {gw:thGW,w2:thA1,esc:thE,pend:PEND_AMP*Math.cos(Math.PI*b)};
-  },
-  resetView:function(){cam.yaw=-0.45;cam.pitch=0.40;cam.zoom=1;},
-  setSpeed:setSpeed
 };
 
-/* ----- go ----- */
-layout();
-setSpeed(1);
-setPaused(paused);
-last=performance.now();
-rafId=requestAnimationFrame(frame);
+/* ------------------------------------------------------------------ *
+ *  boot
+ * ------------------------------------------------------------------ */
+resize();
+updTrig();
+render();                 // first paint before the loop starts
+requestAnimationFrame(frame);
+
 })();
 </script>
 </body>
