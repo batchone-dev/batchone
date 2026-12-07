@@ -1,0 +1,1074 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Circles into Waves — an explorable explanation of the Fourier series: rebuild a waveform from a chain of rotating circles.">
+<title>Circles into Waves — Fourier series, drawn live</title>
+<link rel="icon" href="data:,">
+<script>
+window.__errors = [];
+window.addEventListener('error', function (e) { window.__errors.push(String((e && e.message) || 'error')); });
+window.addEventListener('unhandledrejection', function () { window.__errors.push('unhandledrejection'); });
+</script>
+<style>
+:root{
+  --bg:#0d0f12; --panel:#12151b; --ink:#eae5d9; --dim:#8f8a7d; --dim2:#b6b0a1;
+  --line:rgba(234,229,217,.12); --line2:rgba(234,229,217,.24);
+  --warm:#e08b3f; --cool:#74b3d8; --warm-soft:rgba(224,139,63,.10);
+  --serif:Georgia,"Times New Roman",serif;
+  --sans:system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+.wrap{max-width:1160px;margin:0 auto;padding:30px 28px 64px}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.kicker{font:600 11px/1.4 var(--sans);letter-spacing:.22em;text-transform:uppercase;color:var(--dim)}
+h1{font:400 clamp(34px,5vw,54px)/1.05 var(--serif);margin:12px 0 14px;letter-spacing:-.01em}
+h1 em{font-style:italic;color:var(--warm)}
+.lede{max-width:64ch;color:var(--dim2);margin:0 0 24px}
+.masthead{border-bottom:1px solid var(--line);padding-bottom:24px;margin-bottom:26px}
+.stage-card{border:1px solid var(--line);background:var(--panel)}
+.stage-box{position:relative;height:clamp(340px,54vh,560px);user-select:none;-webkit-user-select:none}
+canvas.fill{position:absolute;inset:0;width:100%;height:100%;display:block}
+#stage{touch-action:pan-y;cursor:crosshair}
+.controls{display:flex;flex-wrap:wrap;gap:10px 20px;padding:14px 16px;border-top:1px solid var(--line);align-items:center}
+.ctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lab{font:600 10px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+output.val{font:12px var(--mono);color:var(--ink);min-width:3.2ch;text-align:right}
+input[type=range]{accent-color:var(--warm);width:150px;margin:0}
+button{font:500 12px/1 var(--sans);color:var(--ink);background:transparent;border:1px solid var(--line);padding:7px 11px;cursor:pointer;border-radius:2px}
+button:hover{border-color:var(--line2)}
+button[aria-pressed="true"]{border-color:var(--warm);color:var(--warm);background:var(--warm-soft)}
+button kbd{margin-left:6px}
+kbd{font:10px var(--mono);border:1px solid var(--line);border-bottom-width:2px;padding:1px 4px;border-radius:3px;color:var(--dim);background:rgba(255,255,255,.03)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--cool);outline-offset:2px}
+.chip{font:11px var(--mono);color:var(--warm);border:1px dashed var(--warm);border-radius:2px;padding:4px 8px}
+.readouts{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));margin:0;border-top:1px solid var(--line)}
+.ro{padding:10px 14px;margin:0}
+.ro + .ro{border-left:1px solid var(--line)}
+.ro dt{font:600 9.5px/1.2 var(--sans);letter-spacing:.13em;text-transform:uppercase;color:var(--dim);margin:0 0 5px}
+.ro dd{font:13px var(--mono);margin:0;color:var(--ink);white-space:nowrap}
+.below{display:grid;grid-template-columns:1.55fr 1fr;gap:18px;margin-top:18px;align-items:start}
+.panel{border:1px solid var(--line);background:var(--panel);padding:14px 16px}
+.panel h2{font:600 10px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin:0 0 12px}
+.eq{font:14.5px/1.9 var(--mono);color:var(--ink);margin:0 0 10px;overflow-x:auto}
+.eq sub,.eq sup{font-size:.68em}
+.coeffs{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:8px 12px;margin:0;font:12px var(--mono)}
+.coeffs div{margin:0}
+.coeffs dt{color:var(--dim);font-size:10px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 2px}
+.coeffs dd{margin:0;color:var(--ink)}
+.note{font:11px/1.5 var(--mono);color:var(--dim);margin:12px 0 0}
+.essay{margin-top:80px}
+.essay-grid{display:grid;grid-template-columns:5fr 7fr;gap:12px 44px;align-items:start}
+.secno{font:italic 400 16px var(--serif);color:var(--warm);letter-spacing:.06em}
+h2.sec{font:400 27px/1.2 var(--serif);margin:6px 0 12px}
+.prose p{color:var(--dim2);max-width:56ch;margin:0 0 12px;font-size:15px}
+.prose strong{color:var(--ink);font-weight:600}
+.prose i{font-family:var(--serif)}
+.fig{border:1px solid var(--line);background:var(--panel)}
+.fig-box{position:relative;height:300px}
+.fig-box.tall{height:auto}
+.figcap{font:11px/1.6 var(--mono);color:var(--dim);padding:8px 12px;border-top:1px solid var(--line);margin:0}
+.krow{display:flex;align-items:center;gap:8px;margin-top:12px}
+.keys{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:12px;color:var(--dim);margin:28px 0 0;padding-top:18px;border-top:1px solid var(--line)}
+.keys span{display:inline-flex;align-items:center;gap:6px}
+footer{margin-top:34px}
+.foot{font:11px/1.7 var(--mono);color:var(--dim);margin:14px 0 0}
+noscript p{border:1px solid var(--warm);color:var(--warm);padding:10px 14px;font:13px var(--mono)}
+@media (max-width:900px){
+  .below{grid-template-columns:1fr}
+  .essay-grid{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .wrap{padding:20px 14px 48px}
+  .stage-box{height:min(72vw,430px)}
+  input[type=range]{width:120px}
+  .fig-box{height:250px}
+  .ro + .ro{border-left:none;border-top:1px solid var(--line)}
+}
+@media (prefers-reduced-motion: reduce){
+  *{transition:none !important;animation:none !important}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="masthead">
+  <p class="kicker">An explorable explanation · Fourier series</p>
+  <h1>Circles into <em>Waves</em></h1>
+  <p class="lede">Every repeating shape hides a chord of pure oscillations. One circle turning at a steady
+  rate is the simplest of them — and a chain of circles, one link per frequency, can rebuild almost any
+  wave. Below, the chain is already turning: watch the circles on the left pour a wave onto the right.</p>
+  <noscript><p>This explanation is animated and interactive. Please enable JavaScript to see it run.</p></noscript>
+</header>
+
+<main>
+<section aria-label="Interactive Fourier stage">
+  <div class="stage-card">
+    <div class="stage-box">
+      <canvas id="stage" class="fill" role="img"
+        aria-label="Live Fourier reconstruction. A chain of rotating circles (epicycles) on the left builds, link by link, the warm reconstruction curve on the right. The cool curve is the target waveform and the shaded band between them is the remaining error. Drag on the wave area to draw your own target."></canvas>
+    </div>
+
+    <div class="controls" id="stage-controls">
+      <div class="ctl">
+        <label class="lab" for="harmonics">Harmonics</label>
+        <input type="range" id="harmonics" min="1" max="40" step="1" value="12">
+        <output class="val" id="outN" for="harmonics">12</output>
+      </div>
+      <div class="ctl">
+        <label class="lab" for="speed">Speed</label>
+        <input type="range" id="speed" min="0.1" max="3" step="0.1" value="1">
+        <output class="val" id="outSpeed" for="speed">1.0×</output>
+      </div>
+      <div class="ctl">
+        <button type="button" id="btnPause" aria-pressed="false">Pause <kbd>Space</kbd></button>
+      </div>
+      <div class="ctl" role="group" aria-label="Stage layers">
+        <button type="button" id="tgEpi" aria-pressed="true">Epicycles <kbd>E</kbd></button>
+        <button type="button" id="tgTarget" aria-pressed="true">Target <kbd>T</kbd></button>
+        <button type="button" id="tgGap" aria-pressed="true">Gap <kbd>G</kbd></button>
+      </div>
+      <div class="ctl" role="group" aria-label="Target waveform presets">
+        <span class="lab">Target</span>
+        <button type="button" class="preset" data-wave="square" aria-pressed="true">Square <kbd>1</kbd></button>
+        <button type="button" class="preset" data-wave="sawtooth" aria-pressed="false">Saw <kbd>2</kbd></button>
+        <button type="button" class="preset" data-wave="triangle" aria-pressed="false">Triangle <kbd>3</kbd></button>
+        <button type="button" class="preset" data-wave="pulse" aria-pressed="false">Pulse <kbd>4</kbd></button>
+        <span class="chip" id="chipCustom" hidden>custom wave</span>
+      </div>
+    </div>
+
+    <dl class="readouts" aria-label="Live values from the running simulation">
+      <div class="ro"><dt>sim time</dt><dd id="roT">0.00 s</dd></div>
+      <div class="ro"><dt>phase θ</dt><dd id="roTheta">0.0°</dd></div>
+      <div class="ro"><dt>angular speed ω</dt><dd id="roOmega">1.50 rad/s</dd></div>
+      <div class="ro"><dt>sum f<sub>N</sub>(θ)</dt><dd id="roRec">0.000</dd></div>
+      <div class="ro"><dt>target f(θ)</dt><dd id="roTgt">0.000</dd></div>
+      <div class="ro"><dt>gap |Δ|</dt><dd id="roDelta">0.000</dd></div>
+      <div class="ro"><dt>RMS error</dt><dd id="roRms">0.000</dd></div>
+    </dl>
+  </div>
+
+  <div class="below">
+    <aside class="panel" aria-label="Formula panel">
+      <h2>Partial sum</h2>
+      <p class="eq">f<sub>N</sub>(θ) = A<sub>0</sub> + Σ<sub>n=1</sub><sup>N</sup>
+        ( a<sub>n</sub> cos nθ + b<sub>n</sub> sin nθ )</p>
+      <dl class="coeffs">
+        <div><dt>N</dt><dd id="fN">12</dd></div>
+        <div><dt>A₀</dt><dd id="fA0">0.000</dd></div>
+        <div><dt>a₁</dt><dd id="fa1">0.000</dd></div>
+        <div><dt>b₁</dt><dd id="fb1">0.000</dd></div>
+        <div><dt>a₂</dt><dd id="fa2">0.000</dd></div>
+        <div><dt>b₂</dt><dd id="fb2">0.000</dd></div>
+        <div><dt>RMS</dt><dd id="fRms">0.000</dd></div>
+      </dl>
+      <p class="note" id="fNote">Coefficients from a 720-point DFT of the current target; they are recomputed whenever the target changes.</p>
+    </aside>
+    <aside class="panel" aria-label="How to read the stage">
+      <h2>How to read it</h2>
+      <p class="note" style="margin-top:0">Each circle spins at an integer multiple of the base frequency;
+      its radius is the amplitude of that harmonic. The warm curve is the running sum of all links —
+      the partial Fourier sum. The cool curve is the target, and the shaded band is what the circles
+      have not yet captured. Drag across the wave area to draw your own target and watch the chain
+      re-learn it.</p>
+    </aside>
+  </div>
+</section>
+
+<section class="essay" aria-labelledby="h-part1">
+  <div class="essay-grid">
+    <div class="prose">
+      <p class="secno">01</p>
+      <h2 class="sec" id="h-part1">The simple parts</h2>
+      <p>A circle of radius <i>R</i> turning at angular speed <i>ω</i> with starting phase <i>φ</i>
+      produces the purest oscillation there is: its height follows <i>R</i>·sin(<i>ωt</i> + <i>φ</i>).
+      Nothing else happens inside it — one radius, one speed, one phase.</p>
+      <p>The readouts below track all three quantities while the circle turns. This single motion is
+      the atom everything on this page is built from.</p>
+    </div>
+    <figure class="fig" style="margin:0">
+      <div class="fig-box"><canvas id="c1" class="fill" role="img"
+        aria-label="One circle rotating at constant speed; a dotted projection traces its height as a pure sine wave scrolling to the right."></canvas></div>
+      <dl class="readouts" aria-label="Live values of the single circle">
+        <div class="ro"><dt>radius R</dt><dd id="p1r">0.850 u</dd></div>
+        <div class="ro"><dt>speed ω</dt><dd id="p1w">1.50 rad/s</dd></div>
+        <div class="ro"><dt>phase θ</dt><dd id="p1phi">0.0°</dd></div>
+        <div class="ro"><dt>height y</dt><dd id="p1y">0.000</dd></div>
+        <div class="ro"><dt>period T</dt><dd id="p1T">4.19 s</dd></div>
+      </dl>
+      <figcaption class="figcap">One circle, one frequency: the height of the dot is the wave.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="essay" aria-labelledby="h-part2">
+  <div class="essay-grid">
+    <div class="prose">
+      <p class="secno">02</p>
+      <h2 class="sec" id="h-part2">The chain</h2>
+      <p>Join the circles tip to tip and every link adds one frequency to the sum. The warm trace is
+      the running total of the chain — a partial Fourier sum of the current target.</p>
+      <p>Add links and the trace starts to resemble the target wave; remove them and it collapses back
+      toward a plain circle. The amplitudes <i>r</i><sub>1</sub>…<i>r</i><sub>k</sub> listed under the
+      figure are read straight from the live decomposition.</p>
+      <div class="krow">
+        <span class="lab" id="kLab">Circles in the chain</span>
+        <button type="button" id="btnKminus" aria-label="Remove one circle">−</button>
+        <output class="val" id="outK" aria-labelledby="kLab">5</output>
+        <button type="button" id="btnKplus" aria-label="Add one circle">+</button>
+      </div>
+    </div>
+    <figure class="fig" style="margin:0">
+      <div class="fig-box"><canvas id="c2" class="fill" role="img"
+        aria-label="A chain of rotating circles, one per harmonic; the endpoint of the chain traces the partial sum of the waveform."></canvas></div>
+      <dl class="readouts" aria-label="Live values of the chain">
+        <div class="ro"><dt>circles k</dt><dd id="p2k">5</dd></div>
+        <div class="ro"><dt>sum at θ</dt><dd id="p2sum">0.000</dd></div>
+        <div class="ro"><dt>newest rₖ</dt><dd id="p2new">r₅ = 0.000</dd></div>
+      </dl>
+      <figcaption class="figcap" id="p2amps">Amplitudes —</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="essay" aria-labelledby="h-part3">
+  <div class="essay-grid">
+    <div class="prose">
+      <p class="secno">03</p>
+      <h2 class="sec" id="h-part3">The reconstruction</h2>
+      <p>With enough harmonics the reconstruction closes in on the target. What remains is the gap —
+      sharpest near the jumps, the Gibbs phenomenon — and it shrinks as circles are added.</p>
+      <p>The strip underneath plots the RMS error against the number of harmonics on a square-root
+      scale: every added circle buys a smaller error, and the marker rides the curve at the current
+      harmonic count.</p>
+    </div>
+    <figure class="fig tall" style="margin:0">
+      <div class="fig-box"><canvas id="c3" class="fill" role="img"
+        aria-label="One full period: the cool target curve, the warm reconstruction from the current number of harmonics, and the shaded gap between them."></canvas></div>
+      <div class="fig-box" style="height:120px"><canvas id="cconv" class="fill" role="img"
+        aria-label="Square-root RMS error plotted against the number of harmonics, with a marker at the current count."></canvas></div>
+      <dl class="readouts" aria-label="Live reconstruction error values">
+        <div class="ro"><dt>harmonics N</dt><dd id="p3n">12</dd></div>
+        <div class="ro"><dt>RMS error</dt><dd id="p3rms">0.000</dd></div>
+        <div class="ro"><dt>max |gap|</dt><dd id="p3max">0.000</dd></div>
+        <div class="ro"><dt>target</dt><dd id="p3src">square</dd></div>
+      </dl>
+      <figcaption class="figcap">Target vs. reconstruction over one period; the band between them is the error.</figcaption>
+    </figure>
+  </div>
+</section>
+</main>
+
+<footer>
+  <p class="keys" aria-label="Keyboard shortcuts">
+    <span><kbd>Space</kbd> pause / resume</span>
+    <span><kbd>←</kbd><kbd>→</kbd> harmonics − / +</span>
+    <span><kbd>−</kbd><kbd>+</kbd> speed</span>
+    <span><kbd>E</kbd> epicycles</span>
+    <span><kbd>T</kbd> target</span>
+    <span><kbd>G</kbd> gap</span>
+    <span><kbd>1</kbd>–<kbd>4</kbd> presets</span>
+  </p>
+  <p class="foot">Rendered live on canvas · no images, fonts, libraries or network requests ·
+  coefficients from a 720-point DFT, recomputed whenever the target changes · simulation time is
+  integrated from real elapsed time, so the motion is frame-rate independent.</p>
+</footer>
+
+<p id="statusLive" class="sr-only" role="status" aria-live="polite"></p>
+</div>
+
+<script>
+'use strict';
+(function () {
+
+/* ---------- helpers ---------- */
+var TAU = Math.PI * 2;
+function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+function $(id) { return document.getElementById(id); }
+function fmt(v, d) { return (Number.isFinite(v) ? v : 0).toFixed(d === undefined ? 3 : d); }
+var SUBS = '₀₁₂₃₄₅₆₇₈₉';
+function sub(n) { return String(n).split('').map(function (d) { return SUBS[+d]; }).join(''); }
+
+var INK = 'rgba(234,229,217,', COOL = 'rgba(116,179,216,', WARM = 'rgba(224,139,63,';
+function ink(a) { return INK + a + ')'; }
+function cool(a) { return COOL + a + ')'; }
+function warm(a) { return WARM + a + ')'; }
+var MONO = 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace';
+
+/* ---------- simulation constants ---------- */
+var M = 720;          /* samples per period of the target */
+var MAXN = 40;        /* maximum harmonics */
+var OMEGA0 = 1.5;     /* base angular speed, rad/s, at 1.0x */
+var R1 = 0.85;        /* radius of the single circle in part 1 */
+var STEP = 1 / 90;    /* sim-seconds between trace samples */
+
+/* precomputed cos/sin tables: CT[n][m] = cos(n * x_m) */
+var CT = [null], ST = [null];
+var XS = new Float64Array(M);
+(function buildTables() {
+  for (var m = 0; m < M; m++) XS[m] = m / M * TAU;
+  for (var n = 1; n <= MAXN; n++) {
+    var c = new Float32Array(M), s = new Float32Array(M);
+    for (var m2 = 0; m2 < M; m2++) { c[m2] = Math.cos(n * XS[m2]); s[m2] = Math.sin(n * XS[m2]); }
+    CT.push(c); ST.push(s);
+  }
+})();
+
+/* ---------- state ---------- */
+var state = {
+  N: 12, k: 5, speed: 1,
+  userRunning: true, hidden: document.hidden, drawing: false,
+  showEpi: true, showTarget: true, showGap: true,
+  waveName: 'square',
+  tgt: new Float64Array(M),
+  A0: 0,
+  a: new Float64Array(MAXN + 1), b: new Float64Array(MAXN + 1),
+  R: new Float64Array(MAXN + 1), ph: new Float64Array(MAXN + 1),
+  rec: new Float64Array(M), recK: new Float64Array(M),
+  rms: 0, maxErr: 0,
+  rmsCurve: new Float64Array(MAXN + 1),
+  simT: 0, phase: 0, frames: 0,
+  vScale: 80
+};
+var dirty = true;
+
+/* ---------- target waveforms ---------- */
+var waves = {
+  square: function (x) { return x < Math.PI ? 1 : -1; },
+  sawtooth: function (x) { return x / Math.PI - 1; },
+  triangle: function (x) { return (2 / Math.PI) * Math.asin(Math.sin(x)); },
+  pulse: function (x) { return x < Math.PI / 2 ? 1 : 0; }
+};
+
+function computeCoeffs() {
+  var t = state.tgt, n, m, sa, sb;
+  var A0 = 0;
+  for (m = 0; m < M; m++) A0 += t[m];
+  state.A0 = A0 / M;
+  for (n = 1; n <= MAXN; n++) {
+    sa = 0; sb = 0;
+    var cn = CT[n], sn = ST[n];
+    for (m = 0; m < M; m++) { sa += t[m] * cn[m]; sb += t[m] * sn[m]; }
+    state.a[n] = 2 * sa / M;
+    state.b[n] = 2 * sb / M;
+    state.R[n] = Math.hypot(state.a[n], state.b[n]);
+    state.ph[n] = Math.atan2(state.a[n], state.b[n]);
+  }
+}
+
+function computeDerived() {
+  var N = state.N, k = state.k, n, m, i;
+  var rec = state.rec, recK = state.recK, t = state.tgt;
+  for (m = 0; m < M; m++) { rec[m] = state.A0; recK[m] = state.A0; }
+  for (n = 1; n <= N; n++) {
+    var an = state.a[n], bn = state.b[n], cn = CT[n], sn = ST[n];
+    for (m = 0; m < M; m++) rec[m] += an * cn[m] + bn * sn[m];
+  }
+  for (n = 1; n <= k; n++) {
+    var ak = state.a[n], bk = state.b[n], ck = CT[n], sk = ST[n];
+    for (m = 0; m < M; m++) recK[m] += ak * ck[m] + bk * sk[m];
+  }
+  var sse = 0, mx = 0;
+  for (m = 0; m < M; m++) {
+    var d = rec[m] - t[m];
+    sse += d * d;
+    if (Math.abs(d) > mx) mx = Math.abs(d);
+  }
+  state.rms = Math.sqrt(sse / M);
+  state.maxErr = mx;
+  /* RMS error curve for the convergence strip */
+  var cur = new Float64Array(M);
+  for (m = 0; m < M; m++) cur[m] = state.A0;
+  for (n = 1; n <= MAXN; n++) {
+    var a2 = state.a[n], b2 = state.b[n], c2 = CT[n], s2 = ST[n];
+    for (m = 0; m < M; m++) cur[m] += a2 * c2[m] + b2 * s2[m];
+    var s2e = 0;
+    for (m = 0; m < M; m++) { var d2 = cur[m] - t[m]; s2e += d2 * d2; }
+    state.rmsCurve[n] = Math.sqrt(s2e / M);
+  }
+  updateFormula();
+}
+
+function syncPresetUI() {
+  var btns = document.querySelectorAll('.preset');
+  for (var i = 0; i < btns.length; i++) {
+    btns[i].setAttribute('aria-pressed', String(btns[i].getAttribute('data-wave') === state.waveName));
+  }
+  $('chipCustom').hidden = state.waveName !== 'custom';
+  $('p3src').textContent = state.waveName;
+}
+
+function setWaveform(name) {
+  if (!waves[name]) return;
+  for (var m = 0; m < M; m++) state.tgt[m] = waves[name](XS[m]);
+  state.waveName = name;
+  computeCoeffs(); computeDerived(); syncPresetUI();
+  dirty = true;
+}
+
+function setCustomWaveform(arr) {
+  state.tgt.set(arr);
+  state.waveName = 'custom';
+  computeCoeffs(); computeDerived(); syncPresetUI();
+  dirty = true;
+}
+
+/* ---------- canvases ---------- */
+function setupCanvas(id) {
+  var c = $(id);
+  var o = { c: c, ctx: c.getContext('2d'), w: 0, h: 0, dpr: 1, ring: null, acc: 0 };
+  var ro = new ResizeObserver(function () { resizeCanvas(o); dirty = true; });
+  ro.observe(c);
+  resizeCanvas(o);
+  return o;
+}
+function resizeCanvas(o) {
+  var r = o.c.getBoundingClientRect();
+  var dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  var w = Math.max(60, Math.round(r.width)), h = Math.max(60, Math.round(r.height));
+  if (o.w === w && o.h === h && o.dpr === dpr) return;
+  o.w = w; o.h = h; o.dpr = dpr;
+  o.c.width = Math.round(w * dpr);
+  o.c.height = Math.round(h * dpr);
+  o.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function makeRing(len) { return { buf: new Float32Array(len), head: 0, len: len }; }
+function ringPush(ring, v) { ring.head = (ring.head + 1) % ring.len; ring.buf[ring.head] = v; }
+function ensureRing(o, needLen, fillVal) {
+  if (!o.ring || o.ring.len < needLen) {
+    o.ring = makeRing(needLen);
+    o.ring.buf.fill(fillVal);
+  }
+}
+
+var S = setupCanvas('stage');
+var C1 = setupCanvas('c1');
+var C2 = setupCanvas('c2');
+var C3 = setupCanvas('c3');
+var CC = setupCanvas('cconv');
+S.layout = { waveL: 0, waveR: 0, midY: 0 };
+
+/* ---------- shared chain drawing ---------- */
+function drawChain(ctx, cx, midY, vs, count, phase, emphasizeLast) {
+  var x = cx, y = midY - state.A0 * vs;
+  ctx.strokeStyle = ink(0.35);
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x - 5, y); ctx.lineTo(x + 5, y); ctx.stroke();
+  for (var n = 1; n <= count; n++) {
+    var r = state.R[n] * vs;
+    var th = n * phase + state.ph[n];
+    if (r > 0.6) {
+      ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
+      ctx.strokeStyle = (emphasizeLast && n === count) ? warm(0.85) : cool(0.38);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    var nx = x + r * Math.cos(th), ny = y - r * Math.sin(th);
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(nx, ny);
+    ctx.strokeStyle = warm(0.7); ctx.lineWidth = 1; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, 1.6, 0, TAU);
+    ctx.fillStyle = ink(0.55); ctx.fill();
+    x = nx; y = ny;
+  }
+  return { x: x, y: y };
+}
+
+/* ---------- stage ---------- */
+function drawStage() {
+  var ctx = S.ctx, w = S.w, h = S.h;
+  ctx.clearRect(0, 0, w, h);
+  var padL = 14, padR = 16, padT = 14, padB = 18;
+  var narrow = w < 620;
+  var epiFrac = narrow ? 0.48 : 0.38;
+  var waveL = Math.round(padL + (w - padL - padR) * epiFrac);
+  var waveR = w - padR;
+  var waveW = waveR - waveL;
+  var midY = Math.round(h * 0.52);
+  S.layout.waveL = waveL; S.layout.waveR = waveR; S.layout.midY = midY;
+
+  var ex = (padL + waveL - 16) / 2;
+  var maxRad = Math.min((waveL - 16 - padL) / 2, midY - padT - 10, h - padB - midY - 10);
+  var sumR = 0;
+  for (var n = 1; n <= state.N; n++) sumR += state.R[n];
+  var denom = Math.max(1.02, sumR + Math.abs(state.A0));
+  var tvs = Math.max(6, maxRad * 0.98 / denom);
+  state.vScale += (tvs - state.vScale) * Math.min(1, (lastDt || 0.016) * 8);
+  var vs = state.vScale;
+
+  function xOf(ph) { return waveL + ph / TAU * waveW; }
+
+  /* grid */
+  ctx.strokeStyle = ink(0.10); ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(waveL, midY + 0.5); ctx.lineTo(waveR, midY + 0.5); ctx.stroke();
+  var ticks = [[0, '0'], [Math.PI / 2, 'π/2'], [Math.PI, 'π'], [3 * Math.PI / 2, '3π/2'], [TAU, '2π']];
+  ctx.font = '9px ' + MONO;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  for (var ti = 0; ti < ticks.length; ti++) {
+    var tx = xOf(ticks[ti][0]);
+    ctx.strokeStyle = ink(0.06);
+    ctx.beginPath(); ctx.moveTo(tx + 0.5, padT); ctx.lineTo(tx + 0.5, h - padB); ctx.stroke();
+    ctx.fillStyle = ink(0.45);
+    ctx.fillText(ticks[ti][1], clamp(tx, waveL + 8, waveR - 8), h - 6);
+  }
+
+  /* gap band */
+  if (state.showGap && state.showTarget) {
+    ctx.beginPath();
+    var m, xx;
+    for (m = 0; m < M; m++) { xx = waveL + m / (M - 1) * waveW; var yv = midY - state.rec[m] * vs; if (m === 0) ctx.moveTo(xx, yv); else ctx.lineTo(xx, yv); }
+    for (m = M - 1; m >= 0; m--) { xx = waveL + m / (M - 1) * waveW; ctx.lineTo(xx, midY - state.tgt[m] * vs); }
+    ctx.closePath();
+    ctx.fillStyle = warm(0.10);
+    ctx.fill();
+  }
+
+  /* target */
+  if (state.showTarget) {
+    ctx.beginPath();
+    for (m = 0; m < M; m++) { xx = waveL + m / (M - 1) * waveW; var yt = midY - state.tgt[m] * vs; if (m === 0) ctx.moveTo(xx, yt); else ctx.lineTo(xx, yt); }
+    ctx.strokeStyle = cool(0.9); ctx.lineWidth = 1.4; ctx.stroke();
+  }
+
+  /* reconstruction */
+  ctx.beginPath();
+  for (m = 0; m < M; m++) { xx = waveL + m / (M - 1) * waveW; var yr = midY - state.rec[m] * vs; if (m === 0) ctx.moveTo(xx, yr); else ctx.lineTo(xx, yr); }
+  ctx.strokeStyle = warm(0.95); ctx.lineWidth = 2; ctx.stroke();
+
+  /* epicycles */
+  var endPt = null;
+  if (state.showEpi) {
+    endPt = drawChain(ctx, ex, midY, vs, state.N, state.phase, false);
+    var dotX = xOf(state.phase);
+    var dotY = midY - state.rec[Math.floor(state.phase / TAU * M) % M] * vs;
+    ctx.strokeStyle = warm(0.35); ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(endPt.x, endPt.y); ctx.lineTo(dotX, dotY); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(dotX, dotY, 7, 0, TAU); ctx.fillStyle = warm(0.12); ctx.fill();
+    ctx.beginPath(); ctx.arc(dotX, dotY, 3.2, 0, TAU); ctx.fillStyle = warm(0.95); ctx.fill();
+  }
+
+  /* captions */
+  ctx.font = '10px ' + MONO;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = ink(0.5);
+  ctx.fillText(state.N + ' circles · ω ' + fmt(OMEGA0 * state.speed, 2) + ' rad/s', padL, padT + 4);
+  if (waveW > 250) {
+    var lx = waveR - 128, ly = padT + 4;
+    ctx.strokeStyle = cool(0.9); ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(lx, ly - 3); ctx.lineTo(lx + 14, ly - 3); ctx.stroke();
+    ctx.fillStyle = cool(0.8);
+    ctx.fillText('target' + (state.waveName === 'custom' ? ' (custom)' : ''), lx + 19, ly);
+    ctx.strokeStyle = warm(0.95); ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(lx, ly + 11); ctx.lineTo(lx + 14, ly + 11); ctx.stroke();
+    ctx.fillStyle = warm(0.9);
+    ctx.fillText('sum f' + sub(state.N) + '(θ)', lx + 19, ly + 14);
+  }
+  if (waveW > 230 && !state.drawing) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = ink(0.5);
+    ctx.fillText('drag across the wave to draw your own — it gets decomposed', (waveL + waveR) / 2, h - padB - 8);
+  }
+  if (state.drawing) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = warm(0.85);
+    ctx.fillText('drawing… release to decompose', (waveL + waveR) / 2, padT + 4);
+    if (drawPts && drawPts.length > 1) {
+      ctx.beginPath();
+      for (var p = 0; p < drawPts.length; p++) {
+        var px = waveL + drawPts[p].u * waveW;
+        var py = midY - drawPts[p].y * (h * 0.40);
+        if (p === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = warm(0.9); ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+}
+
+/* ---------- part 1: one circle ---------- */
+function drawPart1() {
+  var ctx = C1.ctx, w = C1.w, h = C1.h;
+  ctx.clearRect(0, 0, w, h);
+  var midY = Math.round(h * 0.5);
+  var maxRpx = Math.min(h * 0.36, w * 0.17);
+  var vs = maxRpx / R1;
+  var cx = Math.max(maxRpx + 24, w * 0.20);
+  var traceX0 = cx + maxRpx + 36;
+  var traceW = Math.max(40, w - traceX0 - 14);
+  var th = state.phase;
+  var val = R1 * Math.sin(th);
+  var ey = midY - val * vs;
+
+  ensureRing(C1, Math.ceil(traceW) + 8, val);
+
+  /* amplitude guides */
+  ctx.strokeStyle = ink(0.10); ctx.lineWidth = 1;
+  ctx.setLineDash([2, 4]);
+  ctx.beginPath(); ctx.moveTo(10, midY - maxRpx + 0.5); ctx.lineTo(w - 10, midY - maxRpx + 0.5); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(10, midY + maxRpx + 0.5); ctx.lineTo(w - 10, midY + maxRpx + 0.5); ctx.stroke();
+  ctx.setLineDash([]);
+  /* axes through the circle */
+  ctx.strokeStyle = ink(0.10);
+  ctx.beginPath(); ctx.moveTo(cx - maxRpx - 12, midY + 0.5); ctx.lineTo(w - 10, midY + 0.5); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx + 0.5, midY - maxRpx - 12); ctx.lineTo(cx + 0.5, midY + maxRpx + 12); ctx.stroke();
+
+  /* trace (newest at head, older scrolls right) */
+  var ring = C1.ring;
+  ctx.beginPath();
+  var started = false;
+  for (var j = 0; j < ring.len - 1; j++) {
+    var idx = (ring.head - j + ring.len * 2) % ring.len;
+    var x = traceX0 + j;
+    if (x > w - 8) break;
+    var y = midY - ring.buf[idx] * vs;
+    if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = warm(0.9); ctx.lineWidth = 1.5; ctx.stroke();
+
+  /* circle */
+  ctx.beginPath(); ctx.arc(cx, midY, maxRpx, 0, TAU);
+  ctx.strokeStyle = cool(0.75); ctx.lineWidth = 1.4; ctx.stroke();
+  var px = cx + maxRpx * Math.cos(th), py = midY - maxRpx * Math.sin(th);
+  ctx.beginPath(); ctx.moveTo(cx, midY); ctx.lineTo(px, py);
+  ctx.strokeStyle = warm(0.8); ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, midY, 2, 0, TAU); ctx.fillStyle = ink(0.6); ctx.fill();
+  ctx.beginPath(); ctx.arc(px, py, 3.4, 0, TAU); ctx.fillStyle = warm(0.95); ctx.fill();
+
+  /* projection to the trace head */
+  ctx.strokeStyle = cool(0.55); ctx.lineWidth = 1;
+  ctx.setLineDash([2, 3]);
+  ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(traceX0, ey); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath(); ctx.arc(traceX0, ey, 2.4, 0, TAU); ctx.fillStyle = warm(0.9); ctx.fill();
+
+  ctx.font = '10px ' + MONO; ctx.textAlign = 'left';
+  ctx.fillStyle = ink(0.5);
+  ctx.fillText('R·sin(ωt + φ)', 12, 16);
+}
+
+/* ---------- part 2: the chain ---------- */
+function drawPart2() {
+  var ctx = C2.ctx, w = C2.w, h = C2.h;
+  ctx.clearRect(0, 0, w, h);
+  var midY = Math.round(h * 0.5);
+  var sumR = Math.abs(state.A0);
+  for (var n = 1; n <= state.k; n++) sumR += state.R[n];
+  var denom = Math.max(0.9, sumR);
+  var maxRpx = Math.min(h * 0.40, w * 0.19);
+  var vs = maxRpx / denom;
+  var cx = Math.max(maxRpx + 22, w * 0.21);
+  var traceX0 = cx + maxRpx + 34;
+  var traceW = Math.max(40, w - traceX0 - 14);
+  var idx = Math.floor(state.phase / TAU * M) % M;
+  var val = state.recK[idx];
+
+  ensureRing(C2, Math.ceil(traceW) + 8, val);
+
+  ctx.strokeStyle = ink(0.10); ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(10, midY + 0.5); ctx.lineTo(w - 10, midY + 0.5); ctx.stroke();
+
+  var ring = C2.ring;
+  ctx.beginPath();
+  var started = false;
+  for (var j = 0; j < ring.len - 1; j++) {
+    var ri = (ring.head - j + ring.len * 2) % ring.len;
+    var x = traceX0 + j;
+    if (x > w - 8) break;
+    var y = midY - ring.buf[ri] * vs;
+    if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = warm(0.9); ctx.lineWidth = 1.5; ctx.stroke();
+
+  var endPt = drawChain(ctx, cx, midY, vs, state.k, state.phase, true);
+  ctx.strokeStyle = warm(0.35); ctx.lineWidth = 1;
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath(); ctx.moveTo(endPt.x, endPt.y); ctx.lineTo(traceX0, midY - val * vs); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath(); ctx.arc(traceX0, midY - val * vs, 2.6, 0, TAU); ctx.fillStyle = warm(0.95); ctx.fill();
+
+  ctx.font = '10px ' + MONO; ctx.textAlign = 'left';
+  ctx.fillStyle = ink(0.5);
+  ctx.fillText('k = ' + state.k + ' circles · target: ' + state.waveName, 12, 16);
+}
+
+/* ---------- part 3: reconstruction + convergence ---------- */
+function drawPart3() {
+  var ctx = C3.ctx, w = C3.w, h = C3.h;
+  ctx.clearRect(0, 0, w, h);
+  var padL = 30, padR = 14, padT = 16, padB = 20;
+  var plotL = padL, plotR = w - padR, plotW = plotR - plotL;
+  var midY = Math.round((padT + h - padB) / 2);
+  var vs = (h - padT - padB) * 0.40;
+
+  function xOf(ph) { return plotL + ph / TAU * plotW; }
+
+  ctx.strokeStyle = ink(0.10); ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(plotL, midY + 0.5); ctx.lineTo(plotR, midY + 0.5); ctx.stroke();
+  ctx.font = '9px ' + MONO;
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = ink(0.45);
+  ctx.fillText('+1', padL - 6, midY - vs);
+  ctx.fillText('0', padL - 6, midY);
+  ctx.fillText('−1', padL - 6, midY + vs);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  var t3 = [[0, '0'], [Math.PI, 'π'], [TAU, '2π']];
+  for (var ti = 0; ti < t3.length; ti++) {
+    var tx = xOf(t3[ti][0]);
+    ctx.strokeStyle = ink(0.06);
+    ctx.beginPath(); ctx.moveTo(tx + 0.5, padT); ctx.lineTo(tx + 0.5, h - padB); ctx.stroke();
+    ctx.fillStyle = ink(0.45);
+    ctx.fillText(t3[ti][1], clamp(tx, plotL + 6, plotR - 6), h - 7);
+  }
+
+  var m, xx;
+  if (state.showTarget && state.showGap) {
+    ctx.beginPath();
+    for (m = 0; m < M; m++) { xx = plotL + m / (M - 1) * plotW; var yg = midY - state.rec[m] * vs; if (m === 0) ctx.moveTo(xx, yg); else ctx.lineTo(xx, yg); }
+    for (m = M - 1; m >= 0; m--) { xx = plotL + m / (M - 1) * plotW; ctx.lineTo(xx, midY - state.tgt[m] * vs); }
+    ctx.closePath();
+    ctx.fillStyle = warm(0.10); ctx.fill();
+  }
+  if (state.showTarget) {
+    ctx.beginPath();
+    for (m = 0; m < M; m++) { xx = plotL + m / (M - 1) * plotW; var yt = midY - state.tgt[m] * vs; if (m === 0) ctx.moveTo(xx, yt); else ctx.lineTo(xx, yt); }
+    ctx.strokeStyle = cool(0.9); ctx.lineWidth = 1.4; ctx.stroke();
+  }
+  ctx.beginPath();
+  for (m = 0; m < M; m++) { xx = plotL + m / (M - 1) * plotW; var yr = midY - state.rec[m] * vs; if (m === 0) ctx.moveTo(xx, yr); else ctx.lineTo(xx, yr); }
+  ctx.strokeStyle = warm(0.95); ctx.lineWidth = 2; ctx.stroke();
+
+  var idx = Math.floor(state.phase / TAU * M) % M;
+  var dx = xOf(state.phase), dy = midY - state.rec[idx] * vs;
+  ctx.strokeStyle = ink(0.15);
+  ctx.beginPath(); ctx.moveTo(dx + 0.5, padT); ctx.lineTo(dx + 0.5, h - padB); ctx.stroke();
+  ctx.beginPath(); ctx.arc(dx, dy, 3, 0, TAU); ctx.fillStyle = warm(0.95); ctx.fill();
+
+  ctx.font = '10px ' + MONO; ctx.textAlign = 'left';
+  ctx.fillStyle = ink(0.5);
+  ctx.fillText('N = ' + state.N + ' · one period · target: ' + state.waveName, padL, 11);
+
+  /* convergence strip */
+  var cx2 = CC.ctx, cw = CC.w, ch = CC.h;
+  cx2.clearRect(0, 0, cw, ch);
+  var cpL = 30, cpR = cw - 14, cpT = 14, cpB = 18;
+  var cpW = cpR - cpL, cpH = ch - cpT - cpB;
+  var ymax = 0;
+  for (var n2 = 1; n2 <= MAXN; n2++) if (state.rmsCurve[n2] > ymax) ymax = state.rmsCurve[n2];
+  ymax = Math.max(ymax, 1e-9);
+  var sqMax = Math.sqrt(ymax);
+  function cxOf(nv) { return cpL + (nv - 1) / (MAXN - 1) * cpW; }
+  function cyOf(nv) { return cpT + cpH - Math.sqrt(state.rmsCurve[nv]) / sqMax * cpH; }
+
+  cx2.strokeStyle = ink(0.10); cx2.lineWidth = 1;
+  cx2.beginPath(); cx2.moveTo(cpL, cpT + cpH + 0.5); cx2.lineTo(cpR, cpT + cpH + 0.5); cx2.stroke();
+  cx2.beginPath();
+  for (var n3 = 1; n3 <= MAXN; n3++) {
+    var qx = cxOf(n3), qy = cyOf(n3);
+    if (n3 === 1) cx2.moveTo(qx, qy); else cx2.lineTo(qx, qy);
+  }
+  cx2.strokeStyle = cool(0.85); cx2.lineWidth = 1.4; cx2.stroke();
+  var mx2 = cxOf(state.N), my2 = cyOf(state.N);
+  cx2.strokeStyle = warm(0.4);
+  cx2.beginPath(); cx2.moveTo(mx2 + 0.5, cpT); cx2.lineTo(mx2 + 0.5, cpT + cpH); cx2.stroke();
+  cx2.beginPath(); cx2.arc(mx2, my2, 3.2, 0, TAU); cx2.fillStyle = warm(0.95); cx2.fill();
+  cx2.font = '9px ' + MONO;
+  cx2.fillStyle = ink(0.45);
+  cx2.textAlign = 'right';
+  cx2.fillText('√RMS', cpL - 5, cpT + 4);
+  cx2.textAlign = 'center';
+  cx2.fillText('1', cxOf(1), ch - 5);
+  cx2.fillText('40', cxOf(MAXN), ch - 5);
+  cx2.textAlign = 'left';
+  cx2.fillStyle = warm(0.85);
+  cx2.fillText('N = ' + state.N, clamp(mx2 + 7, cpL, cpR - 44), cpT + 2);
+}
+
+/* ---------- readouts / formula ---------- */
+var el = {};
+['roT','roTheta','roOmega','roRec','roTgt','roDelta','roRms','fN','fA0','fa1','fb1','fa2','fb2','fRms',
+ 'outN','outSpeed','p1r','p1w','p1phi','p1y','p1T','p2k','p2sum','p2new','p2amps','p3n','p3rms','p3max','p3src','outK']
+.forEach(function (id) { el[id] = $(id); });
+
+function tgtAt(ph) { return state.tgt[Math.floor(ph / TAU * M) % M]; }
+function recAt(ph) { return state.rec[Math.floor(ph / TAU * M) % M]; }
+
+function updateReadouts() {
+  var ph = state.phase;
+  var rv = recAt(ph), tv = tgtAt(ph);
+  el.roT.textContent = fmt(state.simT, 2) + ' s';
+  el.roTheta.textContent = fmt(ph * 180 / Math.PI, 1) + '°';
+  el.roOmega.textContent = fmt(OMEGA0 * state.speed, 2) + ' rad/s';
+  el.roRec.textContent = fmt(rv, 3);
+  el.roTgt.textContent = fmt(tv, 3);
+  el.roDelta.textContent = fmt(Math.abs(rv - tv), 3);
+  el.roRms.textContent = fmt(state.rms, 3);
+
+  el.p1r.textContent = fmt(R1, 3) + ' u';
+  el.p1w.textContent = fmt(OMEGA0 * state.speed, 2) + ' rad/s';
+  el.p1phi.textContent = fmt((ph * 180 / Math.PI) % 360, 1) + '°';
+  el.p1y.textContent = fmt(R1 * Math.sin(ph), 3);
+  el.p1T.textContent = fmt(TAU / (OMEGA0 * state.speed), 2) + ' s';
+
+  el.p2k.textContent = String(state.k);
+  el.p2sum.textContent = fmt(state.recK[Math.floor(ph / TAU * M) % M], 3);
+  el.p2new.textContent = 'r' + sub(state.k) + ' = ' + fmt(state.R[state.k], 3);
+  var amps = [];
+  for (var n = 1; n <= state.k; n++) amps.push('r' + sub(n) + ' ' + fmt(state.R[n], 2));
+  el.p2amps.textContent = 'Amplitudes — ' + amps.join(' · ');
+
+  el.p3n.textContent = String(state.N);
+  el.p3rms.textContent = fmt(state.rms, 4);
+  el.p3max.textContent = fmt(state.maxErr, 3);
+}
+
+function updateFormula() {
+  el.fN.textContent = String(state.N);
+  el.fA0.textContent = fmt(state.A0, 3);
+  el.fa1.textContent = fmt(state.a[1], 3);
+  el.fb1.textContent = fmt(state.b[1], 3);
+  el.fa2.textContent = fmt(state.a[2], 3);
+  el.fb2.textContent = fmt(state.b[2], 3);
+  el.fRms.textContent = fmt(state.rms, 4);
+}
+
+/* ---------- controls ---------- */
+function syncPauseUI() {
+  var b = $('btnPause');
+  var paused = !state.userRunning;
+  b.setAttribute('aria-pressed', String(paused));
+  b.firstChild.textContent = paused ? 'Resume ' : 'Pause ';
+}
+function togglePause() {
+  state.userRunning = !state.userRunning;
+  syncPauseUI();
+  dirty = true;
+}
+function setN(v) {
+  var inp = $('harmonics');
+  inp.value = String(clamp(v, 1, MAXN));
+  state.N = +inp.value;
+  el.outN.textContent = inp.value;
+  computeDerived();
+  dirty = true;
+}
+function setSpeed(v) {
+  var inp = $('speed');
+  inp.value = String(clamp(Math.round(v * 10) / 10, 0.1, 3));
+  state.speed = +inp.value;
+  el.outSpeed.textContent = state.speed.toFixed(1) + '×';
+  dirty = true;
+}
+function setK(v) {
+  state.k = clamp(v, 1, 12);
+  el.outK.textContent = String(state.k);
+  computeDerived();
+  dirty = true;
+}
+function bindToggle(id, key) {
+  $(id).addEventListener('click', function () {
+    state[key] = !state[key];
+    $(id).setAttribute('aria-pressed', String(state[key]));
+    dirty = true;
+  });
+}
+
+$('harmonics').addEventListener('input', function () { setN(+this.value); });
+$('speed').addEventListener('input', function () { setSpeed(+this.value); });
+$('btnPause').addEventListener('click', togglePause);
+bindToggle('tgEpi', 'showEpi');
+bindToggle('tgTarget', 'showTarget');
+bindToggle('tgGap', 'showGap');
+$('btnKminus').addEventListener('click', function () { setK(state.k - 1); });
+$('btnKplus').addEventListener('click', function () { setK(state.k + 1); });
+var presetBtns = document.querySelectorAll('.preset');
+for (var pi = 0; pi < presetBtns.length; pi++) {
+  presetBtns[pi].addEventListener('click', function () { setWaveform(this.getAttribute('data-wave')); });
+}
+
+/* keyboard equivalents */
+window.addEventListener('keydown', function (e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  var t = e.target, tag = t && t.tagName;
+  var k = e.key;
+  if (k === ' ') {
+    if (tag === 'BUTTON' || tag === 'INPUT') return; /* native activation */
+    e.preventDefault();
+    togglePause();
+    return;
+  }
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  if (k === 'ArrowUp' || k === 'ArrowRight') { e.preventDefault(); setN(state.N + 1); return; }
+  if (k === 'ArrowDown' || k === 'ArrowLeft') { e.preventDefault(); setN(state.N - 1); return; }
+  if (k === '-' || k === '_') { e.preventDefault(); setSpeed(state.speed - 0.1); return; }
+  if (k === '+' || k === '=') { e.preventDefault(); setSpeed(state.speed + 0.1); return; }
+  var lk = k.length === 1 ? k.toLowerCase() : k;
+  if (lk === 'e') { $('tgEpi').click(); return; }
+  if (lk === 't') { $('tgTarget').click(); return; }
+  if (lk === 'g') { $('tgGap').click(); return; }
+  if (lk === '1') { setWaveform('square'); return; }
+  if (lk === '2') { setWaveform('sawtooth'); return; }
+  if (lk === '3') { setWaveform('triangle'); return; }
+  if (lk === '4') { setWaveform('pulse'); return; }
+});
+
+/* ---------- draw-your-own waveform ---------- */
+var drawPts = null;
+function addDrawPoint(e) {
+  var r = S.c.getBoundingClientRect();
+  var L = S.layout;
+  var waveW = Math.max(1, L.waveR - L.waveL);
+  var u = clamp((e.clientX - r.left - L.waveL) / waveW, 0, 1);
+  var y = clamp((L.midY - (e.clientY - r.top)) / (S.h * 0.40), -1.25, 1.25);
+  var last = drawPts[drawPts.length - 1];
+  if (!last || Math.abs(last.u - u) > 0.002 || Math.abs(last.y - y) > 0.004) {
+    drawPts.push({ u: u, y: y });
+  }
+}
+function finishDrawing() {
+  if (!drawPts || drawPts.length < 6) {
+    $('statusLive').textContent = 'Too few points — drag a longer curve across the wave area.';
+    return;
+  }
+  var pts = drawPts.slice().sort(function (a, b) { return a.u - b.u; });
+  var arr = new Float64Array(M);
+  var j = 0;
+  for (var m = 0; m < M; m++) {
+    var u = m / M;
+    while (j < pts.length - 2 && pts[j + 1].u < u) j++;
+    var p0 = pts[j], p1 = pts[Math.min(j + 1, pts.length - 1)];
+    var f;
+    if (p1.u <= p0.u) f = p0.y;
+    else f = p0.y + (p1.y - p0.y) * clamp((u - p0.u) / (p1.u - p0.u), 0, 1);
+    arr[m] = f;
+  }
+  var mx = 0;
+  for (m = 0; m < M; m++) if (Math.abs(arr[m]) > mx) mx = Math.abs(arr[m]);
+  if (mx < 1e-6) {
+    $('statusLive').textContent = 'A flat line carries no harmonics — draw a wavy curve.';
+    return;
+  }
+  for (m = 0; m < M; m++) arr[m] /= mx;
+  setCustomWaveform(arr);
+  $('statusLive').textContent = 'Custom waveform decomposed into ' + state.N + ' harmonics.';
+}
+S.c.addEventListener('pointerdown', function (e) {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  e.preventDefault();
+  drawPts = [];
+  addDrawPoint(e);
+  state.drawing = true;
+  try { S.c.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointers */ }
+  dirty = true;
+});
+S.c.addEventListener('pointermove', function (e) {
+  if (!state.drawing) return;
+  addDrawPoint(e);
+  dirty = true;
+});
+function endDraw(e) {
+  if (!state.drawing) return;
+  state.drawing = false;
+  finishDrawing();
+  drawPts = null;
+  dirty = true;
+}
+S.c.addEventListener('pointerup', endDraw);
+S.c.addEventListener('pointercancel', endDraw);
+
+/* ---------- reduced motion & visibility ---------- */
+var prm = window.matchMedia('(prefers-reduced-motion: reduce)');
+function applyPRM(m) {
+  if (m) { state.userRunning = false; syncPauseUI(); dirty = true; }
+}
+if (prm.addEventListener) prm.addEventListener('change', function (e) { applyPRM(e.matches); });
+else if (prm.addListener) prm.addListener(function (e) { applyPRM(e.matches); });
+applyPRM(prm.matches);
+
+var loopOn = true, rafId = 0, lastTs = 0, lastDt = 0;
+document.addEventListener('visibilitychange', function () {
+  state.hidden = document.hidden;
+  if (document.hidden) {
+    loopOn = false;
+    cancelAnimationFrame(rafId);
+  } else if (!loopOn) {
+    loopOn = true;
+    lastTs = 0;
+    rafId = requestAnimationFrame(frame);
+  }
+});
+
+/* ---------- main loop ---------- */
+function advanceTraces(dtSim) {
+  if (!C1.ring || !C2.ring) return; /* rings are created on first draw */
+  C1.acc += dtSim; C2.acc += dtSim;
+  var v1 = R1 * Math.sin(state.phase);
+  var v2 = state.recK[Math.floor(state.phase / TAU * M) % M];
+  var guard = 0;
+  while (C1.acc >= STEP && guard < 600) { C1.acc -= STEP; guard++; ringPush(C1.ring, v1); ringPush(C2.ring, v2); }
+  if (guard >= 600) { C1.acc = 0; C2.acc = 0; }
+}
+
+function renderAll() {
+  drawStage();
+  drawPart1();
+  drawPart2();
+  drawPart3();
+  updateReadouts();
+}
+
+function frame(ts) {
+  if (!loopOn) return;
+  rafId = requestAnimationFrame(frame);
+  var dtReal = lastTs ? clamp((ts - lastTs) / 1000, 0, 0.05) : 0;
+  lastTs = ts;
+  lastDt = dtReal;
+  var running = state.userRunning && !state.hidden && !state.drawing;
+  if (running) {
+    var dt = dtReal * state.speed;
+    state.simT += dt;
+    state.phase = (state.phase + OMEGA0 * dt) % TAU;
+    advanceTraces(dt);
+    dirty = true;
+  }
+  if (dirty || running) {
+    renderAll();
+    dirty = false;
+  }
+  state.frames++;
+}
+
+/* ---------- debug/verification hook (internal, not visible) ---------- */
+window.__sim = {
+  get frames() { return state.frames; },
+  get t() { return state.simT; },
+  get running() { return state.userRunning && !state.hidden && !state.drawing; },
+  get N() { return state.N; },
+  get k() { return state.k; },
+  get speed() { return state.speed; },
+  get wave() { return state.waveName; },
+  get rms() { return state.rms; },
+  get errors() { return window.__errors; }
+};
+
+/* ---------- init ---------- */
+setWaveform('square');
+setN(12);
+setSpeed(1);
+setK(5);
+syncPauseUI();
+updateReadouts();
+rafId = requestAnimationFrame(frame);
+
+})();
+</script>
+</body>
+</html>

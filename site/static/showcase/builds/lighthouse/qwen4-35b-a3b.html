@@ -1,507 +1,1180 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>The Last Lighthouse</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wraithstone Point Light — Living Cutaway</title>
 <style>
-:root{color-scheme:dark}
-*{margin:0;padding:0;box-sizing:border-box}
-html,body{height:100%;overflow:hidden;background:#070b10}
-canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
-.ui{position:fixed;top:max(26px,env(safe-area-inset-top));left:30px;pointer-events:none;user-select:none;color:#aeb9bf}
-.ui h1{font-family:ui-serif,Georgia,'Times New Roman',serif;font-size:13px;font-weight:400;letter-spacing:.42em;text-transform:uppercase;opacity:.72}
-.ui p{margin-top:9px;font-size:11px;letter-spacing:.13em;opacity:.4;font-family:ui-sans-serif,system-ui,sans-serif}
-.ctl{position:fixed;right:26px;bottom:max(22px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;font-family:ui-sans-serif,system-ui,sans-serif}
-.ctl label{font-size:10px;letter-spacing:.3em;text-transform:uppercase;color:#7d8a92;user-select:none}
-input[type=range]{-webkit-appearance:none;appearance:none;width:120px;height:2px;background:linear-gradient(90deg,#3d5566,#141b22);outline:none;border-radius:2px}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:11px;height:11px;border-radius:50%;background:#d9a05f;box-shadow:0 0 8px rgba(217,160,95,.6);cursor:pointer}
-input[type=range]::-moz-range-thumb{width:11px;height:11px;border:none;border-radius:50%;background:#d9a05f;box-shadow:0 0 8px rgba(217,160,95,.6);cursor:pointer}
-input[type=range]:focus-visible{outline:1px solid rgba(217,160,95,.5);outline-offset:4px}
+  html,body{margin:0;padding:0;height:100%;background:#05060d;overflow:hidden;}
+  canvas{display:block;touch-action:none;image-rendering:pixelated;image-rendering:crisp-edges;}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div class="ui">
-<h1>The Last Lighthouse</h1>
-<p>drift to aim the light &nbsp;·&nbsp; scroll, pinch or + / − to lean in &nbsp;·&nbsp; tap to send a flare</p>
-</div>
-<div class="ctl"><label for="hour">hour</label><input id="hour" type="range" min="0" max="100" value="0" aria-label="time of night, from blue hour to deep night"></div>
 <script>
-(()=>{'use strict';
-const cv=document.getElementById('c');
-const ctx=cv.getContext('2d',{alpha:false});
-const hourEl=document.getElementById('hour');
-const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const clamp=(v,a,b)=>v<a?a:v>b?b:v;
-const TAU=Math.PI*2;
+(() => {
+'use strict';
 
-/* palettes: blue hour -> deep night */
-const SKY_BLUE=[[12,18,30],[24,38,54],[42,58,74],[74,78,80]];
-const SKY_NIGHT=[[3,5,10],[5,8,15],[8,12,20],[12,16,24]];
-const mixc=(a,b,t)=>`rgb(${a[0]+(b[0]-a[0])*t|0},${a[1]+(b[1]-a[1])*t|0},${a[2]+(b[2]-a[2])*t|0})`;
+/* ============================== error trap ============================== */
+const ERRORS = [];
+window.__errors = ERRORS;
+addEventListener('error', e => ERRORS.push('error: ' + (e && e.message ? e.message : String(e))));
+addEventListener('unhandledrejection', e => ERRORS.push('rejection: ' + String(e && e.reason)));
 
-let W=0,H=0,DPR=1;
-let zoom=1,zoomT=1,T=0;
-let sceneT=0,last=performance.now(),raf=0;
-const pointer={x:.5,y:.35,init:false,speed:0,lx:0,ly:0,lt:0};
-let aim=2.55,aimT=2.55,fog=.16,fogT=.16,idle=9,sweepAmt=1,reveal=0;
-const AIM_MIN=.32,AIM_MAX=2.92,IDLE_AIM=2.55;
-const G={};
-let stars=[],fogLayers=[],vig=null;
-const flares=[],bursts=[];
-const pts=new Map();let pinchD=0;
+/* ============================== constants ============================== */
+const BW = 480, BH = 270;          // internal buffer
+const DAY = 86400;                 // sim seconds in a day
+const BASE_RATE = DAY / 180;       // 24h in ~3 minutes at 1x
+const TAU = Math.PI * 2;
+const HORIZON = 150;
 
-/* cached sprites (procedural only) */
-function radialSprite(size,stops){const s=document.createElement('canvas');s.width=s.height=size;const c=s.getContext('2d');const g=c.createRadialGradient(size/2,size/2,0,size/2,size/2,size/2);for(const st of stops)g.addColorStop(st[0],st[1]);c.fillStyle=g;c.fillRect(0,0,size,size);return s;}
-const fogSprite=radialSprite(256,[[0,'rgba(154,174,188,.8)'],[.5,'rgba(142,162,176,.22)'],[1,'rgba(136,156,170,0)']]);
-const warmSprite=radialSprite(128,[[0,'rgba(255,216,164,.9)'],[.25,'rgba(255,184,112,.45)'],[1,'rgba(255,160,80,0)']]);
-const grainTile=(()=>{const s=document.createElement('canvas');s.width=s.height=160;const c=s.getContext('2d');const id=c.createImageData(160,160);for(let i=0;i<id.data.length;i+=4){const v=Math.random()*255|0;id.data[i]=id.data[i+1]=id.data[i+2]=v;id.data[i+3]=17;}c.putImageData(id,0,0);return s;})();
-const grainPat=ctx.createPattern(grainTile,'repeat');
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const buf = document.createElement('canvas');
+buf.width = BW; buf.height = BH;
+const g = buf.getContext('2d');
 
-function layout(){
-  G.hz=H*.60;
-  G.lx=W*.62;
-  G.baseY=G.hz+H*.048;
-  G.towerH=clamp(H*.30,120,360);
-  G.twB=G.towerH*.088;
-  G.twT=G.towerH*.058;
-  G.lanternH=G.towerH*.115;
-  G.lampY=G.baseY-G.towerH-3-G.lanternH*.5;
+/* ============================== helpers ============================== */
+const clamp = (v,a,b)=>v<a?a:(v>b?b:v);
+const lerp = (a,b,t)=>a+(b-a)*t;
+const frac = v=>v-Math.floor(v);
+function mix(c1,c2,t){return [lerp(c1[0],c2[0],t),lerp(c1[1],c2[1],t),lerp(c1[2],c2[2],t)];}
+function rgb(c){return 'rgb('+(c[0]|0)+','+(c[1]|0)+','+(c[2]|0)+')';}
+function shade(c,f){return [clamp(c[0]*f,0,255),clamp(c[1]*f,0,255),clamp(c[2]*f,0,255)];}
+
+function rect(x,y,w,h,col){ if(w<=0||h<=0)return; g.fillStyle=rgb(col); g.fillRect(x|0,y|0,w|0,h|0); }
+function px(x,y,col){ g.fillStyle=rgb(col); g.fillRect(x|0,y|0,1,1); }
+function line(x0,y0,x1,y1,col){
+  x0|=0;y0|=0;x1|=0;y1|=0;
+  g.fillStyle=rgb(col);
+  let dx=Math.abs(x1-x0),dy=Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1,err=dx-dy;
+  while(true){ g.fillRect(x0,y0,1,1); if(x0===x1&&y0===y1)break; const e2=2*err;
+    if(e2>-dy){err-=dy;x0+=sx;} if(e2<dx){err+=dx;y0+=sy;} }
 }
-function mkFog(n,y,spread){const blobs=[];for(let i=0;i<n;i++)blobs.push({x:Math.random()*(W+600)-300,y:(Math.random()-.5)*spread*1.2,s:.7+Math.random()*1.1,sp:2.5+Math.random()*6,a:.35+Math.random()*.5});return{y,spread,blobs};}
-function jag(bx,topY,botY,topHW,botHW,jit){
-  const n=8,L=[],R=[];
-  for(let i=0;i<=n;i++){
-    const f=i/n;
-    const y=topY+(botY-topY)*f;
-    const hw=topHW+(botHW-topHW)*Math.pow(f,.82);
-    const j=(i===0||i===n)?0:1;
-    L.push({x:bx-hw-j*Math.random()*jit,y:y-j*Math.random()*H*.008});
-    R.push({x:bx+hw+j*Math.random()*jit,y:y-j*Math.random()*H*.008});
-  }
-  return{L,R};
-}
-function makeScenery(){
-  stars=[];
-  const n=Math.round(W*H/8000);
-  for(let i=0;i<n;i++){const y=Math.random()*G.hz*.92;stars.push({x:Math.random()*W,y,r:Math.random()<.9?1:1.6,p:Math.random()*TAU,s:.5+Math.random()*1.5,big:Math.random()<.08});}
-  fogLayers=[
-    Object.assign({d:.25,base:1.0},mkFog(5,G.hz-H*.05,H*.030)),
-    Object.assign({d:.6, base:1.4}, mkFog(5,G.hz+H*.03,H*.038)),
-    Object.assign({d:1.1,base:1.6},mkFog(4,H*.88,H*.060))
-  ];
-  const topY=G.baseY+2,botY=H+60;
-  const topHW=G.twB*2.3,botHW=Math.min(W*.062,130);
-  G.spurFront=jag(G.lx,topY,botY,topHW,botHW,G.twB*.55);
-  G.spurBack=jag(G.lx+G.twB*.9,topY+H*.014,botY,topHW*1.45,botHW*1.35,G.twB*.7);
-  G.spurHW=botHW;
-  vig=document.createElement('canvas');
-  vig.width=Math.max(2,W>>2);vig.height=Math.max(2,H>>2);
-  const c=vig.getContext('2d');
-  const g=c.createRadialGradient(vig.width/2,vig.height*.5,Math.min(vig.width,vig.height)*.34,vig.width/2,vig.height*.5,Math.max(vig.width,vig.height)*.74);
-  g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(2,4,7,.45)');
-  c.fillStyle=g;c.fillRect(0,0,vig.width,vig.height);
-}
-function resize(){
-  DPR=Math.min(devicePixelRatio||1,2);
-  W=innerWidth;H=innerHeight;
-  cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);
-  layout();makeScenery();
-}
-addEventListener('resize',resize);
 
-/* ---------- world drawing ---------- */
-const MX=()=>-W*.3, MW=()=>W*1.6;
-
-function drawSky(){
-  const g=ctx.createLinearGradient(0,-H*.3,0,G.hz);
-  for(let i=0;i<4;i++)g.addColorStop(i/3,mixc(SKY_BLUE[i],SKY_NIGHT[i],T));
-  ctx.fillStyle=g;ctx.fillRect(MX(),-H*.3,MW(),G.hz+H*.3+2);
-  const wA=.14*(1-T);
-  if(wA>.01){
-    const wg=ctx.createLinearGradient(0,G.hz-H*.16,0,G.hz);
-    wg.addColorStop(0,'rgba(196,150,108,0)');wg.addColorStop(1,`rgba(196,150,108,${wA})`);
-    ctx.fillStyle=wg;ctx.fillRect(MX(),G.hz-H*.16,MW(),H*.16);
+/* ---- ordered (Bayer 4x4) dither via cached patterns: no alpha gradients ---- */
+const BAYER4=[[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]];
+const patCache=new Map();
+function patternFor(col,th){
+  const key=col+'|'+th; let p=patCache.get(key); if(p)return p;
+  const c=document.createElement('canvas'); c.width=4; c.height=4;
+  const x=c.getContext('2d'); x.fillStyle=rgb(col);
+  for(let j=0;j<4;j++)for(let i=0;i<4;i++){ if(BAYER4[j][i]<th) x.fillRect(i,j,1,1); }
+  p=g.createPattern(c,'repeat'); patCache.set(key,p); return p;
+}
+function ditherFill(x,y,w,h,col,dens){
+  x|=0;y|=0;w|=0;h|=0; if(w<=0||h<=0||dens<=0)return;
+  if(dens>=1){rect(x,y,w,h,col);return;}
+  const th=Math.max(1,Math.round(dens*16));
+  if(th>=16){rect(x,y,w,h,col);return;}
+  g.fillStyle=patternFor(col,th); g.fillRect(x,y,w,h);
+}
+function ditherDisc(cx,cy,r,col,dens){
+  if(dens<=0)return;
+  for(let dy=-r;dy<=r;dy++){
+    const w=Math.floor(Math.sqrt(Math.max(0,r*r-dy*dy)));
+    ditherFill(cx-w,cy+dy,2*w+1,1,col,dens);
   }
 }
-function drawStars(){
-  const a=.08+.92*T;
-  ctx.fillStyle='#d5e4ec';
-  for(const s of stars){
-    const tw=RM?1:(.6+.4*Math.sin(sceneT*s.s+s.p));
-    const al=a*tw*(1-s.y/G.hz*.5)*(s.big?1:.8);
-    if(al<=.01)continue;
-    ctx.globalAlpha=clamp(al,0,1);
-    ctx.fillRect(s.x,s.y,s.r,s.r);
-  }
-  ctx.globalAlpha=1;
-}
-function drawClouds(){
-  const span=W+600,y0=H*.12;
-  for(let i=0;i<3;i++){
-    const x=((i*.31*span+sceneT*(RM?0:4)*(1+i*.35))%span+span)%span-300;
-    const r=H*(.09+.04*i);
-    ctx.globalAlpha=(.022+.010*i)*(1-T*.5);
-    ctx.drawImage(fogSprite,x-r*1.2,y0+i*H*.05-r*.3,r*2.4,r*.55);
-  }
-  ctx.globalAlpha=1;
-}
-function mound(x0,x1,h,sh,col){
-  ctx.fillStyle=col;
-  ctx.beginPath();
-  ctx.moveTo(x0+sh,G.hz+1);
-  ctx.quadraticCurveTo((x0+x1)/2+sh,G.hz-h,x1+sh,G.hz+1);
-  ctx.closePath();ctx.fill();
-}
-function drawHeadland(){
-  const sh=-(pointer.init?pointer.x-.5:0)*24;
-  const col=mixc([26,36,46],[7,10,15],T);
-  mound(W*.02,W*.22,H*.05,sh,col);
-  mound(W*.86,W*1.02,H*.032,sh*.6,col);
-  if(reveal>.02){
-    const rc=`rgba(196,214,224,${reveal*.16})`;
-    mound(W*.02,W*.22,H*.05,sh,rc);
-    mound(W*.86,W*1.02,H*.032,sh*.6,rc);
-  }
-}
-function drawSea(){
-  const g=ctx.createLinearGradient(0,G.hz,0,H);
-  g.addColorStop(0,mixc([34,50,52],[10,18,20],T));
-  g.addColorStop(.25,mixc([22,34,38],[7,12,15],T));
-  g.addColorStop(1,mixc([8,14,16],[3,6,8],T));
-  ctx.fillStyle=g;ctx.fillRect(MX(),G.hz,MW(),H-G.hz+H*.4);
-  ctx.strokeStyle=`rgba(170,200,205,${.10*(1-T*.5)})`;
-  ctx.lineWidth=1;
-  ctx.beginPath();ctx.moveTo(MX(),G.hz+.5);ctx.lineTo(MX()+MW(),G.hz+.5);ctx.stroke();
-  const rows=12,step=Math.max(26,W/46),ph=sceneT*(RM?.05:.5);
-  for(let i=1;i<=rows;i++){
-    const f=i/rows;
-    const y=G.hz+Math.pow(f,1.75)*(H-G.hz)*1.08-H*.01;
-    if(y>H+20)continue;
-    const amp=.6+f*4.5;
-    ctx.strokeStyle=`rgba(146,178,172,${(0.05+f*.09)*(1-T*.45)})`;
-    ctx.beginPath();
-    let first=true;
-    for(let x=MX();x<=MX()+MW();x+=step){
-      const yy=y+Math.sin(x*.008/(.4+f)+ph*(1+f)+i*7)*amp;
-      if(first){ctx.moveTo(x,yy);first=false;}else ctx.lineTo(x,yy);
+
+/* ============================== seeded PRNG ============================== */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const urlParams=new URLSearchParams(location.search);
+let SEED=1847; const seedArg=parseInt(urlParams.get('seed'),10);
+if(!isNaN(seedArg))SEED=seedArg>>>0;
+const rnd=mulberry32(SEED);
+
+/* ============================== static scene data ============================== */
+/* stars */
+const STARS=[]; for(let i=0;i<110;i++){STARS.push({x:rnd()*BW,y:rnd()*(HORIZON-6),b:0.4+rnd()*0.6,tw:rnd()*TAU,sp:0.5+rnd()*2,big:rnd()<0.12});}
+/* clouds */
+const CLOUDS=[]; for(let i=0;i<6;i++){CLOUDS.push({x0:rnd()*(BW+120)-60,y:20+rnd()*90,sp:0.5+rnd()*0.9,ph:rnd()*TAU,puffs:(function(){const p=[];const n=4+(rnd()*3|0);for(let k=0;k<n;k++)p.push({dx:(k-n/2)*7+rnd()*4,dy:rnd()*5-2,r:5+rnd()*5});return p;})()});}
+/* rock profile */
+const ROCKTOP=(function(){const t=new Float32Array(BW+1);
+  for(let x=0;x<=BW;x++){let y;
+    if(x<58)y=238;
+    else if(x<96)y=lerp(238,203,(x-58)/38);
+    else if(x<172)y=201;
+    else if(x<196)y=lerp(201,196,(x-172)/24);
+    else if(x<288)y=196;
+    else if(x<342)y=lerp(196,205,(x-288)/54);
+    else if(x<402)y=lerp(205,234,(x-342)/60);
+    else y=238;
+    const flat=(x>=96&&x<172)||(x>=196&&x<288);
+    if(!flat)y+=Math.sin(x*0.21+SEED)*1.4+Math.sin(x*0.045)*2.2;
+    t[x]=y;
+  } return t;})();
+function rockTopAt(x){return ROCKTOP[clamp(x|0,0,BW)];}
+/* precomputed rock fill rows (runs of x where rock exists at row y) */
+const ROCKROWS=(function(){const rows=[];
+  for(let y=190;y<=252;y++){
+    const runs=[];let start=-1;
+    for(let x=0;x<=BW;x++){
+      const inside=x<=BW&&ROCKTOP[x]<=y;
+      if(inside&&start<0)start=x;
+      else if(!inside&&start>=0){runs.push([start,x]);start=-1;}
     }
-    ctx.stroke();
+    if(start>=0)runs.push([start,BW+1]);
+    if(runs.length)rows.push([y,runs]);
+  } return rows;})();
+/* headland */
+const HEAD=(function(){const p=[];for(let x=396;x<=BW;x++){const u=(x-396)/(BW-396);p.push({x,y:HORIZON-2-Math.sin(u*Math.PI)*10-u*2});}return p;})();
+/* masonry joint offsets */
+const JOINT=[]; for(let i=0;i<64;i++)JOINT.push(rnd());
+/* wave noise phases */
+const WPH=[]; for(let i=0;i<32;i++)WPH.push(rnd()*TAU);
+
+/* wind parameters (seeded) */
+const WP={p1:rnd()*TAU,p2:rnd()*TAU,p3:rnd()*TAU,p4:rnd()*TAU,p5:rnd()*TAU,p6:rnd()*TAU,p7:rnd()*TAU,a0:rnd()*TAU};
+
+/* ============================== layout ============================== */
+const TX0=194,TX1=286,WALL=8;          // tower exterior x, wall thickness
+const IX0=TX0+WALL,IX1=TX1-WALL;       // interior 202..278
+const FL={OIL:194,QU:166,WA:138,LA:110};
+const SNODE=[{x:272,y:FL.OIL},{x:258,y:FL.QU},{x:272,y:FL.WA},{x:258,y:FL.LA}];
+const LOC={BUNK:{x:222,y:FL.QU},STOVE:{x:240,y:FL.QU},TABLE:{x:250,y:FL.QU},QMID:{x:232,y:FL.QU},
+           OIL:{x:224,y:FL.OIL},CRANK:{x:214,y:FL.WA},LENS:{x:236,y:FL.LA}};
+function floorOf(y){return y>=180?0:(y>=152?1:(y>=124?2:3));}
+const GEAR_Y=130, GEARS=[{x:208,r:6,T:12},{x:218,r:4,T:8},{x:230,r:8,T:16},{x:243,r:5,T:10}];
+const DRUM={x:208,y:117};
+const LENSX=243,LENSY=96;
+
+/* ============================== simulation (pure f(t)) ============================== */
+const WIND_H=[1.5,5.5,9.5,13.5,17.5,21.5];
+const WIND_DUR=720, DESC_DUR=(4*3600)-WIND_DUR; // 13680
+function weightProgress(t){
+  const h=t/3600;
+  // find current cycle start
+  let start=WIND_H[0];
+  for(let i=0;i<WIND_H.length;i++){ if(h>=WIND_H[i])start=WIND_H[i]; }
+  if(h<WIND_H[0])start=WIND_H[WIND_H.length-1]-24; // previous day
+  const e=t-start*3600;
+  if(e<WIND_DUR){ return 1-(e/WIND_DUR); }          // winding: bottom->top
+  return clamp((e-WIND_DUR)/DESC_DUR,0,1);          // descent: top->bottom
+}
+const TURNS=6, GEAR_RATIO=12/10;
+function drumAngle(t){ return weightProgress(t)*TURNS*TAU; }
+function gearAngle(i,t){ const d=drumAngle(t); const s=(i%2===0)?1:-1; return d*(GEARS[0].T/GEARS[i].T)*s + i*0.35; }
+function lensAngle(t){ return -drumAngle(t)*GEAR_RATIO; }
+function lensRate(t){ const a=lensAngle(t+2),b=lensAngle(t-2); return ((a-b)/4)*3600/TAU; } // rev per sim hour
+function lampOnAt(t){ const h=t/3600; return (h>=18.3)||(h<6.3); }
+
+function windParams(t){
+  const s=t/3600;
+  const sp=10+5*Math.sin(s*0.9+WP.p1)+3*Math.sin(s*2.3+WP.p2)+2*Math.sin(s*5.1+WP.p3);
+  const wa=WP.a0+1.2*Math.sin(s*0.4+WP.p6)+0.6*Math.sin(s*1.3+WP.p7);
+  return {sp:clamp(sp,2,30), ang:wa, dx:Math.sin(wa), dz:Math.cos(wa)};
+}
+function sunAlt(t){const h=t/3600;return (h>6&&h<18)?Math.sin(Math.PI*(h-6)/12):-Math.sin(Math.PI*((h+24-18)%24)/12)*0.4;}
+function moonProg(t){const h=t/3600;const hp=(h+24-18.5)%24;return (hp<11)?hp/11:-1;}
+function nightFactor(t){const a=sunAlt(t);return clamp(0.5-a*1.6,0,1);}
+
+/* ============================== keeper schedule ============================== */
+const SCHED=[
+ [0.0,1.2,'sleep','BUNK'],
+ [1.2,1.5,'walk','BUNK','CRANK'],
+ [1.5,1.7,'wind','CRANK'],
+ [1.7,2.0,'walk','CRANK','BUNK'],
+ [2.0,5.0,'sleep','BUNK'],
+ [5.0,5.3,'wake','STOVE'],
+ [5.3,5.5,'walk','STOVE','CRANK'],
+ [5.5,5.7,'wind','CRANK'],
+ [5.7,6.1,'walk','CRANK','LENS'],
+ [6.1,6.3,'lampput','LENS'],
+ [6.3,6.8,'walk','LENS','OIL'],
+ [6.8,7.2,'oil','OIL'],
+ [7.2,7.6,'walk','OIL','TABLE'],
+ [7.6,8.2,'log','TABLE'],
+ [8.2,8.5,'stove','STOVE'],
+ [8.5,9.3,'patrol','QMID'],
+ [9.3,9.5,'walk','QMID','CRANK'],
+ [9.5,9.7,'wind','CRANK'],
+ [9.7,10.1,'walk','CRANK','TABLE'],
+ [10.1,10.7,'log','TABLE'],
+ [10.7,11.0,'stove','STOVE'],
+ [11.0,13.3,'patrol','QMID'],
+ [13.3,13.5,'walk','QMID','CRANK'],
+ [13.5,13.7,'wind','CRANK'],
+ [13.7,14.1,'walk','CRANK','OIL'],
+ [14.1,14.5,'oil','OIL'],
+ [14.5,14.9,'walk','OIL','TABLE'],
+ [14.9,15.5,'log','TABLE'],
+ [15.5,17.3,'patrol','QMID'],
+ [17.3,17.5,'walk','QMID','CRANK'],
+ [17.5,17.7,'wind','CRANK'],
+ [17.7,18.1,'walk','CRANK','LENS'],
+ [18.1,18.3,'light','LENS'],
+ [18.3,18.7,'walk','LENS','TABLE'],
+ [18.7,19.3,'log','TABLE'],
+ [19.3,19.6,'stove','STOVE'],
+ [19.6,21.3,'patrol','QMID'],
+ [21.3,21.5,'walk','QMID','CRANK'],
+ [21.5,21.7,'wind','CRANK'],
+ [21.7,22.0,'walk','CRANK','BUNK'],
+ [22.0,24.0,'sleep','BUNK']
+];
+const PATROL=[{x:232,y:FL.QU},{x:212,y:FL.QU},{x:250,y:FL.QU},{x:232,y:FL.QU}];
+const pathCache=new Map();
+function pathBetween(a,b){
+  const key=a.x+','+a.y+'>'+b.x+','+b.y;
+  let p=pathCache.get(key); if(p)return p;
+  const pts=[{x:a.x,y:a.y}];
+  let f=floorOf(a.y),gg=floorOf(b.y);
+  while(f!==gg){
+    const d=gg>f?1:-1;
+    pts.push({x:SNODE[f].x,y:SNODE[f].y});
+    const A=SNODE[f],B=SNODE[f+d];
+    for(let i=1;i<=7;i++)pts.push({x:A.x+(B.x-A.x)*i/7,y:A.y+(B.y-A.y)*i/7});
+    f+=d;
+  }
+  pts.push({x:b.x,y:b.y});
+  pathCache.set(key,pts); return pts;
+}
+function polyLen(pts){let L=0;for(let i=1;i<pts.length;i++)L+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y);return L;}
+function pointAlong(pts,u){
+  const L=polyLen(pts); let d=clamp(u,0,1)*L;
+  for(let i=1;i<pts.length;i++){
+    const seg=Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y);
+    if(d<=seg||i===pts.length-1){const tt=seg>0?clamp(d/seg,0,1):0;
+      return {x:lerp(pts[i-1].x,pts[i].x,tt),y:lerp(pts[i-1].y,pts[i].y,tt),dx:pts[i].x-pts[i-1].x};}
+    d-=seg;
+  }
+  return {x:pts[0].x,y:pts[0].y,dx:1};
+}
+function keeperAt(t){
+  const h=t/3600;
+  let seg=SCHED[SCHED.length-1];
+  for(let i=0;i<SCHED.length;i++){ if(h>=SCHED[i][0]&&h<SCHED[i][1]){seg=SCHED[i];break;} }
+  const u=clamp((h-seg[0])/Math.max(1e-6,seg[1]-seg[0]),0,1);
+  const act=seg[2];
+  let x,y,dir=1;
+  if(act==='walk'){ const pts=pathBetween(LOC[seg[3]],LOC[seg[4]]); const p=pointAlong(pts,u); x=p.x;y=p.y; if(Math.abs(p.dx)>0.01)dir=p.dx>0?1:-1; }
+  else if(act==='patrol'){ const p=pointAlong(PATROL,u); x=p.x;y=p.y; if(Math.abs(p.dx)>0.01)dir=p.dx>0?1:-1; }
+  else { const L=LOC[seg[3]]||LOC[seg[3]]; x=L.x;y=L.y; }
+  return {x,y,dir,act,seg,u};
+}
+const PLACE={OIL:'OIL STORE',CRANK:'WATCH ROOM',LENS:'LANTERN ROOM',TABLE:'LOG TABLE',BUNK:'BUNK',STOVE:'STOVE',QMID:'QUARTERS'};
+function logLine(k,t){
+  switch(k.act){
+    case 'sleep':return 'THE KEEPER SLEEPS IN HIS BUNK.';
+    case 'wake':return 'THE KEEPER RISES AND STRETCHES.';
+    case 'walk':return 'THE KEEPER WALKS TO THE '+(PLACE[k.seg[4]]||'ROOM')+'.';
+    case 'wind':return 'WINDING THE DRIVE WEIGHT BACK UP.';
+    case 'oil':return 'CHECKING THE OIL IN THE CASKS.';
+    case 'log':return 'WRITING ENTRIES IN THE LOGBOOK.';
+    case 'stove':return 'TENDING THE STOVE FIRE.';
+    case 'lampput':return 'PUTTING OUT THE LAMP AT DAWN.';
+    case 'light':return 'LIGHTING THE LAMP AT DUSK.';
+    case 'patrol':return 'THE KEEPER PACES THE QUARTERS.';
+  }
+  return 'THE KEEPER PASSES THE TIME.';
+}
+
+/* ============================== sky palette ============================== */
+const SKYKEY=[
+ [0.0,[[8,10,28],[14,16,42],[22,24,58],[30,32,70],[38,40,82],[46,46,92]]],
+ [5.0,[[16,16,44],[30,26,64],[56,40,84],[96,58,92],[150,80,96],[210,120,110]]],
+ [6.5,[[40,48,96],[80,80,140],[150,110,150],[230,140,120],[250,180,120],[255,210,150]]],
+ [9.0,[[90,150,210],[120,175,225],[150,195,235],[180,210,240],[205,225,245],[225,238,250]]],
+ [13.0,[[70,140,215],[95,160,225],[125,180,235],[155,200,240],[185,215,245],[210,230,250]]],
+ [17.0,[[80,130,190],[110,150,200],[150,170,205],[200,180,180],[235,190,150],[250,210,160]]],
+ [18.5,[[50,50,110],[90,70,130],[160,90,120],[230,120,100],[250,160,110],[255,200,140]]],
+ [20.0,[[20,22,56],[34,34,76],[56,48,96],[90,64,104],[130,84,110],[170,110,110]]],
+ [24.0,[[8,10,28],[14,16,42],[22,24,58],[30,32,70],[38,40,82],[46,46,92]]]
+];
+function skyColors(h){
+  let i=0; while(i<SKYKEY.length-1&&SKYKEY[i+1][0]<=h)i++;
+  const a=SKYKEY[i],b=SKYKEY[Math.min(i+1,SKYKEY.length-1)];
+  const t=(b[0]>a[0])?(h-a[0])/(b[0]-a[0]):0;
+  const out=[]; for(let k=0;k<6;k++)out.push(mix(a[1][k],b[1][k],t));
+  return out;
+}
+
+/* ============================== palette ============================== */
+const P={
+  masonry:[168,160,148],masonryMid:[140,132,122],masonryDark:[110,104,96],joint:[86,80,74],
+  cutface:[196,188,172],
+  interior:[58,50,52],interiorDark:[44,38,42],
+  wood:[138,98,60],woodDark:[110,76,48],woodDeep:[84,58,38],
+  rock:[70,62,58],rockMid:[52,46,44],rockDark:[38,34,34],rockLight:[96,86,74],
+  copper:[96,140,120],copperDark:[70,110,96],copperDeep:[52,86,76],copperLight:[140,180,150],
+  brass:[196,158,74],brassDark:[120,90,40],
+  glassDay:[150,190,215],glassLit:[255,236,170],
+  flame:[255,240,180],flameMid:[255,196,90],flameDeep:[240,140,60],
+  coat:[64,84,132],trouser:[44,48,64],skin:[226,178,138],cap:[150,60,50],
+  foam:[235,240,245],
+  uiPanel:[12,14,28],uiBorder:[90,100,140],uiText:[226,230,240],uiAccent:[255,206,86],
+  beam:[255,244,200],beamWarm:[255,214,120]
+};
+
+/* ============================== 3x5 bitmap font ============================== */
+const FONT={
+'A':[2,5,7,5,5],'B':[6,5,6,5,6],'C':[3,4,4,4,3],'D':[6,5,5,5,6],'E':[7,4,6,4,7],'F':[7,4,6,4,4],
+'G':[3,4,5,5,3],'H':[5,5,7,5,5],'I':[7,2,2,2,7],'J':[1,1,1,5,2],'K':[5,5,6,5,5],'L':[4,4,4,4,7],
+'M':[5,7,7,5,5],'N':[5,7,7,7,5],'O':[2,5,5,5,2],'P':[6,5,6,4,4],'Q':[2,5,5,6,3],'R':[6,5,6,5,5],
+'S':[3,4,2,1,6],'T':[7,2,2,2,2],'U':[5,5,5,5,3],'V':[5,5,5,5,2],'W':[5,5,7,7,5],'X':[5,5,2,5,5],
+'Y':[5,5,2,2,2],'Z':[7,1,2,4,7],
+'0':[7,5,5,5,7],'1':[2,6,2,2,7],'2':[6,1,2,4,7],'3':[7,1,3,1,7],'4':[5,5,7,1,1],'5':[7,4,6,1,6],
+'6':[3,4,7,5,7],'7':[7,1,2,2,2],'8':[7,5,7,5,7],'9':[7,5,7,1,6],
+' ':[0,0,0,0,0],'.':[0,0,0,0,2],',':[0,0,0,2,4],':':[0,2,0,2,0],'-':[0,0,7,0,0],
+'/':[1,1,2,4,4],"'":[2,2,0,0,0],'!':[2,2,2,0,2],'(':[1,2,2,2,1],')':[4,2,2,2,4],
+'<':[1,2,4,2,1],'>':[4,2,1,2,4],'+':[0,2,7,2,0],'?':[6,1,2,0,2],'=':[0,7,0,7,0]
+};
+function textW(s){return s.length*4;}
+function text(x,y,s,col){
+  s=String(s).toUpperCase();
+  g.fillStyle=rgb(col);
+  for(let i=0;i<s.length;i++){
+    const gl=FONT[s[i]]; if(!gl)continue;
+    const gx=x+i*4;
+    for(let r=0;r<5;r++){
+      const row=gl[r]; if(!row)continue;
+      let c=0; while(c<3){ if(row&(4>>c)){ let len=1; while(c+len<3&&(row&(4>>(c+len))))len++; g.fillRect(gx+c,y+r,len,1); c+=len; } else c++; }
+    }
   }
 }
-function drawRevealBand(){
-  if(reveal<=.02)return;
-  ctx.save();ctx.globalCompositeOperation='lighter';
-  const g=ctx.createLinearGradient(0,G.hz-H*.16,0,G.hz+H*.04);
-  g.addColorStop(0,'rgba(150,180,200,0)');
-  g.addColorStop(.8,`rgba(172,200,214,${.18*reveal})`);
-  g.addColorStop(1,'rgba(150,180,200,0)');
-  ctx.fillStyle=g;ctx.fillRect(MX(),G.hz-H*.16,MW(),H*.2);
-  ctx.restore();
-}
-function spurPath(P){
-  ctx.beginPath();
-  ctx.moveTo(P.L[0].x,P.L[0].y);
-  for(let i=1;i<P.L.length;i++)ctx.lineTo(P.L[i].x,P.L[i].y);
-  for(let i=P.R.length-1;i>=0;i--)ctx.lineTo(P.R[i].x,P.R[i].y);
-  ctx.closePath();
-}
-function drawSpur(){
-  const bx=G.lx;
-  ctx.fillStyle=mixc([22,30,38],[9,13,18],T);
-  spurPath(G.spurBack);ctx.fill();
-  const g=ctx.createLinearGradient(bx-G.spurHW,0,bx+G.spurHW,0);
-  g.addColorStop(0,mixc([13,18,24],[6,9,13],T));
-  g.addColorStop(.55,mixc([20,27,34],[8,12,17],T));
-  g.addColorStop(1,mixc([8,12,17],[4,6,10],T));
-  ctx.fillStyle=g;
-  spurPath(G.spurFront);ctx.fill();
-  ctx.save();spurPath(G.spurFront);ctx.clip();
-  ctx.fillStyle='rgba(6,9,13,.5)';
-  for(let i=0;i<4;i++){
-    const y=G.baseY+(H-G.baseY)*(.18+.22*i);
-    ctx.fillRect(bx-G.spurHW*2,y,G.spurHW*4,2+(i%2));
+
+/* ============================== time / state ============================== */
+let simTime=9*3600+30*60;
+const tArg=urlParams.get('t');
+if(tArg){ const m=/^(\d{1,2}):(\d{1,2})$/.exec(tArg); if(m){ simTime=(clamp(parseInt(m[1],10),0,23)*3600+clamp(parseInt(m[2],10),0,59)*60)%DAY; } }
+let paused=urlParams.get('paused')==='1';
+const SPEEDS=[0.125,0.25,0.5,1,2,4,8];
+const SPEEDLBL=['1/8','1/4','1/2','1X','2X','4X','8X'];
+let speedIdx=3;
+
+/* ============================== drawing: sky/sea ============================== */
+function drawSky(t){
+  const h=t/3600, cols=skyColors(h);
+  const bh=HORIZON/6;
+  for(let i=0;i<6;i++){
+    rect(0,Math.round(i*bh),BW,Math.ceil(bh)+1,cols[i]);
+    if(i<5){ // dithered transition
+      const y=Math.round((i+1)*bh);
+      ditherFill(0,y-3,BW,1,cols[i+1],0.3);
+      ditherFill(0,y-2,BW,1,cols[i+1],0.6);
+      ditherFill(0,y-1,BW,1,cols[i+1],0.85);
+    }
   }
-  ctx.fillStyle='rgba(120,150,165,.05)';
-  ctx.fillRect(bx-G.spurHW*2,G.baseY+(H-G.baseY)*.05,G.spurHW*4,(H-G.baseY)*.5);
-  ctx.restore();
-  ctx.strokeStyle=`rgba(150,180,200,${.14*(1-T*.5)})`;
-  ctx.lineWidth=1;
-  ctx.beginPath();
-  ctx.moveTo(G.spurFront.L[0].x,G.spurFront.L[0].y);
-  ctx.lineTo(G.spurFront.R[0].x,G.spurFront.R[0].y);
-  ctx.stroke();
-  ctx.strokeStyle='rgba(130,160,175,.07)';
-  ctx.beginPath();
-  for(let i=0;i<G.spurFront.L.length;i++){const p=G.spurFront.L[i];if(i)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);}
-  ctx.stroke();
-  ctx.beginPath();
-  for(let i=0;i<G.spurFront.R.length;i++){const p=G.spurFront.R[i];if(i)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);}
-  ctx.stroke();
+  // stars
+  const nf=nightFactor(t);
+  if(nf>0.05){
+    for(const s of STARS){
+      const tw=0.6+0.4*Math.sin(t*0.001*s.sp+s.tw);
+      const b=s.b*nf*tw;
+      if(b<0.12)continue;
+      const col=mix([200,210,235],[255,250,235],b);
+      if(s.big&&b>0.5){px(s.x,s.y,col);px(s.x-1,s.y,mix(col,[10,12,30],0.5));px(s.x+1,s.y,mix(col,[10,12,30],0.5));px(s.x,s.y-1,mix(col,[10,12,30],0.5));px(s.x,s.y+1,mix(col,[10,12,30],0.5));}
+      else px(s.x,s.y,col);
+    }
+  }
+  // sun
+  const sa=sunAlt(t);
+  if(sa>0){
+    const h2=t/3600; const u=clamp((h2-6)/12,0,1);
+    const sx=lerp(30,450,u), sy=HORIZON-sa*120;
+    const warm=clamp(1-sa*1.4,0,1);
+    const core=mix([255,244,190],[255,150,80],warm);
+    ditherDisc(sx,sy,7,mix(core,[255,120,60],0.4),0.5);
+    for(let dy=-4;dy<=4;dy++){const w=Math.floor(Math.sqrt(16-dy*dy));rect(sx-w,sy+dy,2*w+1,1,core);}
+  }
+  // moon
+  const mp=moonProg(t);
+  if(mp>=0){
+    const mx=lerp(450,30,mp), my=HORIZON-Math.sin(mp*Math.PI)*110-6;
+    for(let dy=-4;dy<=4;dy++){const w=Math.floor(Math.sqrt(16-dy*dy));rect(mx-w,my+dy,2*w+1,1,[226,230,238]);}
+    // craters / phase bite
+    px(mx-1,my-1,[190,196,210]);px(mx+1,my+1,[190,196,210]);px(mx,my+2,[190,196,210]);
+    const nf2=nightFactor(t);
+    if(nf2>0.3)ditherDisc(mx,my,7,[210,220,240],0.25*nf2);
+    return {mx,my,up:true};
+  }
+  return {up:false};
 }
-function drawTower(){
-  const bx=G.lx,by=G.baseY,th=G.towerH,wB=G.twB,wT=G.twT,topY=by-th;
-  ctx.beginPath();
-  ctx.moveTo(bx-wB,by+2);
-  ctx.quadraticCurveTo(bx-wB*.9,by-th*.5,bx-wT,topY);
-  ctx.lineTo(bx+wT,topY);
-  ctx.quadraticCurveTo(bx+wB*.9,by-th*.5,bx+wB,by+2);
-  ctx.closePath();
-  const g=ctx.createLinearGradient(bx-wB,0,bx+wB,0);
-  g.addColorStop(0,mixc([44,52,62],[14,18,24],T));
-  g.addColorStop(.5,mixc([78,88,100],[26,32,40],T));
-  g.addColorStop(1,mixc([30,37,46],[9,12,17],T));
-  ctx.fillStyle=g;ctx.fill();
-  ctx.save();ctx.clip();
-  ctx.fillStyle='rgba(20,27,34,.45)';
-  ctx.fillRect(bx-wB,by-th*.45,wB*2,th*.07);
-  ctx.fillRect(bx-wB,by-th*.75,wB*2,th*.05);
-  ctx.fillStyle='rgba(20,26,32,.25)';
-  for(let i=0;i<4;i++){const sx=bx-wB+(i+.5)*wB*.5;ctx.fillRect(sx,by-th*.9,wB*.06,th*.5);}
-  ctx.restore();
-  ctx.fillStyle=mixc([26,32,40],[10,13,18],T);
-  ctx.fillRect(bx-wT*1.7,topY-3,wT*3.4,4);
-  const lh=G.lanternH,lw=wT*1.05;
-  ctx.fillRect(bx-lw,topY-3-lh,lw*2,lh);
-  const flick=RM?0:Math.sin(sceneT*2.2)*.06+Math.sin(sceneT*5.7)*.03;
-  ctx.fillStyle=`rgba(255,196,128,${clamp(.66+flick+.25*T,0,1)})`;
-  ctx.fillRect(bx-lw*.6,topY-3-lh*.82,lw*1.2,lh*.64);
-  ctx.fillStyle='rgba(15,20,26,.8)';
-  ctx.fillRect(bx-1,topY-3-lh*.82,2,lh*.64);
-  ctx.fillStyle=mixc([24,30,38],[9,12,16],T);
-  ctx.beginPath();ctx.moveTo(bx-lw*1.2,topY-3-lh);
-  ctx.quadraticCurveTo(bx,topY-3-lh-th*.10,bx+lw*1.2,topY-3-lh);
-  ctx.closePath();ctx.fill();
-  ctx.fillRect(bx-1,topY-3-lh-th*.13,2,th*.04);
+function seaBase(t){
+  const h=t/3600, cols=skyColors(h);
+  const far=cols[5];
+  const deep=[10,18,44];
+  const rows=270-HORIZON;
+  for(let y=HORIZON;y<270;y++){
+    const d=(y-HORIZON)/rows;
+    const c=mix(mix(far,deep,0.35+d*0.3),deep,d*0.75);
+    rect(0,y,BW,1,c);
+  }
+  // horizon line
+  rect(0,HORIZON,BW,1,mix(far,[255,255,255],0.25));
 }
-function drawRocks(){
-  const px=-(pointer.init?pointer.x-.5:0)*20;
-  ctx.save();ctx.translate(px,0);
-  ctx.fillStyle=mixc([10,14,18],[5,8,11],T);
-  ctx.beginPath();
-  ctx.moveTo(-40,H+40);ctx.lineTo(-40,H-H*.045);ctx.lineTo(W*.02,H-H*.075);
-  ctx.lineTo(W*.05,H-H*.03);ctx.lineTo(W*.085,H-H*.055);ctx.lineTo(W*.11,H+40);
-  ctx.closePath();ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(W+40,H+40);ctx.lineTo(W+40,H-H*.04);ctx.lineTo(W*.965,H-H*.07);
-  ctx.lineTo(W*.94,H-H*.028);ctx.lineTo(W*.905,H-H*.05);ctx.lineTo(W*.885,H+40);
-  ctx.closePath();ctx.fill();
-  ctx.restore();
-}
-function beamAngle(){return clamp(aim,.05,3.3)+(RM?0:Math.sin(sceneT*.13)*.42*sweepAmt);}
-function drawBeam(){
-  const bx=G.lx,by=G.lampY,ang=beamAngle(),L=Math.hypot(W,H)*1.35;
-  ctx.save();ctx.globalCompositeOperation='lighter';
-  const grad=(len,a)=>{const g=ctx.createRadialGradient(bx,by,0,bx,by,len);
-    g.addColorStop(0,`rgba(255,206,146,${a})`);
-    g.addColorStop(.22,`rgba(255,194,128,${a*.62})`);
-    g.addColorStop(.55,`rgba(255,182,112,${a*.24})`);
-    g.addColorStop(1,'rgba(255,172,100,0)');
-    return g;};
-  const fan=(half,a,len)=>{ctx.fillStyle=grad(len,a);ctx.beginPath();ctx.moveTo(bx,by);ctx.arc(bx,by,len,ang-half,ang+half);ctx.closePath();ctx.fill();};
-  fan(.185,.030,L);
-  fan(.10,.048,L*.95);
-  fan(.048,.070,L*.82);
-  fan(.020,.150,L*.66);
-  const gs=G.towerH*.30;
-  ctx.globalAlpha=.55+.2*T;
-  ctx.drawImage(warmSprite,bx-gs,by-gs,gs*2,gs*2);
-  const gs2=G.towerH*.14;
-  ctx.globalAlpha=.8;
-  ctx.drawImage(warmSprite,bx-gs2,by-gs2,gs2*2,gs2*2);
-  ctx.globalAlpha=1;
-  const sy=Math.sin(ang);
-  if(sy>.10){
-    const ty=G.hz+H*.085;
-    const t=(ty-by)/sy;
-    if(t>0&&t<L){
-      const rx=bx+Math.cos(ang)*t;
-      if(rx>-W*.2&&rx<W*1.2){
-        ctx.save();ctx.translate(rx,ty);ctx.scale(2.8,1);
-        const pg=ctx.createRadialGradient(0,0,0,0,0,H*.085);
-        pg.addColorStop(0,`rgba(255,198,132,${.13*(1-T*.3)})`);
-        pg.addColorStop(1,'rgba(255,198,132,0)');
-        ctx.fillStyle=pg;ctx.beginPath();ctx.arc(0,0,H*.085,0,TAU);ctx.fill();
-        ctx.restore();
-        const rh=H*.15;
-        const cg=ctx.createLinearGradient(0,ty-rh*.2,0,ty+rh);
-        cg.addColorStop(0,`rgba(255,196,130,${.09*(1-T*.25)})`);
-        cg.addColorStop(1,'rgba(255,196,130,0)');
-        ctx.fillStyle=cg;
-        ctx.fillRect(rx-H*.010,ty-rh*.2,H*.020,rh);
+function drawWaves(t){
+  const w=windParams(t).sp;
+  for(let y=HORIZON+3;y<270;y+=3){
+    const depth=(y-HORIZON)/(270-HORIZON);
+    const amp=(0.4+depth*2.2)*(0.5+w/26);
+    const ph=t*0.02*(0.4+depth)+y*0.7;
+    const step=depth>0.5?4:6;
+    for(let x=0;x<BW;x+=step){
+      const v=Math.sin(x*(0.05+depth*0.03)+ph)+0.5*Math.sin(x*0.11+ph*1.3+y);
+      if(v>1.35-amp*0.12){
+        const col=mix([120,160,200],[235,240,245],clamp((v-1.2)*0.5,0,1)*(0.4+depth*0.6));
+        rect(x,y,step-2,1,col);
       }
     }
   }
-  ctx.restore();
 }
-function drawFog(i){
-  const L=fogLayers[i],drift=RM?.12:1;
-  const px=(pointer.init?pointer.x-.5:0);
-  const base=L.base*(1-.7*reveal);
-  for(const b of L.blobs){
-    const m=W+600;
-    let x=(((b.x+sceneT*b.sp*drift)%m)+m)%m-300;
-    x-=px*46*L.d;
-    const r=L.spread*b.s*1.8;
-    ctx.globalAlpha=clamp(fog*b.a*base*(1-.35*T),0,1);
-    ctx.drawImage(fogSprite,x-r,L.y+b.y-r*.30,r*2,r*.6);
-  }
-  ctx.globalAlpha=1;
-}
-
-/* ---------- flares ---------- */
-function launchFlare(wx,wy){
-  const tx=clamp(wx,W*.08,W*.92),ty=clamp(Math.min(wy,G.hz*.55),H*.06,G.hz*.5);
-  const tau=1.1;
-  flares.push({x:G.lx,y:G.lampY,vx:(tx-G.lx)/tau,vy:(ty-G.lampY)/tau-.5*140*tau,t:0,tau,trail:[]});
-}
-function updFlares(dt){
-  for(let i=flares.length-1;i>=0;i--){
-    const f=flares[i];
-    f.t+=dt;f.vy+=140*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;
-    f.trail.push(f.x,f.y);
-    if(f.trail.length>24)f.trail.splice(0,2);
-    if(f.t>=f.tau){bursts.push({x:f.x,y:f.y,age:0});flares.splice(i,1);}
-  }
-  for(let i=bursts.length-1;i>=0;i--){bursts[i].age+=dt;if(bursts[i].age>3.2)bursts.splice(i,1);}
-}
-function drawFlares(){
-  ctx.save();ctx.globalCompositeOperation='lighter';
-  for(const f of flares){
-    const n=f.trail.length/2;
-    for(let i=0;i<n;i++){
-      const q=i/n;
-      ctx.fillStyle=`rgba(255,200,140,${q*.5})`;
-      ctx.beginPath();ctx.arc(f.trail[i*2],f.trail[i*2+1],1.5+q*3,0,TAU);ctx.fill();
+function drawMoonReflect(t,moon){
+  if(!moon.up)return;
+  const nf=nightFactor(t); if(nf<0.2)return;
+  const mx=moon.mx;
+  for(let y=HORIZON+2;y<216;y+=2){
+    const d=(y-HORIZON)/60;
+    const sh=Math.sin(y*0.5+t*0.012)+Math.sin(y*0.23-t*0.008);
+    if(sh>0.4){
+      const w=1+Math.floor(d*3);
+      ditherFill(mx-w,y,w*2,1,[210,220,240],clamp(0.5-d*0.3,0.1,0.6)*nf);
     }
-    const s=H*.03;
-    ctx.drawImage(warmSprite,f.x-s,f.y-s,s*2,s*2);
-  }
-  for(const b of bursts){
-    const life=clamp(1-b.age/3.2,0,1);
-    const r=H*(.035+b.age*.055);
-    ctx.globalAlpha=life*.65;
-    ctx.drawImage(warmSprite,b.x-r,b.y-r,r*2,r*2);
-    ctx.globalAlpha=1;
-  }
-  ctx.restore();
-}
-
-/* ---------- main loop ---------- */
-function frame(now){
-  raf=requestAnimationFrame(frame);
-  let dt=(now-last)/1000;last=now;
-  dt=Math.min(dt,.05);
-  sceneT+=dt*(RM?.15:1);
-  idle+=dt;
-
-  const k=1-Math.pow(.02,dt);
-  aim+=(aimT-aim)*k;
-  zoom+=(zoomT-zoom)*k;
-  pointer.speed*=Math.pow(.15,dt);
-  fogT=.12+.16*(1-clamp(pointer.speed/900,0,1));
-  fog+=(fogT-fog)*(1-Math.pow(.3,dt));
-  sweepAmt+=(((idle>4)?1:0)-sweepAmt)*(1-Math.pow(.4,dt));
-  if(idle>4)aimT+=(IDLE_AIM-aimT)*(1-Math.pow(.7,dt));
-
-  updFlares(dt);
-  let rt=0;
-  for(const b of bursts)rt=Math.max(rt,clamp(1-b.age/3,0));
-  reveal+=(rt-reveal)*(1-Math.pow(.1,dt));
-
-  ctx.setTransform(DPR,0,0,DPR,0,0);
-  ctx.fillStyle='#070b10';ctx.fillRect(0,0,W,H);
-
-  ctx.save();
-  ctx.translate(W/2,H*.55);ctx.scale(zoom,zoom);ctx.translate(-W/2,-H*.55);
-  drawSky();
-  drawStars();
-  drawClouds();
-  drawHeadland();
-  drawSea();
-  drawRevealBand();
-  drawFog(0);
-  drawFog(1);
-  drawSpur();
-  drawTower();
-  drawRocks();
-  drawBeam();
-  drawFog(2);
-  drawFlares();
-  ctx.restore();
-
-  /* screen space: vignette + grain */
-  ctx.drawImage(vig,0,0,W,H);
-  const ox=RM?0:(Math.random()*160|0),oy=RM?0:(Math.random()*160|0);
-  ctx.save();
-  ctx.translate(-ox,-oy);
-  ctx.fillStyle=grainPat;
-  ctx.fillRect(0,0,W+160,H+160);
-  ctx.restore();
-}
-
-/* ---------- interaction ---------- */
-function setAimFromX(px){aimT=clamp(2.9-px*2.55,AIM_MIN,AIM_MAX);}
-function pinchDist(){const a=[...pts.values()];return Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);}
-function worldFromEvent(e){return{x:(e.clientX-W/2)/zoom+W/2,y:(e.clientY-H*.55)/zoom+H*.55};}
-cv.addEventListener('pointermove',e=>{
-  const now=performance.now();
-  if(pointer.init){
-    const dtp=Math.max(8,now-pointer.lt);
-    const d=Math.hypot(e.clientX-pointer.lx,e.clientY-pointer.ly);
-    pointer.speed+=((Math.min(d/dtp*1000,2500))-pointer.speed)*.25;
-  }
-  pointer.x=e.clientX/W;pointer.y=e.clientY/H;pointer.init=true;
-  pointer.lx=e.clientX;pointer.ly=e.clientY;pointer.lt=now;
-  idle=0;
-  setAimFromX(pointer.x);
-  const p=pts.get(e.pointerId);
-  if(p){
-    p.moved+=Math.hypot(e.clientX-p.x,e.clientY-p.y);
-    p.x=e.clientX;p.y=e.clientY;
-    if(pts.size===2){const d=pinchDist();if(pinchD>0)zoomT=clamp(zoomT*d/pinchD,.75,1.8);pinchD=d;}
-  }
-});
-cv.addEventListener('pointerdown',e=>{
-  if(cv.setPointerCapture)try{cv.setPointerCapture(e.pointerId);}catch(_){}
-  pts.set(e.pointerId,{x:e.clientX,y:e.clientY,t:performance.now(),moved:0,pinch:false});
-  if(pts.size===2){pinchD=pinchDist();for(const p of pts.values())p.pinch=true;}
-});
-function endPointer(e){
-  const p=pts.get(e.pointerId);
-  pts.delete(e.pointerId);
-  if(pts.size<2)pinchD=0;
-  if(p&&!p.pinch&&p.moved<10&&performance.now()-p.t<600){
-    const w=worldFromEvent(e);
-    launchFlare(w.x,w.y);
   }
 }
-cv.addEventListener('pointerup',endPointer);
-cv.addEventListener('pointercancel',e=>{pts.delete(e.pointerId);if(pts.size<2)pinchD=0;});
-addEventListener('wheel',e=>{
-  e.preventDefault();
-  zoomT=clamp(zoomT*Math.exp(-e.deltaY*.0012),.75,1.8);
-},{passive:false});
+function drawClouds(t,beam){
+  const h=t/3600, nf=nightFactor(t);
+  const cols=skyColors(h);
+  const base=mix([235,238,245],cols[5],0.25);
+  const night=mix(base,[40,44,70],nf*0.8);
+  const warm=(h>5.5&&h<7.5)||(h>17.5&&h<19.5);
+  const col=warm?mix(night,[255,180,130],0.5):night;
+  const drift=t*0.006;
+  const sp=windParams(t).sp;
+  for(const c of CLOUDS){
+    let x=(c.x0+drift*c.sp*(0.5+sp/22)+8*Math.sin(t/3600*0.7+c.ph))%(BW+120);
+    if(x<-60)x+=BW+120;
+    const lit=beam&&beam.litCloud(c.x,c.y,x);
+    const cc=lit?mix(col,[255,236,180],0.7):col;
+    for(const p of c.puffs){
+      const cx2=x+p.dx, cy2=c.y+p.dy;
+      for(let dy=-p.r;dy<=p.r;dy++){
+        const w2=Math.floor(Math.sqrt(Math.max(0,p.r*p.r-dy*dy)));
+        const dens=dy>0?clamp(0.9-dy/p.r,0,1):1;
+        ditherFill(cx2-w2,cy2+dy,2*w2+1,1,cc,dens);
+      }
+    }
+  }
+}
+function drawHeadland(t){
+  const nf=nightFactor(t);
+  const col=mix([40,48,66],[16,20,36],nf);
+  g.fillStyle=rgb(col);
+  for(const p of HEAD){ g.fillRect(p.x|0,p.y|0,1,HORIZON-p.y+2); }
+  // distant light at night (slow blink, tied to sim time)
+  if(nf>0.5&&frac(t/600)<0.1)px(452,HORIZON-8,[255,240,180]);
+}
+
+/* ============================== rock / sea foreground ============================== */
+function drawRock(){
+  for(let ri=0;ri<ROCKROWS.length;ri++){
+    const y=ROCKROWS[ri][0], runs=ROCKROWS[ri][1];
+    for(let k=0;k<runs.length;k++){
+      const x0=runs[k][0],x1=runs[k][1];
+      const mid=clamp((x0+x1)>>1,0,BW);
+      const d=y-ROCKTOP[mid];
+      let col=mix(P.rockLight,P.rock,clamp(d/18,0,1));
+      if(d>26)col=mix(col,P.rockDark,clamp((d-26)/24,0,1));
+      rect(x0,y,x1-x0,1,col);
+      if(y%7===2)ditherFill(x0,y,x1-x0,1,P.rockDark,0.3);
+    }
+  }
+  // texture speckles
+  for(let i=0;i<120;i++){
+    const x=(JOINT[i%64]*BW+i*7)%BW, y=rockTopAt(x)+4+((i*13)%36);
+    if(y<248&&rockTopAt(x)<236)px(x,y,shade(P.rockDark,0.9+JOINT[(i+3)%64]*0.3));
+  }
+}
+function drawWaterlineFoam(t){
+  const w=windParams(t).sp;
+  for(let x=40;x<420;x+=2){
+    const top=rockTopAt(x);
+    if(top>=236)continue;
+    const wl=232+Math.sin(x*0.2+t*0.004)*2; // waterline around y~232
+    const n=Math.sin(x*0.33+t*0.006*(0.5+w/20))+Math.sin(x*0.11-t*0.004);
+    if(n>0.6){
+      const dens=clamp((n-0.5)*1.2,0,1)*(0.5+w/40);
+      ditherFill(x,wl-2,2,4,P.foam,dens);
+    }
+  }
+  // breaking swells at rock base
+  for(let k=0;k<4;k++){
+    const cx2=90+k*80, ph=t*0.003*(0.6+w/30)+k*1.7;
+    const pulse=0.5+0.5*Math.sin(ph);
+    const r=6+pulse*10*(0.5+w/30);
+    for(let a=0;a<Math.PI;a+=0.2){
+      const fx=cx2+Math.cos(a)*r, fy=234-Math.sin(a)*r*0.3;
+      px(fx,fy,P.foam); px(fx,fy+1,mix(P.foam,[150,180,210],0.5));
+    }
+  }
+}
+function drawForegroundWaves(t){
+  const w=windParams(t).sp;
+  for(let y=236;y<270;y+=2){
+    const depth=(y-236)/34;
+    const ph=t*0.03*(0.6+depth)+y;
+    for(let x=0;x<BW;x+=5){
+      const v=Math.sin(x*0.06+ph)+0.6*Math.sin(x*0.13-ph*0.7);
+      if(v>1.1){
+        const col=mix([90,130,180],P.foam,clamp((v-1)*0.6,0,1)*(0.4+depth*0.5)*(0.5+w/40));
+        rect(x,y,3,1,col);
+      }
+    }
+  }
+}
+
+/* ============================== cottage ============================== */
+function drawCottage(t){
+  const x0=100,y0=201,w=64,h=26;
+  const nf=nightFactor(t);
+  // walls
+  rect(x0,y0-h,w,h,P.masonryMid);
+  for(let yy=y0-h;yy<y0;yy+=4)rect(x0,yy,w,1,P.joint);
+  // roof
+  for(let i=0;i<=10;i++){
+    const ry=y0-h-1-i;
+    const rx=x0-4+i*1.2, rw=w+8-i*2.4;
+    rect(rx,ry,rw,1,i<2?P.woodDeep:mix(P.woodDeep,[60,64,80],0.5));
+  }
+  // chimney
+  rect(x0+w-14,y0-h-16,6,14,P.masonryDark);
+  rect(x0+w-15,y0-h-17,8,2,P.joint);
+  // door
+  rect(x0+8,y0-14,8,14,P.woodDeep);
+  px(x0+14,y0-7,P.brass);
+  // windows (lit at night/dusk)
+  const lit=nf>0.3;
+  for(const wx of [x0+24,x0+42]){
+    rect(wx,y0-16,10,9,lit?P.flameMid:P.glassDay);
+    if(lit)ditherFill(wx-2,y0-18,14,13,P.flameDeep,0.25*nf);
+    rect(wx+4,y0-16,1,9,P.woodDeep); rect(wx,y0-12,10,1,P.woodDeep);
+    rect(wx-1,y0-17,12,1,P.woodDeep); rect(wx-1,y0-16,1,10,P.woodDeep); rect(wx+10,y0-16,1,10,P.woodDeep);
+  }
+  // chimney smoke
+  const wp=windParams(t);
+  for(let i=0;i<9;i++){
+    const u=frac(t/900+i/9);
+    const sx=x0+w-11+wp.dx*u*16+Math.sin(u*7+i)*2;
+    const sy=y0-h-18-u*26;
+    const dens=(1-u)*0.5;
+    ditherDisc(sx,sy,1+u*3,mix([180,184,196],[120,124,140],nf),dens);
+  }
+}
+
+/* ============================== tower ============================== */
+function drawTowerShell(t){
+  const nf=nightFactor(t);
+  // interior back wall
+  rect(IX0,FL.LA,IX1-IX0,FL.OIL-FL.LA,P.interior);
+  for(let y=FL.LA;y<FL.OIL;y+=6)rect(IX0,y,IX1-IX0,1,P.interiorDark);
+  // side walls (exterior masonry + cut face)
+  for(const side of [0,1]){
+    const wx=side?IX1:TX0;
+    const outer=side?TX1:TX0;
+    // masonry exterior 5px
+    const mx=side?TX1-5:TX0;
+    rect(mx,FL.LA-2,5,FL.OIL-FL.LA+4,P.masonry);
+    for(let y=FL.LA-2;y<FL.OIL+2;y+=5){
+      rect(mx,y,5,1,P.joint);
+      const off=(JOINT[(y/5|0)%64]*4)|0;
+      rect(mx+off,y,1,5,P.joint);
+    }
+    // cut face (inner 3px) lighter, dithered edge
+    const cx2=side?IX1:IX0-3;
+    rect(cx2,FL.LA-2,3,FL.OIL-FL.LA+4,P.cutface);
+    ditherFill(cx2,FL.LA-2,3,FL.OIL-FL.LA+4,P.masonryDark,0.25);
+    // cut edge highlight line
+    rect(side?IX1:IX0-1,FL.LA-2,1,FL.OIL-FL.LA+4,shade(P.cutface,1.15));
+  }
+  // floor slabs: gaps for weight shaft (204..212) and stair well (256..276)
+  const slabs=[FL.QU,FL.WA,FL.LA];
+  for(const sy of slabs){
+    rect(IX0,sy,204-IX0,3,P.wood);
+    rect(212,sy,256-212,3,P.wood);
+    rect(IX0,sy,204-IX0,1,shade(P.wood,1.2));
+    rect(212,sy,256-212,1,shade(P.wood,1.2));
+    rect(IX0,sy+2,204-IX0,1,P.woodDeep);
+    rect(212,sy+2,256-212,1,P.woodDeep);
+    rect(IX0,sy,2,3,P.cutface);
+    rect(254,sy,2,3,P.cutface);
+  }
+  // oil floor slab (bottom)
+  rect(IX0,FL.OIL,IX1-IX0,3,P.wood);
+  rect(IX0,FL.OIL+2,IX1-IX0,1,P.woodDeep);
+  // gallery deck (lantern floor) extends outside
+  rect(TX0-6,FL.LA,TX1-TX0+12,3,P.masonryDark);
+  rect(TX0-6,FL.LA,TX1-TX0+12,1,shade(P.masonryDark,1.3));
+  // corbels under gallery
+  for(let x=TX0-4;x<TX1+4;x+=8)rect(x,FL.LA+3,3,3,P.masonryDark);
+}
+function drawStair(t){
+  // newel post
+  rect(265,FL.LA,2,FL.OIL-FL.LA,P.woodDeep);
+  // flights
+  for(let f=0;f<3;f++){
+    const A=SNODE[f],B=SNODE[f+1];
+    const n=7;
+    for(let i=0;i<=n;i++){
+      const u=i/n;
+      const x=lerp(A.x,B.x,u), y=lerp(A.y,B.y,u);
+      // step tread + riser
+      rect(x-3,y-2,7,2,P.wood);
+      rect(x-3,y,7,1,P.woodDeep);
+      if(i>0)rect(x-3,y-2,1,4,P.woodDeep);
+    }
+    // handrail
+    line(A.x-3,A.y-8,B.x-3,B.y-8,P.woodDeep);
+    for(let i=0;i<=n;i+=2){const u=i/n;line(lerp(A.x,B.x,u)-3,lerp(A.y,B.y,u)-8,lerp(A.x,B.x,u)-3,lerp(A.y,B.y,u)-2,P.woodDeep);}
+  }
+}
+function drawOilStore(t){
+  const y=FL.OIL;
+  // casks
+  for(const cx2 of [216,228]){
+    rect(cx2,y-14,10,14,P.wood);
+    rect(cx2,y-14,10,1,P.woodDeep);
+    rect(cx2,y-10,10,1,P.brassDark); rect(cx2,y-5,10,1,P.brassDark);
+    rect(cx2+2,y-13,1,12,shade(P.wood,1.15));
+    // hoops
+    rect(cx2-1,y-12,12,1,P.masonryDark); rect(cx2-1,y-4,12,1,P.masonryDark);
+  }
+  // shelf with oil cans + jars
+  rect(238,y-16,16,2,P.wood);
+  rect(238,y-8,16,2,P.wood);
+  rect(238,y-16,2,16,P.woodDeep); rect(252,y-16,2,16,P.woodDeep);
+  for(let i=0;i<3;i++){ // oil cans
+    rect(240+i*5,y-20,4,4,[180,60,50]); rect(241+i*5,y-22,1,2,P.brass);
+  }
+  for(let i=0;i<3;i++){ // jars
+    rect(240+i*5,y-12,3,4,[150,190,170]); rect(240+i*5,y-12,3,1,[200,230,210]);
+  }
+  // workbench
+  rect(202,y-8,12,2,P.wood); rect(203,y-6,2,6,P.woodDeep); rect(211,y-6,2,6,P.woodDeep);
+}
+function drawQuarters(t){
+  const y=FL.QU;
+  const nf=nightFactor(t);
+  // bunk (left)
+  rect(214,y-10,20,3,P.wood);
+  rect(214,y-7,2,7,P.woodDeep); rect(232,y-7,2,7,P.woodDeep);
+  rect(215,y-12,18,2,[120,70,60]); // blanket
+  rect(215,y-12,6,2,[200,190,170]); // pillow
+  // stove (middle) with fire
+  rect(234,y-12,10,12,[52,50,56]);
+  rect(234,y-12,10,1,[80,78,86]);
+  rect(236,y-9,6,6,[30,28,32]); // firebox
+  const fl=0.6+0.4*Math.sin(t*0.012)+0.2*Math.sin(t*0.031);
+  rect(237,y-6,4,3,P.flameDeep);
+  rect(237,y-7,3,3,P.flameMid);
+  rect(238,y-8,2,2,P.flame);
+  ditherDisc(239,y-6,4,P.flameDeep,0.22*fl);
+  rect(238,y-24,3,12,[70,68,74]); // stove pipe
+  rect(238,FL.WA+1,6,2,[70,68,74]); // elbow at ceiling
+  // table with logbook (right)
+  rect(246,y-8,10,2,P.wood);
+  rect(247,y-6,2,6,P.woodDeep); rect(253,y-6,2,6,P.woodDeep);
+  rect(248,y-10,6,2,[220,214,196]); // logbook pages
+  rect(250,y-10,1,2,P.woodDeep);
+  px(253,y-11,P.woodDeep); // quill
+  // pendulum clock on wall above table; hands show sim time
+  const cy=FL.WA+4;
+  rect(246,cy-2,10,16,P.woodDeep);
+  rect(247,cy-1,8,6,[220,214,196]); // face
+  const h=t/3600;
+  const ha=(h%12)/12*TAU-Math.PI/2, ma=(h*60%60)/60*TAU-Math.PI/2;
+  const fx=251,fy=cy+2;
+  line(fx,fy,fx+Math.cos(ha)*2,fy+Math.sin(ha)*2,[40,36,32]);
+  line(fx,fy,fx+Math.cos(ma)*3,fy+Math.sin(ma)*3,[40,36,32]);
+  const pa=0.5*Math.sin(t*0.0065);
+  const bx=fx+Math.sin(pa)*5, by=cy+10;
+  line(fx,cy+6,bx,by,P.brassDark);
+  rect(bx-1,by,3,3,P.brass);
+  // interior warm light at night
+  if(nf>0.2){ ditherFill(IX0,FL.WA+2,IX1-IX0,FL.QU-FL.WA-2,P.flameDeep,0.10*nf); }
+}
+function drawWatchRoom(t){
+  const y=FL.WA;
+  // gear train
+  for(let i=0;i<GEARS.length;i++){
+    const gr=GEARS[i];
+    drawGear(gr.x,GEAR_Y,gr.r,gr.T,gearAngle(i,t),P.brass,P.brassDark);
+  }
+  // drum + chain + weight
+  rect(DRUM.x-4,DRUM.y-4,9,8,P.woodDeep);
+  rect(DRUM.x-4,DRUM.y-4,9,1,P.wood);
+  rect(DRUM.x-5,DRUM.y-2,1,4,P.brassDark); rect(DRUM.x+5,DRUM.y-2,1,4,P.brassDark);
+  const p=weightProgress(t);
+  const wtop=136+p*46;
+  // chain
+  for(let yy=DRUM.y+4;yy<wtop;yy+=2){ px(DRUM.x,yy,P.brassDark); if((yy/2|0)%2)px(DRUM.x+1,yy,P.masonryDark); }
+  // weight
+  rect(DRUM.x-4,wtop,9,12,[58,56,64]);
+  rect(DRUM.x-4,wtop,9,1,[90,88,98]);
+  rect(DRUM.x-4,wtop+5,9,1,[40,38,46]);
+  // crank handle (turns with the gear train while winding)
+  const winding=(()=>{const k=keeperAt(t);return k.act==='wind';})();
+  const ca= winding? drumAngle(t)*1.5 : 0.6;
+  const hx=DRUM.x+Math.cos(ca)*5, hy=DRUM.y+Math.sin(ca)*5;
+  line(DRUM.x,DRUM.y,hx,hy,P.brassDark);
+  px(hx,hy,P.brass);
+  // lantern drive shaft up from output gear
+  rect(GEARS[3].x-1,FL.LA-2,2,GEAR_Y-GEARS[3].r-(FL.LA-2),P.brassDark);
+  // shaft bearing
+  rect(GEARS[3].x-2,FL.LA-3,4,2,P.masonryDark);
+}
+function drawGear(cx2,cy,r,T,ang,col,dark){
+  for(let dy=-r;dy<=r;dy++){
+    const w=Math.floor(Math.sqrt(Math.max(0,r*r-dy*dy)));
+    rect(cx2-w,cy+dy,2*w+1,1,col);
+  }
+  // rim shading
+  for(let dy=-r;dy<=r;dy++){
+    const w=Math.floor(Math.sqrt(Math.max(0,r*r-dy*dy)));
+    if(w>1){px(cx2-w,cy+dy,dark);px(cx2+w,cy+dy,dark);}
+  }
+  // teeth
+  for(let k=0;k<T;k++){
+    const a=ang+k*TAU/T;
+    const tx=cx2+Math.round(Math.cos(a)*(r+1));
+    const ty=cy+Math.round(Math.sin(a)*(r+1));
+    rect(tx-1,ty-1,2,2,dark);
+  }
+  // hub + spoke
+  rect(cx2-1,cy-1,3,3,dark);
+  const sx=cx2+Math.round(Math.cos(ang)*(r-2)), sy=cy+Math.round(Math.sin(ang)*(r-2));
+  line(cx2,cy,sx,sy,shade(col,1.25));
+}
+function drawLanternRoom(t){
+  const lampOn=lampOnAt(t);
+  const y0=FL.LA-26, y1=FL.LA; // 84..110
+  const nf=nightFactor(t);
+  // back glazing (sky tint)
+  const cols=skyColors(t/3600);
+  for(let x=IX0;x<IX1;x+=8){
+    rect(x,y0+2,7,y1-y0-4,mix(cols[3],P.glassDay,0.4));
+  }
+  // lens (inside)
+  drawLens(t,lampOn);
+  // front mullions (glass cage) over lens
+  for(let x=IX0;x<=IX1;x+=8)rect(x,y0,1,y1-y0,P.masonryDark);
+  rect(IX0,y0,IX1-IX0,2,P.masonryDark);
+  rect(IX0,y1-2,IX1-IX0,2,P.masonryDark);
+  // warm glow inside when lamp on
+  if(lampOn)ditherFill(IX0,y0,IX1-IX0,y1-y0,P.flameMid,0.12+0.1*nf);
+}
+function drawLens(t,lampOn){
+  const a=lensAngle(t);
+  const cx2=LENSX, cy=LENSY;
+  // pedestal
+  rect(cx2-3,cy+8,6,FL.LA-(cy+8),P.brassDark);
+  // lens body (drum)
+  rect(cx2-8,cy-8,16,16,mix([180,220,235],[255,240,200],lampOn?0.5:0));
+  // prism rings
+  for(let ry=-6;ry<=6;ry+=3)rect(cx2-8,cy+ry,16,1,mix([140,180,205],[255,220,150],lampOn?0.5:0.2));
+  // rotating panel seams
+  for(let k=0;k<4;k++){
+    const ph=a+k*Math.PI/2;
+    const sx=cx2+Math.round(Math.sin(ph)*6);
+    const bright=Math.cos(ph);
+    const col=bright>0?mix([200,230,245],P.glassLit,clamp(bright,0,1)*(lampOn?1:0.3)):mix([120,150,180],[90,110,140],0.5);
+    rect(sx,cy-8,1,16,col);
+  }
+  // lamp core
+  if(lampOn){
+    ditherDisc(cx2,cy,7,P.flameMid,0.5);
+    rect(cx2-2,cy-2,4,4,P.flame);
+    px(cx2,cy,[255,255,230]);
+  } else {
+    rect(cx2-1,cy-1,2,2,[90,86,80]);
+  }
+  // brass fittings top/bottom
+  rect(cx2-8,cy-9,16,2,P.brass);
+  rect(cx2-8,cy+7,16,2,P.brass);
+}
+function drawGalleryAndDome(t){
+  // railing in front of glazing
+  const ry=FL.LA-9;
+  rect(TX0-6,ry,TX1-TX0+12,1,P.masonryDark);
+  rect(TX0-6,ry+4,TX1-TX0+12,1,P.masonryDark);
+  for(let x=TX0-6;x<=TX1+6;x+=6)rect(x,ry,1,9,P.masonryDark);
+  // dome
+  const apex=FL.LA-26-20; // 64
+  for(let y=FL.LA-26;y>=apex;y--){
+    const u=(FL.LA-26-y)/20;
+    const w2=Math.round(Math.sqrt(Math.max(0,1-u*u))*40);
+    const col=u<0.3?P.copperLight:(u<0.7?P.copper:P.copperDark);
+    rect(LENSX-w2,y,w2*2,1,col);
+    // seams
+    if((y%4)===0)ditherFill(LENSX-w2,y,w2*2,1,P.copperDeep,0.3);
+  }
+  // dome base ring
+  rect(LENSX-42,FL.LA-26,84,2,P.copperDeep);
+  // vent
+  rect(LENSX-4,apex-6,8,6,P.copperDeep);
+  rect(LENSX-5,apex-7,10,2,P.copper);
+  for(let i=0;i<3;i++)rect(LENSX-3,apex-5+i*2,6,1,P.copperDeep);
+  // weathervane
+  const wp=windParams(t);
+  const vy=apex-6;
+  rect(LENSX,vy-8,1,8,P.masonryDark);
+  const half=Math.round(wp.dx*6);
+  line(LENSX-half,vy-7,LENSX+half,vy-7,P.masonryDark);
+  // arrow head on downwind side
+  const hx=LENSX+half;
+  line(hx,vy-7,hx-Math.sign(half||1)*3,vy-9,P.masonryDark);
+  line(hx,vy-7,hx-Math.sign(half||1)*3,vy-5,P.masonryDark);
+  // tail
+  const tx=LENSX-half;
+  rect(tx-(half>0?2:0),vy-9,2,4,P.masonryDark);
+  // N-S reference bar
+  rect(LENSX-4,vy-4,8,1,P.masonryDark);
+}
+
+/* interior warm light overlay for whole tower at night */
+function drawInteriorLight(t){
+  const nf=nightFactor(t);
+  const lampOn=lampOnAt(t);
+  let dens=0.06*nf;
+  if(lampOn)dens+=0.10*nf;
+  if(dens>0)ditherFill(IX0,FL.LA,IX1-IX0,FL.OIL-FL.LA,P.flameDeep,dens);
+}
+
+/* ============================== keeper ============================== */
+function drawKeeper(t){
+  const k=keeperAt(t);
+  const x=Math.round(k.x), y=Math.round(k.y);
+  if(k.act==='sleep'){
+    // lying in bunk
+    rect(216,FL.QU-13,16,3,P.coat);
+    rect(216,FL.QU-13,4,3,P.skin); // head
+    rect(215,FL.QU-14,4,2,P.cap);
+    rect(220,FL.QU-11,12,1,shade(P.coat,0.8));
+    return;
+  }
+  const dir=k.dir;
+  const walk=(k.act==='walk'||k.act==='patrol');
+  const ph=walk?Math.floor(x/3)%2:0;
+  // legs
+  if(walk){
+    if(ph===0){rect(x-2,y-4,2,4,P.trouser);rect(x+1,y-4,2,4,P.trouser);}
+    else{rect(x-2,y-4,2,3,P.trouser);rect(x+1,y-5,2,5,P.trouser);}
+  } else {
+    rect(x-2,y-4,2,4,P.trouser);rect(x+1,y-4,2,4,P.trouser);
+  }
+  // body/coat
+  rect(x-2,y-9,5,5,P.coat);
+  rect(x-2,y-9,5,1,shade(P.coat,1.2));
+  // arms
+  if(k.act==='wind'){
+    const ca=drumAngle(t)*1.5;
+    const hx=DRUM.x+Math.cos(ca)*5, hy=DRUM.y+Math.sin(ca)*5;
+    line(x,y-8,hx,hy,P.coat);
+    line(x,y-7,hx,hy+1,shade(P.coat,0.85));
+  } else if(k.act==='log'){
+    line(x+dir*2,y-8,x+dir*5,y-7,P.coat); // writing arm
+    line(x-dir*2,y-8,x-dir*3,y-5,P.coat);
+  } else if(k.act==='oil'||k.act==='stove'||k.act==='light'||k.act==='lampput'){
+    const up=(k.act==='light'||k.act==='lampput');
+    line(x+dir*2,y-8,x+dir*5,y-(up?11:7),P.coat);
+    line(x-dir*2,y-8,x-dir*3,y-5,P.coat);
+  } else if(k.act==='wake'){
+    const s=Math.sin(t*0.01);
+    line(x-2,y-8,x-5,y-11+s,P.coat);
+    line(x+2,y-8,x+5,y-11-s,P.coat);
+  } else {
+    line(x-2,y-8,x-3,y-5,P.coat);
+    line(x+2,y-8,x+3,y-5,P.coat);
+  }
+  // head
+  rect(x-1,y-12,3,3,P.skin);
+  rect(x-2,y-13,4,2,P.cap);
+  px(x+dir,y-11,shade(P.skin,0.8));
+}
+
+/* ============================== beam ============================== */
+function beamState(t){
+  const a=lensAngle(t);
+  const dx=Math.cos(a), dz=Math.sin(a);
+  return {a,dx,dz,flash:Math.max(0,dz),side:dx>=0?1:-1,len:Math.abs(dx)*150+6};
+}
+function drawBeam(t){
+  if(!lampOnAt(t))return null;
+  const b=beamState(t);
+  const ox=LENSX, oy=LENSY;
+  // lantern halo whenever the lamp is lit
+  ditherDisc(ox,oy,9,P.beamWarm,0.18+0.3*b.flash);
+  if(Math.abs(b.dx)>0.04){
+    const len=b.len;
+    for(let s=0;s<len;s+=2){
+      const x=ox+b.side*s;
+      const spread=1+s*0.055;
+      const dens=clamp(1-s/len,0,1)*0.9*(b.dz>0?1:0.7);
+      ditherFill(x,oy-spread,2,spread*2+1,P.beam,dens);
+      if(dens>0.3)ditherFill(x,oy-1,2,3,P.beam,Math.min(1,dens*1.4));
+    }
+    // bright core near the source
+    const coreLen=Math.min(len,70);
+    for(let s=0;s<coreLen;s+=2){
+      ditherFill(ox+b.side*s,oy,2,1,P.beam,0.9);
+    }
+  }
+  // flash glow when sweeping toward viewer
+  if(b.flash>0.08){
+    const R=8+b.flash*22;
+    for(let r=R;r>=2;r-=2){
+      ditherDisc(ox,oy,r,P.beamWarm,clamp(b.flash*(1-r/R)+0.15,0,0.8));
+    }
+    ditherDisc(ox,oy,4,P.beam,clamp(b.flash,0,1));
+  }
+  return b;
+}
+function beamLightOnSea(t,b){
+  if(!b)return;
+  // light patch where beam meets horizon/sea
+  if(Math.abs(b.dx)>0.25){
+    const x=LENSX+b.side*b.len;
+    for(let y=HORIZON+2;y<190;y+=2){
+      const d=(y-HORIZON)/40;
+      const sh=Math.sin(y*0.4+t*0.015);
+      if(sh>0){ ditherFill(x-2,y,5,1,P.beamWarm,clamp((1-d)*0.5*b.flash+0.2,0,0.6)); }
+    }
+    // reflection column
+    for(let y=HORIZON+2;y<200;y+=3){
+      const sh=Math.sin(y*0.5-t*0.012);
+      if(sh>0.2)ditherFill(x-1,y,3,1,P.beam,0.3);
+    }
+  }
+  // light pool on rock/sea in front when flashing
+  if(b.flash>0.4){
+    ditherFill(180,200,130,40,P.beamWarm,0.18*b.flash);
+    ditherFill(196,196,92,6,P.beam,0.25*b.flash);
+  }
+}
+function beamLightHeadland(t,b){
+  if(!b||Math.abs(b.dx)<0.3)return;
+  const x=LENSX+b.side*b.len;
+  if(b.side>0&&x>396){ ditherFill(396,HORIZON-12,BW-396,12,P.beamWarm,0.2); }
+}
+
+/* ============================== UI ============================== */
+function panel(x,y,w,h){
+  rect(x,y,w,h,P.uiPanel);
+  rect(x,y,w,1,P.uiBorder);rect(x,y+h-1,w,1,P.uiBorder);
+  rect(x,y,1,h,P.uiBorder);rect(x+w-1,y,1,h,P.uiBorder);
+}
+function chip(x,y,n){
+  rect(x,y,9,9,P.uiPanel);
+  rect(x,y,9,1,P.uiAccent);rect(x,y+8,9,1,P.uiAccent);
+  rect(x,y,1,9,P.uiAccent);rect(x+8,y,1,9,P.uiAccent);
+  text(x+3,y+2,String(n),P.uiAccent);
+}
+function leader(x0,y0,x1,y1){
+  line(x0,y0,x1,y1,P.uiBorder);
+  rect(x1-1,y1-1,3,3,P.uiAccent);
+}
+const CALLS=[
+  {n:1,y:FL.OIL-6,tx:246,ty:FL.OIL-8,label:'OIL STORE - CASKS, OIL CANS, SHELVES'},
+  {n:2,y:FL.QU-6,tx:246,ty:FL.QU-8,label:"KEEPER'S QUARTERS - BUNK, STOVE, LOG, CLOCK"},
+  {n:3,y:FL.WA-6,tx:246,ty:FL.WA-8,label:'WATCH ROOM - GEARS AND DRIVE WEIGHT'},
+  {n:4,y:70,tx:252,ty:90,label:'LANTERN ROOM - FRESNEL LENS, GLAZING'},
+  {n:5,y:206,tx:268,ty:190,label:'SPIRAL STAIR - CONNECTS ALL FLOORS'}
+];
+function drawUI(t){
+  const h=t/3600;
+  const hh=Math.floor(h), mm=Math.floor((h-hh)*60);
+  const timeStr=('0'+hh).slice(-2)+':'+('0'+mm).slice(-2);
+  const wp=windParams(t);
+  const dirs=['N','NE','E','SE','S','SW','W','NW'];
+  const di=((Math.round(wp.ang/(Math.PI/4))%8)+8)%8;
+  const windStr=Math.round(wp.sp)+'KN '+dirs[di];
+  const lampOn=lampOnAt(t);
+  const lr=lensRate(t);
+  // title
+  panel(6,6,128,32);
+  text(10,10,'WRAITHSTONE POINT LIGHT',P.uiText);
+  text(10,18,'ISLE OF SKERRA - N.ATLANTIC',P.uiText);
+  text(10,26,'ESTABLISHED 1847',P.uiAccent);
+  // status
+  panel(330,6,144,42);
+  text(334,10,'TIME '+timeStr,P.uiText);
+  text(334,18,'WIND '+windStr,P.uiText);
+  text(334,26,'LAMP '+(lampOn?'LIT':'OUT'),lampOn?P.uiAccent:P.uiText);
+  text(334,34,'LENS '+(lr>=0?'':'-')+Math.abs(lr).toFixed(1)+' R/HR',P.uiText);
+  text(334,42,'',P.uiText);
+  // speed / pause (below status)
+  if(paused){
+    const blink=frac(performance.now()/500)<0.6;
+    if(blink){panel(330,50,60,10);text(334,52,'|| PAUSED',P.uiAccent);}
+  } else {
+    panel(330,50,52,10);text(334,52,'SPD '+SPEEDLBL[speedIdx],P.uiText);
+  }
+  // callouts
+  for(const c of CALLS){
+    chip(290,c.y,c.n);
+    leader(290,c.y+4,c.tx,c.ty);
+    text(302,c.y+2,c.label,P.uiText);
+  }
+  // keeper log
+  const k=keeperAt(t);
+  panel(6,236,200,12);
+  text(10,239,'LOG - '+logLine(k,t),P.uiAccent);
+  // timeline scrubber
+  const sx=120,sw=240,sy=252,sh=8;
+  panel(sx-2,sy-2,sw+4,sh+4);
+  g.drawImage(dayStrip,sx,sy,sw,sh);
+  // hour ticks
+  for(let i=0;i<=24;i+=6){
+    const tx2=sx+Math.round(i/24*sw);
+    rect(tx2,sy+sh,1,2,P.uiBorder);
+  }
+  text(sx,sy+sh+3,'0',P.uiText);text(sx+sw/2-4,sy+sh+3,'12',P.uiText);text(sx+sw-8,sy+sh+3,'24',P.uiText);
+  // handle
+  const hx2=sx+Math.round(h/24*sw);
+  rect(hx2-1,sy-2,3,sh+4,P.uiAccent);
+  rect(hx2,sy-1,1,sh+2,shade(P.uiAccent,0.7));
+  // hints
+  text(366,252,'SPACE:PAUSE  < >:SPEED',P.uiText);
+  text(366,260,'DRAG BAR:TIME',P.uiText);
+  // store scrubber rect for input
+  drawUI.scrub={x:sx,y:sy-4,w:sw,h:sh+8};
+}
+/* precomputed day-color strip for scrubber */
+const dayStrip=document.createElement('canvas');
+dayStrip.width=240;dayStrip.height=8;
+(function(){
+  const dg=dayStrip.getContext('2d');
+  for(let i=0;i<240;i++){
+    const hgt=i/240*24;
+    const cols=skyColors(hgt);
+    dg.fillStyle=rgb(cols[5]);
+    dg.fillRect(i,0,1,8);
+    dg.fillStyle=rgb(mix(cols[5],[0,0,0],0.25));
+    dg.fillRect(i,5,1,3);
+  }
+})();
+
+/* ============================== input ============================== */
 addEventListener('keydown',e=>{
-  if(e.target===hourEl)return;
-  const k=e.key;let used=true;
-  if(k==='ArrowLeft'){aimT=clamp(aimT+.1,AIM_MIN,AIM_MAX);idle=0;}
-  else if(k==='ArrowRight'){aimT=clamp(aimT-.1,AIM_MIN,AIM_MAX);idle=0;}
-  else if(k==='+'||k==='='){zoomT=clamp(zoomT*1.12,.75,1.8);}
-  else if(k==='-'||k==='_'){zoomT=clamp(zoomT/1.12,.75,1.8);}
-  else if(k==='f'||k==='F'||k===' '){const px=pointer.init?pointer.x:.3;launchFlare(px*W,G.hz*.3);}
-  else used=false;
-  if(used)e.preventDefault();
+  if(e.code==='Space'){paused=!paused;e.preventDefault();}
+  else if(e.code==='ArrowLeft'){speedIdx=clamp(speedIdx-1,0,SPEEDS.length-1);e.preventDefault();}
+  else if(e.code==='ArrowRight'){speedIdx=clamp(speedIdx+1,0,SPEEDS.length-1);e.preventDefault();}
 });
-hourEl.addEventListener('input',()=>{T=hourEl.value/100;});
-document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){cancelAnimationFrame(raf);raf=0;}
-  else if(!raf){last=performance.now();raf=requestAnimationFrame(frame);}
+let dragging=false;
+function toBuf(e){
+  const r=cv.getBoundingClientRect();
+  const dpr=cv.width/Math.max(1,r.width);
+  return {x:(e.clientX-r.left)*dpr, y:(e.clientY-r.top)*dpr};
+}
+cv.addEventListener('pointerdown',e=>{
+  const p=toBuf(e);
+  const s=drawUI.scrub;
+  // account for letterbox offset
+  const bx=(p.x-view.ox)/view.scale, by=(p.y-view.oy)/view.scale;
+  if(s&&bx>=s.x-4&&bx<=s.x+s.w+4&&by>=s.y&&by<=s.y+s.h){
+    dragging=true;
+    simTime=clamp((bx-s.x)/s.w,0,1)*DAY;
+    cv.setPointerCapture(e.pointerId);
+  }
 });
+cv.addEventListener('pointermove',e=>{
+  if(!dragging)return;
+  const p=toBuf(e);
+  const s=drawUI.scrub;
+  const bx=(p.x-view.ox)/view.scale;
+  simTime=clamp((bx-s.x)/s.w,0,1)*DAY;
+});
+addEventListener('pointerup',()=>{dragging=false;});
 
+/* ============================== resize / blit ============================== */
+const view={ox:0,oy:0,scale:1};
+function resize(){
+  const dpr=window.devicePixelRatio||1;
+  cv.width=Math.max(1,Math.floor(innerWidth*dpr));
+  cv.height=Math.max(1,Math.floor(innerHeight*dpr));
+  cv.style.width=innerWidth+'px';cv.style.height=innerHeight+'px';
+  const scale=Math.max(1,Math.min(cv.width/BW,cv.height/BH));
+  view.scale=scale;
+  view.ox=Math.floor((cv.width-BW*scale)/2);
+  view.oy=Math.floor((cv.height-BH*scale)/2);
+  ctx.imageSmoothingEnabled=false;
+}
+addEventListener('resize',resize);
 resize();
-raf=requestAnimationFrame(frame);
+
+/* ============================== render ============================== */
+let frames=0,fpsTime=0,fps=0;
+function render(t){
+  g.imageSmoothingEnabled=false;
+  // sky + celestial
+  const moon=drawSky(t);
+  drawHeadland(t);
+  seaBase(t);
+  drawMoonReflect(t,moon);
+  // beam state for cloud lighting
+  const b=lampOnAt(t)?beamState(t):null;
+  const beamLit=b?{litCloud:(cx2,cy,cxr)=>{
+      if(Math.abs(b.dx)<0.15)return false;
+      const rel=(cxr-LENSX)*b.side;
+      return rel>0&&rel<b.len&&Math.abs(cy-LENSY)<3+rel*0.06;
+    }}:null;
+  drawClouds(t,beamLit);
+  drawWaves(t);
+  drawRock();
+  drawCottage(t);
+  drawWaterlineFoam(t);
+  drawForegroundWaves(t);
+  // tower
+  drawTowerShell(t);
+  drawStair(t);
+  drawOilStore(t);
+  drawQuarters(t);
+  drawWatchRoom(t);
+  drawLanternRoom(t);
+  drawGalleryAndDome(t);
+  drawInteriorLight(t);
+  drawKeeper(t);
+  // beam over everything
+  const beam=drawBeam(t);
+  beamLightOnSea(t,beam);
+  beamLightHeadland(t,beam);
+  // UI
+  drawUI(t);
+  // blit
+  ctx.fillStyle='#05060d';
+  ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(buf,view.ox,view.oy,BW*view.scale,BH*view.scale);
+}
+
+/* ============================== main loop ============================== */
+let last=performance.now();
+function frame(now){
+  let dt=(now-last)/1000; last=now;
+  dt=clamp(dt,0,0.1);
+  if(!paused&&!dragging)simTime=(simTime+dt*BASE_RATE*SPEEDS[speedIdx])%DAY;
+  render(simTime);
+  frames++;fpsTime+=dt;
+  if(fpsTime>=1){fps=frames/fpsTime;frames=0;fpsTime=0;}
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ============================== debug hook ============================== */
+window.__sim={
+  get time(){return simTime;},
+  get paused(){return paused;},
+  get speed(){return SPEEDS[speedIdx];},
+  get lampOn(){return lampOnAt(simTime);},
+  get wind(){return windParams(simTime).sp;},
+  get lensRate(){return lensRate(simTime);},
+  get weight(){return weightProgress(simTime);},
+  get keeper(){return keeperAt(simTime).act;},
+  get errors(){return ERRORS;},
+  get fps(){return fps;},
+  setTime(v){simTime=((v%DAY)+DAY)%DAY;},
+  seed:SEED
+};
 })();
 </script>
 </body>

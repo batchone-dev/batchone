@@ -22,7 +22,7 @@ Five Showcase prompts: fluid ink, a lighthouse, a sandbox, an orbital garden and
 
 IQ3_S fell apart in the same scenes. That is not necessarily a verdict on one repository: a model of this class may tolerate such aggressive quantization poorly, or the cause may be the combination of quantization, engine and template. But the practical conclusion is simple: **Q4_K_XL looks like a good option in the current tests**. It does not lose to BF16 and looks better in several scenes.
 
-The scenes are available in Showcase: [Fluid](/showcase/?model=qwen4-35b-a3b-gsq-iq3s&prompt=fluid), [Lighthouse](/showcase/?model=qwen4-35b-a3b-gsq-iq3s&prompt=lighthouse), [Sandbox](/showcase/?model=qwen4-35b-a3b-gsq-iq3s&prompt=sand), [Orbit](/showcase/?model=qwen4-35b-a3b-gsq-iq3s&prompt=orbit), [Clock](/showcase/?model=qwen4-35b-a3b-gsq-iq3s&prompt=clock). IQ3_S is in the model switcher as well; it is clearly weaker on the same five scenes, and we did not run P6/P7 because its basic logic was already falling apart. BF16 can be compared in the same place.
+The scenes are available in Showcase: [Fluid](/showcase/?model=qwen4-35b-a3b-gsq-iq3s&prompt=fluid), [Lighthouse](/showcase/?model=qwen4-35b-a3b-gsq-iq3s&prompt=lighthouse), [Sandbox](/showcase/?model=qwen4-35b-a3b-gsq-iq3s&prompt=sand), [Orbit](/showcase/?model=qwen4-35b-a3b-gsq-iq3s&prompt=orbit), [Clock](/showcase/?model=qwen4-35b-a3b-gsq-iq3s&prompt=clock). IQ3_S is in the model switcher as well; it is clearly weaker on the same five scenes, and we did not run P6/P7 because its basic logic was already falling apart. BF16 can be compared in the same place. The full Q4_K_XL run (7/7) is [available in Showcase](/showcase/?model=qwen4-35b-a3b&prompt=fluid).
 
 ## Why BF16 did not run away with it
 

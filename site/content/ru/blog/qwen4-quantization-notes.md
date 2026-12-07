@@ -22,7 +22,7 @@ draft: true
 
 IQ3_S в этих же сценах заметно просел. Это не обязательно приговор конкретному репозиторию: возможно, модели такого класса плохо переносят столь агрессивную квантизацию, а может, дело в сочетании кванта, движка и шаблона. Но для практического выбора вывод простой: **Q4_K_XL по текущим тестам — хороший вариант**. Он не проигрывает BF16 и в нескольких сценах выглядит лучше.
 
-Сцены можно открыть в Showcase: [Fluid](/ru/showcase/?model=qwen4-35b-a3b-gsq-iq3s&prompt=fluid), [Lighthouse](/ru/showcase/?model=qwen4-35b-a3b-gsq-iq3s&prompt=lighthouse), [Sandbox](/ru/showcase/?model=qwen4-35b-a3b-gsq-iq3s&prompt=sand), [Orbit](/ru/showcase/?model=qwen4-35b-a3b-gsq-iq3s&prompt=orbit), [Clock](/ru/showcase/?model=qwen4-35b-a3b-gsq-iq3s&prompt=clock). В переключателе моделей есть IQ3_S — на тех же пяти сценах он заметно слабее; P6/P7 для него не гоняли, потому что базовая логика уже рассыпалась. С BF16 можно сравнить там же.
+Сцены можно открыть в Showcase: [Fluid](/ru/showcase/?model=qwen4-35b-a3b-gsq-iq3s&prompt=fluid), [Lighthouse](/ru/showcase/?model=qwen4-35b-a3b-gsq-iq3s&prompt=lighthouse), [Sandbox](/ru/showcase/?model=qwen4-35b-a3b-gsq-iq3s&prompt=sand), [Orbit](/ru/showcase/?model=qwen4-35b-a3b-gsq-iq3s&prompt=orbit), [Clock](/ru/showcase/?model=qwen4-35b-a3b-gsq-iq3s&prompt=clock). В переключателе моделей есть IQ3_S — на тех же пяти сценах он заметно слабее; P6/P7 для него не гоняли, потому что базовая логика уже рассыпалась. С BF16 можно сравнить там же. Полный прогон Q4_K_XL (7/7) — [открыть в Showcase](/ru/showcase/?model=qwen4-35b-a3b&prompt=fluid).
 
 ## Почему BF16 не улетел вперёд
 
