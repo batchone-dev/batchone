@@ -15,4 +15,8 @@
 - результаты: `showcase-runs/results/qwen3.8-flash-next-iq3_s/`
 - лог: `showcase-runs/strata8080-qwen38-runner.log`
 - reasoning: max, timeout 6 ч, parallel 1
-- P1 занял ~1 ч 04 мин; дальше Lighthouse.
+- P1 занял ~1 ч 04 мин; P2 Lighthouse завершён, дальше Sand.
+
+## Пауза
+
+2026-12-08 ночью прогон остановлен по просьбе Pavel: P1 Fluid и P2 Lighthouse сохранены, Sand прерван. Оставшиеся 5 промптов — завтра. Модель на X99 после остановки теста можно гасить.
