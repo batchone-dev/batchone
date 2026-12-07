@@ -42,7 +42,7 @@ There are no web-search or external-API tools in the profile. The HTML result it
 ## What matters when comparing
 
 - **Same prompt.** Every model gets the same text and the same contract; we do not tailor the task to a model.
-- **Same harness.** One agent profile, `max_turns: 999`, `reasoning_effort: xhigh`, the same isolation and browser-verification instructions.
+- **Same harness, maximum reasoning.** One agent profile, `max_turns: 999`; for every model we set the highest documented reasoning level (`xhigh`, `max` or `ultra`). If the maximum is unclear, we check the model/provider documentation first instead of silently picking a lower setting.
 - **One run per model/prompt pair.** This is a showcase, not statistics: repeatability and variance are not measured here.
 - **Different conditions outside the prompt.** BF16 ran in the cloud; Q4_K_XL and IQ3_S ran locally on Strata. Not only the weights differ, but also the provider, engine, hardware and agent behaviour.
 - **No seed control.** Cloud providers and local engines do not offer identical reproducibility; the result is an illustration, not a reference.

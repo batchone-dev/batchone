@@ -82,7 +82,7 @@ def load_prompts(path: Path) -> dict[str, dict]:
     return {p["id"]: p for p in data["prompts"]}
 
 
-def run_one(prompt: dict, model: str | None, provider: str | None, port: int, timeout: int, dry_run: bool) -> str:
+def run_one(prompt: dict, model: str | None, provider: str | None, port: int, timeout: int, reasoning: str | None, dry_run: bool) -> str:
     run_id = f"{datetime.now():%Y%m%d-%H%M%S}-{prompt['id']}-{uuid.uuid4().hex[:6]}"
     run_dir = ACTIVE / run_id
     input_dir = run_dir / "input"
@@ -99,6 +99,8 @@ Build one complete self-contained HTML result for the prompt. Write it to ./outp
 
 Verify in a visible browser tab (Page.bringToFront), with a local server on 127.0.0.1:{port}: nonblank canvas via getImageData/toDataURL, zero JavaScript errors, zero external resources, animation and the main interactions. Iterate until it works.
 
+Reasoning: use the highest documented reasoning level available for this model (xhigh, max or ultra). If you are not sure which level is the maximum, check the model/provider documentation before starting; do not silently use a lower level.
+
 Do not edit site content. Stop when ./output/index.html and ./output/verify.md are complete.
 """
     task_path = run_dir / "TASK.txt"
@@ -111,8 +113,10 @@ Do not edit site content. Stop when ./output/index.html and ./output/verify.md a
         cmd += ["-m", model]
     if provider:
         cmd += ["--provider", provider]
+    if reasoning:
+        cmd += ["--reasoning", reasoning]
 
-    print(f"[{prompt['id']}] run {run_id} model={model or 'profile-default'} provider={provider or 'profile-default'}", flush=True)
+    print(f"[{prompt['id']}] run {run_id} model={model or 'profile-default'} provider={provider or 'profile-default'} reasoning={reasoning or 'profile-default'}", flush=True)
     if dry_run:
         print(f"[dry-run] {run_dir}", flush=True)
         shutil.rmtree(run_dir)
@@ -162,6 +166,7 @@ def main() -> int:
     ap.add_argument("--parallel", type=int, default=None, help="parallel runs; default 3 for ollama-cloud, 1 otherwise")
     ap.add_argument("--port-base", type=int, default=8840)
     ap.add_argument("--timeout", type=int, default=21600, help="seconds per prompt; 0 = no timeout (default 21600 = 6h)")
+    ap.add_argument("--reasoning", default="max", help="reasoning level for this run; use the model’s documented maximum (xhigh/max/ultra)")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
@@ -203,7 +208,7 @@ def main() -> int:
     with concurrent.futures.ThreadPoolExecutor(max_workers=parallel) as pool:
         futures = [
             pool.submit(run_one, prompts[i], args.model, args.provider,
-                        args.port_base + n, args.timeout, args.dry_run)
+                        args.port_base + n, args.timeout, args.reasoning, args.dry_run)
             for n, i in enumerate(ids)
         ]
         for f in concurrent.futures.as_completed(futures):
