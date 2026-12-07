@@ -1,0 +1,18 @@
+# Qwen3.8-Flash-Next IQ3_S — Showcase observations
+
+**Status: preliminary, not for publication.**
+Дата: 2026-12-07/08.
+Модель: `qwen3.8-flash-next-iq3_s`, Strata на X99, endpoint `192.168.0.23:8080`, Showcase 7 промптов, агентский цикл.
+
+## P1 Fluid Ink
+
+Результат получен, exit 0. Несмотря на жёсткую IQ3_S-квантизацию, модель выдала качественный рендер: плавные крупные вихри, хорошая композиция, нормальная динамика, без «пиксельной» и блеклой картинки. По словам Pavel, результат ближе к DeepSeek V4.1 Flash, чем к Qwen4 35B-A3B, и по всем параметрам этого теста обходит все версии Qwen4 35B-A3B.
+
+Предварительный вывод: на этой задаче размер модели перевесил потери от сильной квантизации. Это только один промпт; ждём остальные.
+
+## Прогон
+
+- результаты: `showcase-runs/results/qwen3.8-flash-next-iq3_s/`
+- лог: `showcase-runs/strata8080-qwen38-runner.log`
+- reasoning: max, timeout 6 ч, parallel 1
+- P1 занял ~1 ч 04 мин; дальше Lighthouse.
