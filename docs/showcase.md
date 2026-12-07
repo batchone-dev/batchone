@@ -36,7 +36,7 @@
 
 ## Наблюдения
 
-Предварительные, непроверенные заметки по Qwen4 и квантам: `docs/qwen4-observations.md`. В блог пока не отдавать.
+Предварительные, непроверенные заметки по Qwen4 и квантам: `docs/qwen4-observations.md`; черновик статьи — `site/content/{ru,en}/blog/qwen4-quantization-notes.md` (`draft: true`). В блог пока не отдавать.
 
 ## Статус генерации
 
