@@ -1,0 +1,981 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Clockwork Orrery</title>
+<style>
+  :root{
+    --brass:#c9a45c; --brass-hi:#e9cd8a; --brass-lo:#8a6a30; --brass-dk:#4a3415;
+    --ivory:#f3ead8; --ink:#3f3a2e; --velvet:#0b241a;
+    --panel:rgba(18,30,24,.78);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#071510}
+  body{font-family:Georgia,'Times New Roman','Noto Serif',serif;color:var(--ivory);
+       -webkit-user-select:none;user-select:none;touch-action:none}
+  #stage{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;outline:none}
+  #stage.dragging{cursor:grabbing}
+  #stage:focus-visible{outline:2px solid rgba(233,205,138,.55);outline-offset:-2px}
+  .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+  #hud{position:fixed;top:12px;right:14px;z-index:5;display:flex;align-items:center;gap:8px;
+       padding:8px 10px;border-radius:12px;background:var(--panel);
+       border:1px solid rgba(201,164,92,.38);box-shadow:0 6px 22px rgba(0,0,0,.45);
+       backdrop-filter:blur(3px)}
+  .btn{appearance:none;border:1px solid #6e5226;border-radius:8px;
+       background:linear-gradient(180deg,#e9cd8a,#b8923f);color:#3a2c12;
+       font:700 12.5px/1 Georgia,serif;letter-spacing:.05em;padding:9px 11px;min-height:34px;
+       text-shadow:0 1px 0 rgba(255,255,255,.3);
+       box-shadow:inset 0 1px 0 rgba(255,255,255,.45), 0 2px 5px rgba(0,0,0,.4);
+       cursor:pointer;transition:filter .15s}
+  .btn:hover{filter:brightness(1.08)}
+  .btn:focus-visible{outline:2px solid #f4e3b2;outline-offset:2px}
+  .btn[aria-pressed="true"]{background:linear-gradient(180deg,#6e5226,#4a3415);
+       color:#ffe9b8;text-shadow:none;border-color:#e9cd8a;
+       box-shadow:inset 0 2px 5px rgba(0,0,0,.5)}
+  #speedWrap{display:flex;align-items:center;gap:8px;padding:0 4px}
+  #speed{width:128px;accent-color:#c9a45c;cursor:pointer}
+  #speedLbl{min-width:52px;text-align:center;font:700 12.5px/1 Georgia,serif;color:#3a2c12;
+            border:1px solid #6e5226;border-radius:7px;padding:7px 4px;
+            background:linear-gradient(180deg,#e9cd8a,#c9a45c);text-shadow:0 1px 0 rgba(255,255,255,.3)}
+
+  #tip{position:fixed;z-index:6;pointer-events:none;opacity:0;transform:translate(-50%,-130%);
+       transition:opacity .12s;padding:8px 11px;border-radius:9px;max-width:240px;
+       background:linear-gradient(180deg,rgba(244,235,216,.96),rgba(226,212,183,.96));
+       color:#33302a;border:1px solid #9a7a3d;box-shadow:0 5px 18px rgba(0,0,0,.5)}
+  #tip .n{font:700 13.5px/1.15 Georgia,serif;letter-spacing:.05em}
+  #tip .d{font:400 11.5px/1.35 Georgia,serif;margin-top:2px;color:#4c4638}
+
+  #plate{position:fixed;left:16px;bottom:12px;z-index:4;pointer-events:none;
+         font-family:Georgia,serif;text-shadow:0 2px 6px rgba(0,0,0,.65)}
+  #plate .ttl{font:700 15px/1 Georgia,serif;letter-spacing:.24em;color:#e9cd8a}
+  #plate .sub{font:italic 400 11.5px/1.5 Georgia,serif;color:#b9c9ba;margin-top:3px}
+  #plate .date{font:600 12.5px/1.4 Georgia,serif;color:var(--ivory);margin-top:2px}
+  #plate .date b{color:#f4e3b2;font-weight:700}
+  #hint{position:fixed;right:16px;bottom:12px;z-index:4;pointer-events:none;text-align:right;
+        font:400 11px/1.6 Georgia,serif;color:#8fa795;text-shadow:0 1px 4px rgba(0,0,0,.7);
+        letter-spacing:.03em}
+  #toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:7;
+         padding:8px 14px;border-radius:9px;background:var(--panel);color:#e9cd8a;
+         border:1px solid rgba(201,164,92,.5);font:400 12px/1.4 Georgia,serif;
+         box-shadow:0 6px 20px rgba(0,0,0,.5)}
+  #toast[hidden]{display:none}
+  @media (max-width:760px){
+    #hud{left:10px;right:10px;top:8px;justify-content:center;flex-wrap:wrap}
+    #speed{width:110px}
+    #plate .sub{display:none}
+    #hint{display:none}
+  }
+</style>
+</head>
+<body>
+<h1 class="vh">Clockwork Orrery</h1>
+<canvas id="stage" tabindex="0" role="img"
+  aria-label="Clockwork orrery: brass planets orbiting a central sun on an ivory dial, driven by a visible gear train, escapement and pendulum"></canvas>
+
+<header id="hud">
+  <button id="playBtn" class="btn" aria-label="Pause the mechanism">❚❚ Pause</button>
+  <button id="cutBtn"  class="btn" aria-pressed="false" aria-label="Toggle cutaway view of the gear train">◐ Cutaway</button>
+  <button id="resBtn"  class="btn" aria-label="Reset mechanism to the present time">↺ Reset</button>
+  <span id="speedWrap">
+    <input id="speed" type="range" min="1" max="120" step="1" value="1" aria-label="Simulation speed multiplier">
+    <output id="speedLbl" for="speed">×1.0</output>
+  </span>
+</header>
+
+<div id="tip" role="status" aria-live="polite"></div>
+
+<footer id="plate">
+  <div class="ttl">CLOCKWORK ORRERY</div>
+  <div class="sub">brass · ivory · velvet — museum No. VI, running on model time</div>
+  <div class="date">Model date <b id="simDate">—</b> · 1× = 4 model-days/s</div>
+  <div class="date">Earth time <b id="realDate">—</b></div>
+</footer>
+<div id="hint">drag — rotate view · wheel / pinch — zoom<br>space — pause · C — cutaway · R — reset · ← → ↑ ↓ — view</div>
+<div id="toast" hidden>Reduced-motion is on — the mechanism starts at rest. Press ▶ Play to run it.</div>
+
+<script>
+'use strict';
+(function(){
+/* ================= Clockwork Orrery — one simulation clock =================
+   t = model time in days since epoch (epoch = wall-clock 'now' at load/reset).
+   Everything visible (planets, Moon, gear train, escapement, pendulum, date
+   hand, sub-dial hand) is a pure function of t and the view. Nothing moves
+   from any other clock. */
+
+const TAU = Math.PI*2, R2D = 180/Math.PI, D2R = Math.PI/180;
+const J2000 = Date.UTC(2000,0,1,12,0,0);
+const DAYS_PER_SEC = 4;      // model days per real second at 1×
+const BEATS_PER_DAY = 0.5;   // escapement beats per model day (1 rev/60d on 30 teeth)
+
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
+const tipEl = document.getElementById('tip');
+const simDateEl = document.getElementById('simDate');
+const realDateEl = document.getElementById('realDate');
+const playBtn = document.getElementById('playBtn'), cutBtn = document.getElementById('cutBtn'),
+      resBtn = document.getElementById('resBtn'), speedEl = document.getElementById('speed'),
+      speedLbl = document.getElementById('speedLbl'), toastEl = document.getElementById('toast');
+
+/* ---------------- state ---------------- */
+const reduceMQ = matchMedia('(prefers-reduced-motion: reduce)');
+const S = {
+  t: 0, epoch: Date.now(), paused: reduceMQ.matches,
+  speed: 1,             // 1..120
+  az: 18*D2R, tilt: 34*D2R,
+  zoom: 1, zoomT: 1,
+  cut: 0, cutT: 0,      // cutaway blend 0..1
+  hover: null, flash: 0,
+  last: 0, raf: 0,
+  perf: {draw:0, max:0, frames:0}
+};
+if (S.paused) { playBtn.textContent = '▶ Play'; playBtn.setAttribute('aria-label','Run the mechanism'); }
+if (reduceMQ.matches) { toastEl.hidden = false; setTimeout(()=>{toastEl.hidden = true;}, 6000); }
+
+/* ---------------- bodies (stylised √P periods anchored at 1 yr = 365.26) --- */
+const PLANETS = [
+  {name:'Mercury', P:87.97,   L0:252.251, r:94,  sz:7.2,  col:'#a08c74', pg:22},
+  {name:'Venus',   P:224.70,  L0:181.980, r:126, sz:9.4,  col:'#eab95f', pg:26},
+  {name:'Earth',   P:365.26,  L0:100.464, r:166, sz:9.6,  col:'#8fb3b0', pg:30, moon:true},
+  {name:'Mars',    P:686.98,  L0:355.453, r:208, sz:7.4,  col:'#c58a6a', pg:34},
+  {name:'Jupiter', P:4332.59, L0:34.404,  r:250, sz:17,   col:'#d9ba8c', pg:40},
+  {name:'Saturn',  P:10759.2, L0:49.944,  r:284, sz:13.5, col:'#e2cf9e', pg:46, ringR:23}
+];
+PLANETS.forEach(p=>{
+  p.Pd = Math.sqrt(p.P*365.26);         // model orbital period (days)
+  p.w  = TAU/p.Pd;                      // rad per model day
+  p.seed = p.L0*D2R + (p.P - p.Pd)*1.7; // decorative seed from true mean longitude
+});
+const MOON = {name:'Moon', P:27.32, Pd:54.66, r:24, sz:4.6, col:'#d8d2c4'};
+MOON.w = TAU/MOON.Pd; MOON.seed = 4.2;
+
+/* ---------------- gear train: module 1, 66/30 stages, mesh distances exact -- */
+const GS = 1.75;   // layout scale for legibility (teeth + centres scale together, meshing preserved)
+function at(dist, deg){ return {x:dist*GS*Math.cos(deg*D2R), y:dist*GS*Math.sin(deg*D2R)}; }
+const C3 = at(45,200), C4 = {x:C3.x+at(41,315).x, y:C3.y+at(41,315).y},
+      CE = {x:C4.x+at(43,335).x, y:C4.y+at(43,335).y},
+      CB = at(51,205);
+const W_E = 1/60, W_4 = W_E*14/72, W_3 = W_4*22/60, W_C = W_3*24/60, W_B = W_C*30/72;
+const GEARS = [
+  {id:'barrel', T:72, tip:2.6, x:CB.x, y:CB.y, z:-44, w:W_B, dir:+1, ph:1.7, drum:true},
+  {id:'pinC',   T:30, tip:2.2, x:0,    y:0,    z:-20, w:W_C, dir:-1, ph:3.3, pinion:true},
+  {id:'center', T:66, tip:2.6, x:0,    y:0,    z:-34, w:W_C, dir:-1, ph:0.4},
+  {id:'pin3',   T:24, tip:2.2, x:C3.x, y:C3.y, z:-20, w:W_3, dir:+1, ph:0.9, pinion:true},
+  {id:'third',  T:60, tip:2.6, x:C3.x, y:C3.y, z:-34, w:W_3, dir:+1, ph:2.2},
+  {id:'pin4',   T:22, tip:2.2, x:C4.x, y:C4.y, z:-20, w:W_4, dir:-1, ph:2.6, pinion:true},
+  {id:'fourth', T:72, tip:2.6, x:C4.x, y:C4.y, z:-34, w:W_4, dir:-1, ph:5.1},
+  {id:'pinE',   T:14, tip:2.4, x:CE.x, y:CE.y, z:-20, w:W_E, dir:+1, ph:1.4, pinion:true, stepped:true},
+  {id:'escape', T:30, tip:3.2, x:CE.x, y:CE.y, z:-34, w:W_E, dir:+1, ph:0.0, escape:true, stepped:true}
+];
+const ANCHOR = {x:CE.x, y:CE.y+30*GS, r:31};
+/* Mesh-linked angles: every arbor derives from the stepping escape wheel so
+   teeth interlock at the pitch line. Parent wheel TW drives child pinion TP. */
+const MESH = [
+  {w:'barrel', p:'pinC',   TW:72, TP:30},
+  {w:'center', p:'pin3',   TW:66, TP:24},
+  {w:'third',  p:'pin4',   TW:60, TP:22},
+  {w:'fourth', p:'pinE',   TW:72, TP:14}
+];
+const GBY = {}; GEARS.forEach(G=>GBY[G.id]=G);
+const MRAT = MESH.map(m=>m.TW/m.TP);
+const MGAM = MESH.map(m=>{
+  const W=GBY[m.w], P=GBY[m.p];
+  const phi = Math.atan2(P.y-W.y, P.x-W.x);
+  const r = m.TW/m.TP;
+  return phi*(1+r) + Math.PI - (TAU/m.TP)/2;
+});
+function trainAngles(step){
+  const thE = step*TAU/30;
+  const th4 = (MGAM[3]-thE)/MRAT[3];
+  const th3 = (MGAM[2]-th4)/MRAT[2];
+  const thC = (MGAM[1]-th3)/MRAT[1];
+  const thB = (MGAM[0]-thC)/MRAT[0];
+  return {barrel:thB, center:thC, pinC:thC, third:th3, pin3:th3,
+          fourth:th4, pin4:th4, escape:thE, pinE:thE, th4:th4};
+}
+
+/* ---------------- view / projection ---------------- */
+let W=0,H=0,DPR=1,cx=0,cy=0,S_=1,cosT=1,sinT=1;
+let bg = document.createElement('canvas'), bgx = bg.getContext('2d');
+let caS = 1, saS = 0;
+function proj(x,y,z){
+  // plate plane (x,y), z = height above plate. View: rotate by azimuth, then
+  // tilt about the screen horizontal: plane depth compresses by cosT, height
+  // projects by sinT.  d = distance away from camera (for painter sort).
+  const X = x*caS - y*saS;
+  const V = x*saS + y*caS;
+  return {X:cx+X*S_, Y:cy-(V*cosT + z*sinT)*S_, d:V*sinT - z*cosT};
+}
+function resize(){
+  DPR = Math.min(2, window.devicePixelRatio||1);
+  W = canvas.clientWidth; H = canvas.clientHeight;
+  canvas.width = Math.round(W*DPR); canvas.height = Math.round(H*DPR);
+  cx = W*0.5; cy = H*0.42;
+  S_ = Math.min(W/800, H/770)*S.zoom;
+  paintBG();
+}
+function paintBG(){
+  bg.width = Math.round(W*DPR); bg.height = Math.round(H*DPR);
+  const g = bgx; g.setTransform(DPR,0,0,DPR,0,0); g.clearRect(0,0,W,H);
+  const r1 = Math.max(W,H);
+  const grd = g.createRadialGradient(W*0.5, H*0.36, r1*0.05, W*0.5, H*0.55, r1*0.85);
+  grd.addColorStop(0,'#1a4230'); grd.addColorStop(0.5,'#0e2c1d'); grd.addColorStop(1,'#04100b');
+  g.fillStyle = grd; g.fillRect(0,0,W,H);
+  // velvet grain
+  g.globalAlpha = 0.05;
+  for(let i=0;i<340;i++){
+    g.strokeStyle = i%2 ? '#25513a' : '#062418';
+    g.lineWidth = 1;
+    const x=Math.random()*W, y=Math.random()*H, a=Math.random()*TAU, l=8+Math.random()*30;
+    g.beginPath(); g.moveTo(x,y); g.lineTo(x+Math.cos(a)*l, y+Math.sin(a)*l); g.stroke();
+  }
+  g.globalAlpha = 1;
+  // vignette
+  const vg = g.createRadialGradient(W*0.5,H*0.5,Math.min(W,H)*0.35,W*0.5,H*0.5,Math.max(W,H)*0.75);
+  vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,0,0.52)');
+  g.fillStyle = vg; g.fillRect(0,0,W,H);
+}
+
+/* ---------------- gear geometry cache ---------------- */
+const GPC = {};
+function gearPoly(T, tip, escape){
+  const key = T+'|'+tip+(escape?'|e':'');
+  if (GPC[key]) return GPC[key];
+  const pts = [], pitch = TAU/T;   // unit pitch radius = 1
+  const rTip = 1 + tip/(T/2), rRoot = 1 - tip/(T/2)*1.28;
+  for (let k=0;k<T;k++){
+    const c = k*pitch;
+    if (escape){
+      pts.push([rRoot, c-0.48*pitch],[rTip, c-0.10*pitch],[rTip, c+0.02*pitch],[rRoot*1.1, c+0.09*pitch]);
+    } else {
+      pts.push([rRoot, c-0.50*pitch],[rRoot, c-0.30*pitch],[rTip, c-0.15*pitch],[rTip, c+0.15*pitch],[rRoot, c+0.30*pitch]);
+    }
+  }
+  return (GPC[key] = pts);
+}
+
+/* ---------------- palette helpers ---------------- */
+const BRASS = {a:'#d9b566', b:'#a8823f', c:'#6e5226', d:'#43300f'};
+function brassFill(g,x,y,r){
+  const lg = g.createLinearGradient(x-r*0.7,y-r,x+r*0.7,y+r);
+  lg.addColorStop(0,BRASS.a); lg.addColorStop(0.45,BRASS.b); lg.addColorStop(1,BRASS.c);
+  return lg;
+}
+function steelFill(g,x,y,r){
+  const lg = g.createLinearGradient(x-r*0.6,y-r,x+r*0.6,y+r);
+  lg.addColorStop(0,'#c3ccd6'); lg.addColorStop(0.5,'#8792a0'); lg.addColorStop(1,'#4a5460');
+  return lg;
+}
+
+/* ---------------- drawing ---------------- */
+function drawGear(g, G, th, dim){
+  const z = G.z, P = proj(G.x, G.y, z);
+  const rp = (G.T/2)*GS*S_;                    // pitch radius px
+  const poly = gearPoly(G.T, G.tip, !!G.escape);
+  g.beginPath();
+  for (let i=0;i<poly.length;i++){
+    const rho=poly[i][0], a=poly[i][1]+th;
+    const q = proj(G.x + Math.cos(a)*rho*(G.T/2)*GS, G.y + Math.sin(a)*rho*(G.T/2)*GS, z);
+    if (i) g.lineTo(q.X,q.Y); else g.moveTo(q.X,q.Y);
+  }
+  g.closePath();
+  const base = G.pinion ? [steelFill(g,P.X,P.Y,rp), '#2c333a'] : [brassFill(g,P.X,P.Y,rp), '#3a2a10'];
+  g.globalAlpha *= dim;
+  g.fillStyle = base[0]; g.fill();
+  g.strokeStyle = base[1]; g.lineWidth = Math.max(0.7, rp*0.028); g.stroke();
+  // hub + wheel styling
+  g.beginPath(); g.arc(P.X,P.Y,Math.max(2,rp*0.16),0,TAU);
+  g.fillStyle = G.pinion ? '#48525a' : BRASS.d; g.fill();
+  g.strokeStyle = '#241a08'; g.lineWidth = 1; g.stroke();
+  if (G.pinion){
+    // arbor rod linking this pinion down to the wheel on its arbor
+    const Pw = proj(G.x, G.y, G.z-14);
+    g.strokeStyle = 'rgba(112,124,138,.95)'; g.lineWidth = Math.max(3, 6.5*S_);
+    g.beginPath(); g.moveTo(P.X,P.Y); g.lineTo(Pw.X,Pw.Y); g.stroke();
+    g.strokeStyle = 'rgba(245,250,255,.55)'; g.lineWidth = Math.max(1, 1.8*S_);
+    g.beginPath(); g.moveTo(P.X-1,P.Y); g.lineTo(Pw.X-1,Pw.Y); g.stroke();
+    g.beginPath(); g.arc(Pw.X,Pw.Y,Math.max(2,3.4*S_),0,TAU);
+    g.fillStyle = '#5c666f'; g.fill(); g.strokeStyle='#20262c'; g.lineWidth=1; g.stroke();
+  }
+  if (!G.pinion && !G.escape && rp>22){
+    // clock-style rim with round lightening holes
+    g.beginPath(); g.arc(P.X,P.Y,rp*0.72,0,TAU);
+    g.strokeStyle = 'rgba(52,36,12,.6)'; g.lineWidth = Math.max(1,rp*0.045); g.stroke();
+    for (let k=0;k<4;k++){
+      const a = th + k*TAU/4 + 0.4;
+      const hx = G.x + Math.cos(a)*G.T*0.27*GS, hy = G.y + Math.sin(a)*G.T*0.27*GS;
+      const H = proj(hx,hy,z);
+      g.beginPath(); g.arc(H.X,H.Y,rp*0.17,0,TAU);
+      g.fillStyle = 'rgba(38,27,10,.6)'; g.fill();
+      g.strokeStyle = 'rgba(226,196,132,.45)'; g.lineWidth = Math.max(0.7,1.1*S_); g.stroke();
+    }
+  }
+  if (G.drum){ // barrel = spring drum with mainspring spiral
+    g.beginPath(); g.arc(P.X,P.Y,rp*0.8,0,TAU);
+    g.fillStyle = 'rgba(48,34,12,.5)'; g.fill();
+    g.strokeStyle = 'rgba(233,205,138,.7)'; g.lineWidth = Math.max(0.8, rp*0.02);
+    g.beginPath();
+    for (let a=0;a<TAU*3.2;a+=0.12){
+      const rr = (6 + (a/(TAU*3.2))*(G.T*0.36 - 6))*GS;
+      const q = proj(G.x+Math.cos(a+th)*rr, G.y+Math.sin(a+th)*rr, z);
+      if (a===0) g.moveTo(q.X,q.Y); else g.lineTo(q.X,q.Y);
+    }
+    g.stroke();
+  }
+  g.globalAlpha /= dim;
+  return P;
+}
+function drawJewel(g,x,y,z,rpx){
+  const P = proj(x,y,z);
+  g.beginPath(); g.arc(P.X,P.Y,rpx,0,TAU);
+  const rg = g.createRadialGradient(P.X-rpx*0.4,P.Y-rpx*0.4,rpx*0.15,P.X,P.Y,rpx);
+  rg.addColorStop(0,'#e58ba0'); rg.addColorStop(0.6,'#8e2b3e'); rg.addColorStop(1,'#55151f');
+  g.fillStyle = rg; g.fill();
+  g.strokeStyle = 'rgba(233,205,138,.8)'; g.lineWidth = Math.max(0.8,rpx*0.28); g.stroke();
+}
+function drawEscapement(g, step, beatB, dim){
+  const E = proj(CE.x, CE.y, -34);
+  const A = proj(ANCHOR.x, ANCHOR.y, -22);
+  const thA = 7.6*D2R*Math.sin(TAU*(beatB+0.28)/2);
+  const pb = pendGeo();
+  // anchor: rocking yoke on the escape wheel, pivoting at its arbor
+  g.save(); g.globalAlpha *= dim; g.translate(A.X, A.Y); g.rotate(thA);
+  const rArc = 24*GS*S_;
+  g.beginPath(); g.arc(0,0,rArc,-119*D2R,-61*D2R);
+  g.lineCap = 'round';
+  g.lineWidth = Math.max(3.2, 9*S_); g.strokeStyle = '#7a5a28'; g.stroke();
+  g.lineWidth = Math.max(1.8, 5.6*S_); g.strokeStyle = '#c9a45c'; g.stroke();
+  // pallet stones at the arc tips
+  [-119,-61].forEach(aa=>{
+    const x = Math.cos(aa*D2R)*rArc, y = Math.sin(aa*D2R)*rArc;
+    g.beginPath(); g.arc(x,y,Math.max(1.8,3.2*S_),0,TAU);
+    g.fillStyle = '#dfe6ea'; g.fill();
+    g.strokeStyle = '#3a2a10'; g.lineWidth = 1; g.stroke();
+  });
+  // hub + arbor hook
+  g.beginPath(); g.arc(0,0,Math.max(2.4,5.6*S_),0,TAU);
+  g.fillStyle = BRASS.b; g.fill(); g.strokeStyle='#33230b'; g.lineWidth=1; g.stroke();
+  g.beginPath(); g.moveTo(0,-4*S_); g.lineTo(0,-18*S_);
+  g.lineWidth = Math.max(1.8,3.4*S_); g.strokeStyle = '#b98f42'; g.stroke();
+  g.restore();
+  // crutch: short link from anchor toward the pendulum rod
+  g.save(); g.globalAlpha *= dim*0.8;
+  g.strokeStyle = 'rgba(217,181,102,.85)'; g.lineWidth = Math.max(1.2,1.9*S_);
+  g.beginPath(); g.moveTo(A.X,A.Y);
+  g.quadraticCurveTo((A.X+pb.rod.X)/2+8*S_, (A.Y+pb.rod.Y)*0.55,
+                     A.X+(pb.rod.X-A.X)*0.55, A.Y+(pb.rod.Y-A.Y)*0.55);
+  g.stroke();
+  g.restore();
+  g.save(); g.globalAlpha *= dim;
+  drawJewel(g, ANCHOR.x, ANCHOR.y, -22, Math.max(2.2,2.6*S_));
+  g.restore();
+  return E;
+}
+function pendGeo(){
+  // pendulum anchored to the underframe but swinging in the screen's vertical
+  // (a real one always hangs to true gravity)
+  const piv = proj(20, -315, -26);
+  const L = Math.max(92, 120*S_);
+  const thP = -6.4*D2R*Math.cos(TAU*(S.t*BEATS_PER_DAY)/2);
+  return {
+    piv, L, thP,
+    bob:{ X: piv.X + Math.sin(thP)*L, Y: piv.Y + Math.cos(thP)*L },
+    rod:{ X: piv.X + Math.sin(thP)*L*0.38, Y: piv.Y + Math.cos(thP)*L*0.38 }
+  };
+}
+function drawPendulum(g, beatB){
+  const pb = pendGeo();
+  const P = pb.piv, B = pb.bob;
+  // support post rising from the plinth to the suspension block
+  const foot = proj(24, -320, -112);
+  const pg2 = g.createLinearGradient(foot.X-6, foot.Y, P.X+6, P.Y);
+  pg2.addColorStop(0,'#8a6a30'); pg2.addColorStop(0.5,'#d9b566'); pg2.addColorStop(1,'#8a6a30');
+  g.strokeStyle = pg2; g.lineWidth = Math.max(4, 9*S_);
+  g.beginPath(); g.moveTo(foot.X, foot.Y); g.lineTo(P.X, P.Y+6*S_); g.stroke();
+  g.strokeStyle = '#4a3415'; g.lineWidth = Math.max(1,1.6*S_);
+  g.beginPath(); g.arc(foot.X, foot.Y, Math.max(5,9*S_), 0, TAU); g.fillStyle='#7a5a28'; g.fill(); g.stroke();
+  // swing arc scale behind the bob
+  g.save(); g.globalAlpha = 0.85;
+  g.strokeStyle = 'rgba(240,220,160,.8)'; g.lineWidth = Math.max(1.2,2.2*S_);
+  for (let i=-6;i<=6;i++){
+    const a = i*1.8*D2R, r1 = (i===-6||i===6)? pb.L+10 : pb.L+16, r2 = pb.L+24;
+    g.beginPath();
+    g.moveTo(P.X + Math.sin(a)*r1, P.Y + Math.cos(a)*r1);
+    g.lineTo(P.X + Math.sin(a)*r2, P.Y + Math.cos(a)*r2);
+    g.stroke();
+  }
+  g.restore();
+  // rod (brass)
+  const rl = g.createLinearGradient(P.X,P.Y,B.X,B.Y);
+  rl.addColorStop(0,'#d9b566'); rl.addColorStop(1,'#8a6a30');
+  g.strokeStyle = rl; g.lineWidth = Math.max(2.6,5*S_);
+  g.beginPath(); g.moveTo(P.X,P.Y); g.lineTo(B.X,B.Y); g.stroke();
+  const dxr=B.X-P.X, dyr=B.Y-P.Y, dr=Math.hypot(dxr,dyr)||1;
+  const npx=-dyr/dr*2, npy=dxr/dr*2;
+  g.strokeStyle = 'rgba(255,240,200,.4)'; g.lineWidth = Math.max(0.8,1.5*S_);
+  g.beginPath(); g.moveTo(P.X+npx,P.Y+npy); g.lineTo(B.X+npx,B.Y+npy); g.stroke();
+  // bob: lenticular brass weight with cast shadow on the case wall
+  const r = Math.max(13, 30*S_);
+  g.beginPath(); g.ellipse(B.X+9*S_, B.Y+11*S_, r*0.92, r*0.9, 0, 0, TAU);
+  g.fillStyle = 'rgba(6,12,7,.35)'; g.fill();
+  const bg2 = g.createRadialGradient(B.X-r*0.4,B.Y-r*0.55,r*0.1,B.X,B.Y,r);
+  bg2.addColorStop(0,'#fbeec0'); bg2.addColorStop(0.4,'#c9a45c');
+  bg2.addColorStop(0.78,'#7a5a28'); bg2.addColorStop(1,'#33260f');
+  g.beginPath(); g.ellipse(B.X,B.Y,r,r*0.94,0,0,TAU); g.fillStyle = bg2; g.fill();
+  g.strokeStyle = '#241809'; g.lineWidth = Math.max(1.4,2.6*S_); g.stroke();
+  g.beginPath(); g.ellipse(B.X,B.Y,r*0.62,r*0.58,0,0,TAU);
+  g.strokeStyle = 'rgba(66,48,15,.5)'; g.lineWidth = Math.max(0.9,1.6*S_); g.stroke();
+  // rating nut below bob
+  g.beginPath(); g.arc(B.X,B.Y+r*1.15,Math.max(2,4.5*S_),0,TAU);
+  g.fillStyle = '#8a6a30'; g.fill(); g.strokeStyle='#33230b'; g.lineWidth=1; g.stroke();
+  // suspension bracket at the pivot
+  g.save(); g.translate(P.X,P.Y); g.rotate(pb.thP);
+  g.fillStyle = BRASS.b; g.fillRect(-10*S_,-20*S_,20*S_,24*S_);
+  g.strokeStyle = '#33230b'; g.lineWidth = Math.max(1,1.6*S_); g.strokeRect(-10*S_,-20*S_,20*S_,24*S_);
+  g.beginPath(); g.arc(0,-20*S_,Math.max(2,4*S_),0,TAU); g.fillStyle='#6e5226'; g.fill(); g.stroke();
+  g.restore();
+  // pivot jewel
+  const jp = P;
+  g.beginPath(); g.arc(jp.X,jp.Y,Math.max(2.4,3.2*S_),0,TAU);
+  const rg = g.createRadialGradient(jp.X-2,jp.Y-2,1,jp.X,jp.Y,Math.max(2.4,3.2*S_));
+  rg.addColorStop(0,'#e58ba0'); rg.addColorStop(0.6,'#8e2b3e'); rg.addColorStop(1,'#55151f');
+  g.fillStyle = rg; g.fill();
+  g.strokeStyle = 'rgba(233,205,138,.8)'; g.lineWidth = Math.max(0.8,1.2*S_); g.stroke();
+}
+function drawDialPlate(g, alpha){
+  const C = proj(0,0,0), R = 330;
+  g.save(); g.globalAlpha = alpha;
+  // plate body
+  const P0 = proj(0,-R,0), top = proj(0,R,0);
+  const rg = g.createRadialGradient(C.X - 40*S_, (top.Y+C.Y)/2, R*S_*0.1, C.X, C.Y, R*S_*1.05);
+  rg.addColorStop(0,'#f7efdd'); rg.addColorStop(0.55,'#e9ddc2'); rg.addColorStop(1,'#cbbd9d');
+  g.beginPath(); g.ellipse(C.X,C.Y,R*S_,R*S_*cosT,0,0,TAU); g.fillStyle = rg; g.fill();
+  g.strokeStyle = 'rgba(74,52,21,.8)'; g.lineWidth = Math.max(1.2,2.4*S_); g.stroke();
+  // engraved rings: chapter bands separate the calendar from the orbit field
+  [320,314,304,296,190,145,92,56].forEach(rr=>{
+    g.beginPath(); g.ellipse(C.X,C.Y,rr*S_,rr*S_*cosT,0,0,TAU);
+    g.strokeStyle = 'rgba(96,80,52,.62)'; g.lineWidth = Math.max(0.9,1.3*S_); g.stroke();
+  });
+  // month ring ticks + names
+  const MONTHS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+  for (let d=0; d<60; d++){
+    const a = -Math.PI/2 + (d/60)*TAU;  // ring angle param (top = 1 Jan, CCW)
+    const r1 = d%5===0 ? 306 : 310;
+    const p1 = proj(Math.cos(a)*r1, Math.sin(a)*r1, 1);
+    const p2 = proj(Math.cos(a)*320, Math.sin(a)*320, 1);
+    g.beginPath(); g.moveTo(p1.X,p1.Y); g.lineTo(p2.X,p2.Y);
+    g.strokeStyle = d%5===0 ? 'rgba(64,46,18,.9)' : 'rgba(96,80,52,.6)';
+    g.lineWidth = d%5===0 ? Math.max(1.2,2.2*S_) : Math.max(0.8,1.2*S_); g.stroke();
+  }
+  g.textAlign='center'; g.textBaseline='middle';
+  const fs = Math.max(9, 16.5*S_);
+  g.font = fs+"px Georgia, serif";
+  for (let m=0;m<12;m++){
+    const a = -Math.PI/2 + ((m+0.5)/12)*TAU;
+    const p = proj(Math.cos(a)*298, Math.sin(a)*298, 1);
+    g.save(); g.translate(p.X,p.Y);
+    const rot = Math.atan2((proj(Math.sin(a), -Math.cos(a),0)).Y - (proj(-Math.sin(a), Math.cos(a),0)).Y,
+                            (proj(Math.sin(a), -Math.cos(a),0)).X - (proj(-Math.sin(a), Math.cos(a),0)).X);
+    let r2 = rot*R2D; if (r2 > 90 || r2 < -90) r2 += 180;
+    g.rotate(r2*D2R);
+    g.fillStyle = 'rgba(74,58,28,.95)'; g.fillText(MONTHS[m], 0, 0);
+    g.restore();
+  }
+  // sub-dial (model-seconds, driven by the fourth wheel)
+  const SD = {x:-142, y:124, r:54};
+  const SP = proj(SD.x,SD.y,1);
+  g.beginPath(); g.ellipse(SP.X,SP.Y,SD.r*S_,SD.r*S_*cosT,0,0,TAU);
+  g.fillStyle = 'rgba(216,203,170,.8)'; g.fill();
+  g.strokeStyle = 'rgba(74,52,21,.8)'; g.lineWidth = Math.max(0.9,1.6*S_); g.stroke();
+  for (let k=0;k<12;k++){
+    const a = k/12*TAU, r1 = k%3===0 ? SD.r*0.72 : SD.r*0.86;
+    const q1 = proj(SD.x+Math.cos(a)*r1, SD.y+Math.sin(a)*r1, 1);
+    const q2 = proj(SD.x+Math.cos(a)*SD.r*0.94, SD.y+Math.sin(a)*SD.r*0.94, 1);
+    g.beginPath(); g.moveTo(q1.X,q1.Y); g.lineTo(q2.X,q2.Y);
+    g.strokeStyle = 'rgba(74,52,21,.7)'; g.lineWidth = Math.max(0.7,1.2*S_); g.stroke();
+  }
+  g.font = Math.max(7,11*S_)+"px Georgia, serif"; g.fillStyle='rgba(74,58,28,.95)';
+  const sT = proj(SD.x, SD.y+SD.r*0.5, 1.5);
+  g.fillText('60', sT.X, sT.Y);
+  g.restore();
+  return {C, SP, SD};
+}
+function drawDateHand(g){
+  const doy = ((S.epoch + S.t*86400000) - J2000)/86400000;
+  const a = -Math.PI/2 + TAU*(doy/365.26);
+  const w = 0.052;
+  // tapered shaft + lozenge spade with pierced eye
+  const path = [[26,0.25],[120,0.02],[250,-w],[282,0],[250,w],[120,-0.02],[26,-0.25]]
+    .map(q=>[q[0],a+q[1]]);
+  g.beginPath();
+  path.forEach((q,i)=>{ const s = proj(Math.cos(q[1])*q[0], Math.sin(q[1])*q[0], 3);
+    if(i) g.lineTo(s.X,s.Y); else g.moveTo(s.X,s.Y); });
+  g.closePath();
+  g.fillStyle = '#8a6a30'; g.fill();
+  g.strokeStyle = '#33230b'; g.lineWidth = Math.max(0.8,1.2*S_); g.stroke();
+  // spade tip diamond 250→312
+  g.beginPath();
+  [[244,0],[282,-w*1.5],[312,0],[282,w*1.5]].forEach((q,i)=>{
+    const s = proj(Math.cos(a+q[1])*q[0], Math.sin(a+q[1])*q[0], 3.2);
+    if(i) g.lineTo(s.X,s.Y); else g.moveTo(s.X,s.Y);
+  });
+  g.closePath(); g.fillStyle = '#8a6a30'; g.fill(); g.stroke();
+  // pierced eye
+  const c = proj(Math.cos(a)*282, Math.sin(a)*282, 3.4);
+  g.beginPath(); g.arc(c.X,c.Y,Math.max(3,6.5*S_),0,TAU);
+  g.fillStyle = '#efe4c9'; g.fill();
+  g.strokeStyle = '#33230b'; g.lineWidth = Math.max(0.8,1.4*S_); g.stroke();
+}
+function drawSubHand(g, th4){
+  const SD = {x:-142, y:124, r:48};
+  const p0 = proj(SD.x,SD.y,2.5), p1 = proj(SD.x+Math.cos(th4)*SD.r*0.82, SD.y+Math.sin(th4)*SD.r*0.82, 2.5);
+  g.beginPath(); g.moveTo(p0.X,p0.Y); g.lineTo(p1.X,p1.Y);
+  g.strokeStyle = '#513a12'; g.lineWidth = Math.max(1.4,2.6*S_); g.stroke();
+}
+function drawSun(g){
+  const P = proj(0,0,16), r = 34*S_;
+  const glow = g.createRadialGradient(P.X,P.Y,r*0.3,P.X,P.Y,r*2.9);
+  glow.addColorStop(0,'rgba(255,222,140,.55)'); glow.addColorStop(0.35,'rgba(255,200,100,.18)');
+  glow.addColorStop(1,'rgba(255,190,80,0)');
+  g.beginPath(); g.arc(P.X,P.Y,r*2.9,0,TAU); g.fillStyle = glow; g.fill();
+  const rg = g.createRadialGradient(P.X-r*0.35,P.Y-r*0.4,r*0.12,P.X,P.Y,r);
+  rg.addColorStop(0,'#fff3cf'); rg.addColorStop(0.45,'#eec264'); rg.addColorStop(1,'#9a6c1e');
+  g.beginPath(); g.arc(P.X,P.Y,r,0,TAU); g.fillStyle = rg; g.fill();
+  g.strokeStyle = '#5c4118'; g.lineWidth = Math.max(1.4,2.4*S_); g.stroke();
+  g.beginPath(); g.arc(P.X,P.Y,r*0.72,0,TAU);
+  g.strokeStyle = 'rgba(122,86,26,.55)'; g.lineWidth = Math.max(0.8,1.3*S_); g.stroke();
+  for (let k=0;k<24;k++){
+    const a = k*TAU/24 + S.t*0.0009;
+    g.beginPath();
+    g.moveTo(P.X+Math.cos(a)*r*0.5, P.Y+Math.sin(a)*r*0.5);
+    g.lineTo(P.X+Math.cos(a)*r*0.95, P.Y+Math.sin(a)*r*0.95);
+    g.strokeStyle = 'rgba(122,86,26,.6)'; g.lineWidth = Math.max(0.8,1.3*S_); g.stroke();
+  }
+  return {P,r};
+}
+function orbitRing(g, r, strong){
+  const C = proj(0,0,4.5);
+  g.beginPath(); g.ellipse(C.X,C.Y,r*S_,r*S_*cosT,0,0,TAU);
+  g.strokeStyle = strong ? 'rgba(72,54,22,.8)' : 'rgba(86,68,36,.66)';
+  g.lineWidth = Math.max(1.1, 2.0*S_); g.stroke();
+  g.beginPath(); g.ellipse(C.X,C.Y-1.3*cosT*S_,r*S_,r*S_*cosT,0,0,TAU);
+  g.strokeStyle = 'rgba(255,248,230,.5)'; g.lineWidth = Math.max(0.6,1.1*S_); g.stroke();
+}
+function drawArm(g, x1,y1, x2,y2, w){
+  const p1 = proj(x1,y1,9), p2 = proj(x2,y2,9);
+  const dx = p2.X-p1.X, dy = p2.Y-p1.Y, L = Math.hypot(dx,dy)||1;
+  const nx = -dy/L*w, ny = dx/L*w;
+  g.beginPath();
+  g.moveTo(p1.X+nx, p1.Y+ny); g.lineTo(p2.X+nx*0.55, p2.Y+ny*0.55);
+  g.lineTo(p2.X-nx*0.55, p2.Y-ny*0.55); g.lineTo(p1.X-nx, p1.Y-ny);
+  g.closePath();
+  const lg = g.createLinearGradient(p1.X,p1.Y,p2.X,p2.Y);
+  lg.addColorStop(0,'#cfa95e'); lg.addColorStop(1,'#8f6d31');
+  g.fillStyle = lg; g.fill();
+  g.strokeStyle = 'rgba(58,42,16,.8)'; g.lineWidth = Math.max(0.7,1*S_); g.stroke();
+  return {p1,p2};
+}
+function drawPlanetSphere(g, P, r, col, name){
+  const rg = g.createRadialGradient(P.X-r*0.4,P.Y-r*0.45,r*0.15,P.X,P.Y,r);
+  rg.addColorStop(0,'#ffffff'); rg.addColorStop(0.22,col); rg.addColorStop(1,shade(col,-52));
+  g.beginPath(); g.arc(P.X,P.Y,r,0,TAU); g.fillStyle = rg; g.fill();
+  g.strokeStyle = 'rgba(40,32,16,.7)'; g.lineWidth = Math.max(0.8,1.1*S_); g.stroke();
+  if (name==='Earth'){
+    g.beginPath(); g.arc(P.X-r*0.2,P.Y+r*0.1,r*0.34,0,TAU);
+    g.fillStyle='rgba(74,120,90,.75)'; g.fill();
+    g.beginPath(); g.arc(P.X+r*0.35,P.Y-r*0.25,r*0.22,0,TAU); g.fillStyle='rgba(74,120,90,.6)'; g.fill();
+  }
+  if (name==='Jupiter'){
+    g.save(); g.beginPath(); g.arc(P.X,P.Y,r,0,TAU); g.clip();
+    g.strokeStyle='rgba(146,102,58,.6)'; g.lineWidth=r*0.16;
+    [-0.42,-0.1,0.26].forEach(f=>{g.beginPath();g.moveTo(P.X-r,P.Y+r*f);g.lineTo(P.X+r,P.Y+r*f);g.stroke();});
+    g.restore();
+  }
+  if (S.hover === name){
+    g.beginPath(); g.arc(P.X,P.Y,r+5*S_,0,TAU);
+    g.strokeStyle='rgba(255,235,170,.85)'; g.lineWidth=Math.max(1,1.8*S_); g.stroke();
+  }
+}
+function shade(hex,amt){
+  const n = parseInt(hex.slice(1),16);
+  let r=(n>>16)+amt, g2=((n>>8)&255)+amt, b=(n&255)+amt;
+  r=Math.max(0,Math.min(255,r)); g2=Math.max(0,Math.min(255,g2)); b=Math.max(0,Math.min(255,b));
+  return 'rgb('+r+','+g2+','+b+')';
+}
+function drawBody(g, x,y, p){
+  const P = proj(x,y,13), r = Math.max(3.2, p.sz*S_);
+  // shadow on the dial
+  const SH = proj(x+9, y-9, 5);
+  g.beginPath(); g.ellipse(SH.X,SH.Y,r*1.2,r*1.2*cosT,0,0,TAU);
+  g.fillStyle = 'rgba(30,26,14,.32)'; g.fill();
+  if (p.ringR){ // Saturn's brass ring
+    g.beginPath(); g.ellipse(P.X,P.Y,p.ringR*S_,p.ringR*S_*Math.max(0.32,cosT*0.55),-0.35,0,TAU);
+    g.strokeStyle='rgba(222,192,120,.95)'; g.lineWidth=Math.max(2.6,5.2*S_); g.stroke();
+    g.strokeStyle='rgba(86,64,24,.95)'; g.lineWidth=Math.max(0.8,1.3*S_);
+    g.beginPath(); g.ellipse(P.X,P.Y,(p.ringR+2.8)*S_,(p.ringR+2.8)*S_*Math.max(0.32,cosT*0.55),-0.35,0,TAU); g.stroke();
+  }
+  drawPlanetSphere(g,P,r,p.col,p.name);
+  p.sx = P.X; p.sy = P.Y; p.sr = Math.max(r,8);
+  return P;
+}
+function drawRim(g, back){
+  const C = proj(0,0,-14), rO = 354*S_, rI = 326*S_;
+  // full annulus: outer CCW + inner reversed = hole (nonzero rule)
+  g.beginPath();
+  g.ellipse(C.X,C.Y,rO,rO*cosT,0, 0, TAU, false);
+  g.ellipse(C.X,C.Y,rI,rI*cosT,0, 0, TAU, true);
+  g.closePath();
+  const lg = g.createLinearGradient(C.X-rO,C.Y,C.X+rO,C.Y);
+  lg.addColorStop(0,'#6e5226'); lg.addColorStop(0.5,'#d9b566'); lg.addColorStop(1,'#6e5226');
+  g.fillStyle = lg; g.fill();
+  g.strokeStyle = '#33230b'; g.lineWidth = Math.max(0.8,1.3*S_); g.stroke();
+  // screws
+  if (!back) for (let k=0;k<24;k++){
+    const a = k/24*TAU;
+    const q = proj(Math.cos(a)*340, Math.sin(a)*340, -12);
+    g.beginPath(); g.arc(q.X,q.Y,Math.max(1.6,3.4*S_),0,TAU);
+    g.fillStyle='#7d5f2b'; g.fill(); g.strokeStyle='#4a3415'; g.lineWidth=1; g.stroke();
+  }
+}
+function drawBase(g){
+  const C = proj(0,0,-160);
+  // case wall (skirt) between rim and plinth
+  const Cr = proj(0,0,-14);
+  g.beginPath();
+  g.ellipse(Cr.X,Cr.Y,352*S_,352*S_*cosT,0, 0, Math.PI, false);
+  g.ellipse(C.X,C.Y,360*S_,360*S_*cosT,0, Math.PI, 0, true);
+  g.closePath();
+  const wg = g.createLinearGradient(Cr.X,Cr.Y,Cr.X,C.Y+80*S_);
+  wg.addColorStop(0,'#7a5c2a'); wg.addColorStop(0.55,'#55401c'); wg.addColorStop(1,'#33260f');
+  g.fillStyle = wg; g.fill();
+  g.strokeStyle = '#1e1408'; g.lineWidth = Math.max(1,2*S_); g.stroke();
+  // plinth disc
+  g.beginPath(); g.ellipse(C.X,C.Y,362*S_,362*S_*cosT,0,0,TAU);
+  const lg = g.createLinearGradient(C.X-360*S_,C.Y,C.X+360*S_,C.Y);
+  lg.addColorStop(0,'#33260f'); lg.addColorStop(0.5,'#7a5c2a'); lg.addColorStop(1,'#33260f');
+  g.fillStyle = lg; g.fill();
+  g.strokeStyle = '#1e1408'; g.lineWidth = Math.max(1,2*S_); g.stroke();
+  g.beginPath(); g.ellipse(C.X,C.Y,330*S_,330*S_*cosT,0,0,TAU);
+  g.strokeStyle='rgba(233,205,138,.35)'; g.lineWidth=Math.max(0.8,1.4*S_); g.stroke();
+  for (let k=0;k<3;k++){
+    const a = (210 + k*40)*D2R;
+    const q = proj(Math.cos(a)*372, Math.sin(a)*372, -174);
+    const fr = Math.max(7, 30*S_);
+    g.beginPath(); g.ellipse(q.X, q.Y+9*S_, fr*1.18, fr*0.72, 0, 0, TAU);
+    g.fillStyle = 'rgba(3,9,6,.55)'; g.fill();
+    const fg = g.createRadialGradient(q.X-fr*0.35,q.Y-fr*0.6,fr*0.15,q.X,q.Y,fr);
+    fg.addColorStop(0,'#d9b566'); fg.addColorStop(0.6,'#8a6a30'); fg.addColorStop(1,'#3a2a10');
+    g.beginPath(); g.ellipse(q.X,q.Y,fr,fr*0.62,0,0,TAU);
+    g.fillStyle = fg; g.fill();
+    g.strokeStyle = '#241809'; g.lineWidth = Math.max(0.8,1.4*S_); g.stroke();
+  }
+}
+function drawCutawayNotes(g, vis){
+  if (vis < 0.05) return;
+  g.save(); g.globalAlpha = vis*0.95;
+  g.font = "600 "+Math.max(9,12*S_)+"px Georgia, serif"; g.textAlign='center'; g.textBaseline='middle';
+  const notes = [
+    ['barrel · 72T', CB.x-28, CB.y+80], ['centre · 66T', -12, 100],
+    ['third · 60T', C3.x-60, C3.y-50], ['fourth · 72T', C4.x-90, C4.y-46],
+    ['escape · 30T', CE.x+86, CE.y+18], ['anchor', CE.x+86, ANCHOR.y+40]
+  ];
+  for (const [txt,x,y] of notes){
+    const P = proj(x,y,-6);
+    g.fillStyle = 'rgba(233,205,138,.16)';
+    const wpx = g.measureText(txt).width;
+    g.beginPath(); g.rect(P.X-wpx/2-5*S_, P.Y-8*S_, wpx+10*S_, 16*S_); g.fill();
+    g.fillStyle = 'rgba(240,220,160,.95)'; g.fillText(txt, P.X, P.Y);
+  }
+  g.restore();
+}
+function drawBridge(g, vis){
+  if (vis < 0.03) return;
+  g.save(); g.globalAlpha = vis*0.5;
+  g.beginPath();
+  const pts = [[CB.x,CB.y],[0,0],[C3.x,C3.y],[C4.x,C4.y],[CE.x,CE.y],[ANCHOR.x,ANCHOR.y]];
+  const P = pts.map(p=>proj(p[0],p[1],-6));
+  g.moveTo(P[0].X,P[0].Y);
+  for (let i=1;i<P.length;i++) g.lineTo(P[i].X,P[i].Y);
+  g.lineTo(P[0].X,P[0].Y);
+  g.strokeStyle = '#d9b566'; g.lineWidth = Math.max(6, 13*S_); g.lineJoin='round'; g.stroke();
+  g.strokeStyle = '#8a6a30'; g.lineWidth = Math.max(3, 7*S_); g.stroke();
+  g.restore();
+  pts.forEach(p=>drawJewel(g,p[0],p[1],-4,Math.max(2,2.8*S_)));
+}
+function drawPinionGear(g, p, th){
+  const gx = Math.cos(th)*64, gy = Math.sin(th)*64, z=6;
+  const T = p.pg || 16;
+  const rp = T*0.38;
+  const poly = gearPoly(T, 2.4, false);
+  const P = proj(gx,gy,z);
+  g.beginPath();
+  for (let i=0;i<poly.length;i++){
+    const rho=poly[i][0], a=poly[i][1]+th;
+    const q = proj(gx+Math.cos(a)*rho*rp, gy+Math.sin(a)*rho*rp, z);
+    if (i) g.lineTo(q.X,q.Y); else g.moveTo(q.X,q.Y);
+  }
+  g.closePath();
+  g.fillStyle = brassFill(g,P.X,P.Y,rp*S_); g.fill();
+  g.strokeStyle = 'rgba(46,32,12,.9)'; g.lineWidth = Math.max(0.8,1.2*S_); g.stroke();
+  g.beginPath(); g.arc(P.X,P.Y,Math.max(1.4,2.6*S_),0,TAU); g.fillStyle=BRASS.d; g.fill();
+}
+
+/* ---------------- main render ---------------- */
+function render(){
+  const t0 = performance.now();
+  cosT = Math.cos(S.tilt); sinT = Math.sin(S.tilt);
+  caS = Math.cos(S.az); saS = Math.sin(S.az);
+  S_ = Math.min(W/800, H/770)*S.zoom;
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.clearRect(0,0,W,H);
+  ctx.drawImage(bg,0,0,W,H);
+
+  const cutVis = S.cut;
+  const plateA = 1 - cutVis*0.93;
+  const beatB = S.t * BEATS_PER_DAY;
+  const k = Math.floor(beatB), fk = Math.min(1, beatB - k);
+  const step = k + (fk<0.4 ? (1-Math.cos(fk/0.4*Math.PI))/2 : 1);
+
+  // ground shadow (soft)
+  const C0 = proj(0,0,-196);
+  const sg = ctx.createRadialGradient(C0.X, C0.Y+16*S_, 10*S_, C0.X, C0.Y+16*S_, 470*S_);
+  sg.addColorStop(0,'rgba(1,6,4,.52)'); sg.addColorStop(0.7,'rgba(1,6,4,.28)'); sg.addColorStop(1,'rgba(1,6,4,0)');
+  ctx.beginPath();
+  ctx.ellipse(C0.X, C0.Y+16*S_, 470*S_, 470*S_*0.40, 0, 0, TAU);
+  ctx.fillStyle = sg; ctx.fill();
+
+  drawBase(ctx);
+  drawRim(ctx, true);
+
+  // ---- gear train (revealed by cutaway) ----
+  ctx.save();
+  const gd = 0.06 + 0.94*cutVis;
+  const TH = trainAngles(step);
+  for (const G of GEARS) drawGear(ctx, G, TH[G.id], gd);
+  drawBridge(ctx, cutVis);
+  drawEscapement(ctx, step, beatB, gd);
+  drawCutawayNotes(ctx, cutVis);
+  ctx.restore();
+
+  // ---- dial plate ----
+  const dial = drawDialPlate(ctx, plateA);
+  ctx.save(); ctx.globalAlpha = 0.35 + 0.65*plateA;
+  drawSubHand(ctx, TH.th4);
+  drawDateHand(ctx);
+  ctx.restore();
+
+  // ---- orbit rings ----
+  ctx.save(); ctx.globalAlpha = (0.92)*(1 - 0.55*cutVis);
+  PLANETS.forEach(p=>orbitRing(ctx,p.r,p.name==='Earth'));
+  ctx.restore();
+
+  // ---- planet arms + bodies, far to near (fade back in cutaway) ----
+  const bodies = PLANETS.map(p=>{
+    const th = p.seed + TAU*(S.t/p.Pd);
+    return {p, th, x:Math.cos(th)*p.r, y:Math.sin(th)*p.r,
+            d:proj(Math.cos(th)*p.r, Math.sin(th)*p.r, 9).d};
+  }).sort((a,b)=>b.d-a.d);   // far first
+  const mechFade = 1 - 0.55*cutVis;
+  ctx.save(); ctx.globalAlpha = mechFade;
+  // pass 1: arms + their drive pinions
+  for (const b of bodies){
+    drawArm(ctx, 0,0, b.x,b.y, Math.max(2.4, 6.2*S_));
+    drawPinionGear(ctx, b.p, b.th);
+  }
+  drawSun(ctx);   // sun column sits above the arm roots
+  // pass 2: planet spheres (each already depth-sorted)
+  for (const b of bodies){
+    drawBody(ctx, b.x, b.y, b.p);
+    if (b.p.moon){
+      const mth = MOON.seed + TAU*(S.t/MOON.Pd);
+      const mx = b.x+Math.cos(mth)*MOON.r, my = b.y+Math.sin(mth)*MOON.r;
+      const EC = proj(b.x,b.y,10);
+      ctx.beginPath(); ctx.ellipse(EC.X,EC.Y,MOON.r*S_,MOON.r*S_*cosT,0,0,TAU);
+      ctx.strokeStyle='rgba(86,68,36,.55)'; ctx.lineWidth=Math.max(0.8,1.2*S_); ctx.stroke();
+      drawArm(ctx, b.x,b.y, mx,my, Math.max(1.4, 2.8*S_));
+      drawBody(ctx, mx,my, MOON);
+    }
+  }
+  ctx.restore();
+
+  drawRim(ctx, false);
+  if (S.flash > 0){
+    const FC = proj(0,0,-14);
+    ctx.beginPath(); ctx.ellipse(FC.X,FC.Y,364*S_,364*S_*cosT,0,0,TAU);
+    ctx.strokeStyle = 'rgba(255,231,160,'+(0.55*S.flash).toFixed(3)+')';
+    ctx.lineWidth = Math.max(2,5*S_); ctx.stroke();
+  }
+  drawPendulum(ctx, beatB);
+
+  const dt = performance.now()-t0;
+  S.perf.draw = S.perf.draw ? S.perf.draw*0.9+dt*0.1 : dt;
+  S.perf.max = Math.max(S.perf.max, dt);
+  S.perf.frames++;
+}
+
+/* ---------------- simulation loop ---------------- */
+function tick(ts){
+  S.raf = requestAnimationFrame(tick);
+  if (!S.last) S.last = ts;
+  const dt = Math.min(0.1, (ts - S.last)/1000);
+  S.last = ts;
+  if (!S.paused) S.t += dt*S.speed*DAYS_PER_SEC;
+  if (S.flash > 0) S.flash = Math.max(0, S.flash - dt*1.8);
+  // eased view params
+  S.zoom += (S.zoomT-S.zoom)*Math.min(1,dt*9);
+  S.cut  += (S.cutT -S.cut )*Math.min(1,dt*8);
+  render();
+  updateHUD();
+}
+function start(){ if(!S.raf) S.raf = requestAnimationFrame(tick); }
+function stop(){ cancelAnimationFrame(S.raf); S.raf = 0; S.last = 0; }
+document.addEventListener('visibilitychange', ()=>{ document.hidden ? stop() : start(); });
+
+/* ---------------- HUD / readouts ---------------- */
+let hudAcc = 0, hudAcc2 = 0;
+function fmtDate(ms){
+  const d = new Date(ms);
+  return d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'})
+       + ' ' + d.toUTCString().slice(17,25)+' UTC';
+}
+function updateHUD(){
+  const now = Date.now();
+  if (now - hudAcc2 > 250){ hudAcc2 = now; simDateEl.textContent = fmtDate(S.epoch + S.t*86400000); }
+  if (now - hudAcc > 900){ hudAcc = now; realDateEl.textContent = fmtDate(now); }
+}
+function setPaused(p){
+  S.paused = p;
+  playBtn.textContent = p ? '▶ Play' : '❚❚ Pause';
+  playBtn.setAttribute('aria-label', p ? 'Run the mechanism' : 'Pause the mechanism');
+  if (!p) toastEl.hidden = true;
+}
+function setSpeed(v){
+  S.speed = Math.max(1, Math.min(120, v));
+  speedEl.value = Math.round(S.speed);
+  speedLbl.textContent = '×'+(S.speed<10?S.speed.toFixed(1):Math.round(S.speed));
+}
+function setCut(v){
+  S.cutT = v; cutBtn.setAttribute('aria-pressed', v?'true':'false');
+}
+function resetTime(){
+  S.epoch = Date.now(); S.t = 0; S.az = 18*D2R; S.tilt = 34*D2R; S.zoomT = 1;
+}
+
+playBtn.addEventListener('click', ()=>{ setPaused(!S.paused); canvas.focus({preventScroll:true}); });
+cutBtn.addEventListener('click', ()=>{ setCut(S.cutT?0:1); canvas.focus({preventScroll:true}); });
+resBtn.addEventListener('click', ()=>{ resetTime(); flash(); canvas.focus({preventScroll:true}); });
+speedEl.addEventListener('input', ()=>{ setSpeed(parseFloat(speedEl.value)); if (S.paused) setPaused(false); });
+let flashT = 0;
+function flash(){ /* brief visual acknowledgement of reset */ S.flash = 1; }
+
+/* ---------------- input: drag / wheel / pinch / hover / keys ---------------- */
+let pointers = new Map(), dragLast = null, pinchDist = 0, moved = 0;
+canvas.addEventListener('pointerdown', e=>{
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (pointers.size===1) dragLast = {x:e.clientX, y:e.clientY};
+  if (pointers.size===2){ const a=[...pointers.values()]; pinchDist = Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y); }
+  moved = 0;
+});
+canvas.addEventListener('pointermove', e=>{
+  if (pointers.has(e.pointerId)){
+    const prev = pointers.get(e.pointerId);
+    pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if (pointers.size===2){
+      const a=[...pointers.values()]; const d=Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y);
+      if (pinchDist>0){ S.zoomT = Math.max(0.55, Math.min(3.2, S.zoomT*(d/pinchDist))); }
+      pinchDist = d;
+    } else if (dragLast){
+      const dx = e.clientX-dragLast.x, dy = e.clientY-dragLast.y;
+      moved += Math.abs(dx)+Math.abs(dy);
+      S.az  += dx*0.0062;
+      S.tilt = Math.max(6*D2R, Math.min(74*D2R, S.tilt + dy*0.005));
+      dragLast = {x:e.clientX, y:e.clientY};
+    }
+  }
+  hoverTest(e.clientX, e.clientY);
+});
+function endPointer(e){
+  pointers.delete(e.pointerId);
+  if (pointers.size<2) pinchDist = 0;
+  if (pointers.size===0){
+    if (moved < 8 && S.tapBody) { showTipFor(S.tapBody, e.clientX, e.clientY); }
+    dragLast = null;
+  }
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', e=>{ pointers.delete(e.pointerId); if(pointers.size<2)pinchDist=0; dragLast=null; });
+canvas.addEventListener('pointerdown', e=>{ S.tapBody = pickAt(e.clientX,e.clientY); });
+canvas.addEventListener('wheel', e=>{
+  e.preventDefault();
+  S.zoomT = Math.max(0.55, Math.min(3.2, S.zoomT*Math.exp(-e.deltaY*0.0011)));
+}, {passive:false});
+canvas.addEventListener('dragstart', e=>e.preventDefault());
+
+function pickAt(mx,my){
+  const R2 = mx*mx+my*my;
+  let best = null, bd = 26*26;
+  for (const b of PLANETS.concat([MOON])){
+    if (b.sx===undefined) continue;
+    const dx = mx-b.sx, dy = my-b.sy, d = dx*dx+dy*dy;
+    const rad = Math.max(14, b.sr+7); const rr = rad*rad;
+    if (d < rr && d < bd){ bd = d; best = b; }
+  }
+  return best;
+}
+function hoverTest(mx,my){
+  const hit = pickAt(mx,my);
+  S.hover = hit ? hit.name : null;
+  if (hit){ showTipFor(hit, mx, my); canvas.style.cursor = dragLast ? 'grabbing':'pointer'; }
+  else { hideTip(); if(!dragLast) canvas.style.cursor='grab'; }
+}
+function showTipFor(b, mx, my){
+  tipEl.innerHTML = '<div class="n">'+b.name+'</div><div class="d">Orbital period — real: '+b.P+
+    ' days<br>model: '+b.Pd.toFixed(0)+' days ('+(b.Pd/DAYS_PER_SEC).toFixed(0)+' s at 1×)</div>';
+  tipEl.style.left = mx+'px'; tipEl.style.top = (my - 12)+'px'; tipEl.style.opacity = 1;
+}
+function hideTip(){ tipEl.style.opacity = 0; }
+canvas.addEventListener('pointerleave', ()=>{ S.hover = null; hideTip(); });
+
+window.addEventListener('keydown', e=>{
+  if (e.target.tagName==='INPUT') return;
+  const k = e.key;
+  if (k===' '){ e.preventDefault(); setPaused(!S.paused); }
+  else if (k==='c'||k==='C') setCut(S.cutT?0:1);
+  else if (k==='r'||k==='R'){ resetTime(); flash(); }
+  else if (k==='+'||k==='='){ S.zoomT = Math.min(3.2, S.zoomT*1.12); }
+  else if (k==='-'||k==='_'){ S.zoomT = Math.max(0.55, S.zoomT/1.12); }
+  else if (k==='0'){ S.zoomT = 1; }
+  else if (k==='ArrowLeft'){ S.az -= 0.08; e.preventDefault(); }
+  else if (k==='ArrowRight'){ S.az += 0.08; e.preventDefault(); }
+  else if (k==='ArrowUp'){ S.tilt = Math.max(6*D2R, S.tilt-0.05); e.preventDefault(); }
+  else if (k==='ArrowDown'){ S.tilt = Math.min(74*D2R, S.tilt+0.05); e.preventDefault(); }
+});
+
+/* ---------------- boot + test hooks ---------------- */
+window.addEventListener('resize', resize);
+resize();
+setSpeed(1);
+canvas.focus({preventScroll:true});
+
+window.__orrery = {
+  S, PLANETS, MOON,
+  planetScreens(){
+    const out = {};
+    for (const b of PLANETS.concat([MOON])) if (b.sx!==undefined) out[b.name] = [Math.round(b.sx),Math.round(b.sy)];
+    return out;
+  },
+  setSpeed, setPaused, setCut, resetTime, render,
+  perf(){ return {avg:+S.perf.draw.toFixed(2), max:+S.perf.max.toFixed(2), frames:S.perf.frames}; },
+  sampleScreens(tDays){
+    const keep = S.t; S.t = tDays; render(); const r = this.planetScreens(); S.t = keep; render();
+    return r;
+  }
+};
+start();
+})();
+</script>
+</body>
+</html>

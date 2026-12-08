@@ -24,3 +24,10 @@
 ## Пауза
 
 2026-12-08 ночью прогон остановлен по просьбе Pavel: P1 Fluid и P2 Lighthouse сохранены, Sand прерван. Оставшиеся 5 промптов — завтра. Модель на X99 после остановки теста можно гасить.
+
+
+## OpenRouter, Qwen3.8-Flash (Alibaba Cloud Int.)
+
+Второй прогон: облачный `qwen/qwen3.8-flash`, провайдер только Alibaba Cloud Int., fallback выключен. P1 Fluid, P3 Sand, P4 Orbit и P5 Clock завершились; Lighthouse остановлен на 1 ч 58 мин (частичный результат, без verify.md). P6/P7 не запускались.
+
+По деньгам: около **$3.5** за пять промптов. Часть стоимости — сбросы prompt cache на стороне провайдера; скорость плавала. В драфт Showcase добавлена модель `Qwen3.8-Flash OpenRouter`, 5/7 с пометкой Lighthouse partial.
