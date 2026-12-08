@@ -38,7 +38,7 @@ LOCKS = RUNS / ".locks"
 
 def provider_limit(provider: str | None) -> int:
     value = (provider or "").lower()
-    if value in {"strata", "unsloth"} or value.startswith("local"):
+    if value in {"strata", "unsloth"} or value.startswith("strata") or value.startswith("local"):
         return 1
     if value.startswith("ollama"):
         return 3
