@@ -21,7 +21,10 @@
    "label_ru": "Жидкие чернила",
    "prompt": "Create a single self-contained HTML experience called \"Fluid Ink\".\n\nIt is a real-time Navier–Stokes fluid simulation, not a decorative background. The canvas should feel like ink dropped into water: a stable velocity field, vorticity confinement, advected dye, soft bloom and a restrained palette that shifts with the pointer.\n\nInteraction:\n- drag or swipe anywhere to inject velocity and dye;\n- Space pauses, C clears, R reseeds the palette;\n- a compact control panel exposes viscosity, vorticity, bloom and brush size;\n- pointer movement should affect the scene even before the first drag.\n\nVisual direction: editorial, cinematic, near-black background, one warm accent and one cool accent. Fine grain, subtle trails, no neon rainbow. The UI should look like a scientific instrument, not a game HUD.\n\nHard rendering requirement:\n- the output must not look like an upscaled low-resolution simulation; at 1440×900 no individual simulation cells may be discernible;\n- render dye at full device resolution, or at least at 2× the simulation grid, with smooth interpolation; use an offscreen high-resolution buffer and a soft bloom pass;\n- prefer smooth gradients, fine filaments and subpixel motion over a chunky cell look; keep DPR at 2 and 60 fps;\n- acceptance: a fresh frame at 1440×900 must show no visible pixel blocks and no hard grid edges.\n\nOutput contract:\n- one complete HTML document, inline CSS and JavaScript, no external URLs, images, fonts, libraries or network requests;\n- full-viewport canvas; handle resize, devicePixelRatio, touch and reduced motion;\n- use typed arrays and a fixed simulation budget; keep the frame loop under 16 ms on a mid-range GPU;\n- pause the simulation when the document is hidden;\n- include a short keyboard legend and a visible pause/reset control;\n- return only the HTML file, starting with <!doctype html>. No markdown fences, no explanation.\n",
    "tag_en": "Navier–Stokes · dye · vortices",
-   "tag_ru": "Навье–Стокс · краска · вихри"
+   "tag_ru": "Навье–Стокс · краска · вихри",
+   "credit_en": "Prompt D — Navier–Stokes Fluids: prompt idea by Joey (@aijoey), via Unbiased Bob",
+   "credit_ru": "Prompt D — Navier–Stokes Fluids: идея промпта Joey (@aijoey), via Unbiased Bob",
+   "credit_url": "https://unbiasedbob.com/showcase/"
   },
   {
    "code": "P2",
@@ -42,7 +45,10 @@
    "label_ru": "Алхимическая песочница",
    "prompt": "Create a single self-contained HTML experience called \"Alchemy Sandbox\".\n\nIt is a falling-sand cellular automaton with a small, readable set of materials: sand, water, stone, fire, acid and steam. Materials should interact in ways a player can discover: water puts out fire, acid dissolves stone slowly, fire boils water, steam rises and condenses. The grid should be large enough to build something, but still run at 60 fps.\n\nInteraction:\n- choose a material from a compact palette, then draw with the pointer;\n- brush size and gravity controls;\n- pause, step one frame, clear, and a \"rule card\" that explains interactions;\n- the simulation should continue to look alive when idle (smoke, waves, sparks).\n\nVisual direction: warm paper background, mineral colors, crisp 1–2 px cells, no gradients per particle. The interface should read like a printed lab card, not a dashboard.\n\nOutput contract:\n- one complete HTML document with inline CSS and JavaScript; no external URLs, images, fonts or libraries;\n- canvas 2D with a typed-array grid; responsive sizing to the available viewport;\n- cap particle updates per frame and pause when hidden; respect reduced motion;\n- keyboard shortcuts for pause, clear and brush size;\n- return only the HTML file, starting with <!doctype html>. No markdown fences, no explanation.\n",
    "tag_en": "cellular automata · materials · play",
-   "tag_ru": "клеточные автоматы · материалы · игра"
+   "tag_ru": "клеточные автоматы · материалы · игра",
+   "credit_en": "Prompt B — Falling Sand Physics: prompt by Luke's Dev Lab, verbatim via Unbiased Bob",
+   "credit_ru": "Prompt B — Falling Sand Physics: промпт Luke's Dev Lab, verbatim via Unbiased Bob",
+   "credit_url": "https://unbiasedbob.com/showcase/"
   },
   {
    "code": "P4",

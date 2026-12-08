@@ -26,9 +26,9 @@
 
 ## Версия промптов
 
-- **P1 Fluid Ink** — усилено требование к рендеру: full-resolution dye, без видимых пиксельных клеток, DPR 2, плавные градиенты.
+- **P1 Fluid Ink** — усилено требование к рендеру: full-resolution dye, без видимых пиксельных клеток, DPR 2, плавные градиенты. Идея промпта Joey (@aijoey), via Unbiased Bob.
 - **P2 The Last Lighthouse** — заменён на сложный pixel-art cutaway prompt C от Loktar (@loktar00), взят через [Unbiased Bob](https://unbiasedbob.com/showcase/); ссылка выведена на странице промптов.
-- **P3 Sandbox** — без изменений.
+- **P3 Sandbox** — falling-sand; промпт Luke's Dev Lab, verbatim via Unbiased Bob. Без изменений.
 - **P4 Orbital Garden** — без изменений.
 - **P5 Clockwork Orrery** — добавлено жёсткое требование: все планеты, Луна, шестерни и маятник идут от одного sim-clock; позиции планет должны меняться за 3/5 секунд, орбитальные линии не считаются движением.
 
@@ -48,7 +48,7 @@
 
 - **P1 Fluid Ink** — BF16-прогон подключён.
 - **P2 The Last Lighthouse** — BF16-прогон подключён.
-- **P3 Alchemy Sandbox** — BF16-прогон подключён.
+- **P3 Alchemy Sandbox** — falling-sand; промпт Luke's Dev Lab, verbatim via Unbiased Bob. BF16-прогон подключён.
 - **P4 Orbital Garden** — BF16-прогон подключён.
 - **P5 Clockwork Orrery** — BF16-прогон подключён.
 

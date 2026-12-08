@@ -8,6 +8,9 @@ prompts:
     label_ru: "Жидкие чернила"
     tag_en: "Navier–Stokes · dye · vortices"
     tag_ru: "Навье–Стокс · краска · вихри"
+    credit_en: "Prompt D — Navier–Stokes Fluids: prompt idea by Joey (@aijoey), via Unbiased Bob"
+    credit_ru: "Prompt D — Navier–Stokes Fluids: идея промпта Joey (@aijoey), via Unbiased Bob"
+    credit_url: "https://unbiasedbob.com/showcase/"
     prompt: |
       Create a single self-contained HTML experience called "Fluid Ink".
 
@@ -128,6 +131,9 @@ prompts:
     label_ru: "Алхимическая песочница"
     tag_en: "cellular automata · materials · play"
     tag_ru: "клеточные автоматы · материалы · игра"
+    credit_en: "Prompt B — Falling Sand Physics: prompt by Luke's Dev Lab, verbatim via Unbiased Bob"
+    credit_ru: "Prompt B — Falling Sand Physics: промпт Luke's Dev Lab, verbatim via Unbiased Bob"
+    credit_url: "https://unbiasedbob.com/showcase/"
     prompt: |
       Create a single self-contained HTML experience called "Alchemy Sandbox".
 
