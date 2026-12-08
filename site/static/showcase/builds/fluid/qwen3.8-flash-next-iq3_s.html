@@ -1,0 +1,1042 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Fluid Ink — Navier–Stokes Study</title>
+<style>
+  :root{
+    --bg:#050608;
+    --ink:#c8ced4;
+    --dim:#6d7680;
+    --hair:rgba(200,210,220,.16);
+    --warm:#ff9a4d;
+    --cool:#4fc3d4;
+    --acc:#ff9a4d;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, monospace;
+  }
+  *{ margin:0; padding:0; box-sizing:border-box; }
+  html,body{ width:100%; height:100%; overflow:hidden; background:var(--bg); }
+  body{ font-family:var(--mono); color:var(--ink); -webkit-font-smoothing:antialiased; }
+  #c{ position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:crosshair; }
+
+  /* ---- masthead ---- */
+  #head{
+    position:fixed; top:22px; left:26px; z-index:10; pointer-events:none;
+    user-select:none; text-shadow:0 1px 4px rgba(0,0,0,.9);
+  }
+  #head h1{
+    font-size:13px; font-weight:600; letter-spacing:.42em; text-transform:uppercase;
+    color:var(--ink);
+  }
+  #head .sub{
+    margin-top:6px; font-size:9.5px; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--dim);
+  }
+  #state{
+    margin-top:10px; display:inline-block; font-size:9px; letter-spacing:.24em;
+    padding:3px 8px; border:1px solid var(--hair); color:var(--dim);
+  }
+  #state .led{ display:inline-block; width:5px; height:5px; margin-right:7px;
+    border-radius:50%; background:var(--acc); vertical-align:1px;
+    box-shadow:0 0 6px var(--acc); }
+  #state.paused{ color:var(--ink); border-color:rgba(200,210,220,.4); }
+  #state.paused .led{ background:var(--dim); box-shadow:none; }
+
+  /* ---- instrument panel ---- */
+  #panel{
+    position:fixed; top:22px; right:22px; z-index:10; width:236px;
+    background:rgba(7,9,12,.66);
+    border:1px solid var(--hair);
+    padding:14px 16px 12px;
+    user-select:none;
+    backdrop-filter:blur(6px);
+    -webkit-backdrop-filter:blur(6px);
+  }
+  #panel .ph{
+    font-size:9px; letter-spacing:.3em; text-transform:uppercase; color:var(--dim);
+    border-bottom:1px solid var(--hair); padding-bottom:8px; margin-bottom:10px;
+    display:flex; justify-content:space-between; align-items:baseline;
+  }
+  #panel .ph b{ color:var(--ink); font-weight:600; letter-spacing:.3em; }
+  .row{ display:flex; justify-content:space-between; align-items:baseline; margin-top:10px; }
+  .row label{ font-size:9px; letter-spacing:.16em; text-transform:uppercase; color:var(--dim); }
+  .row .val{ font-size:10px; color:var(--ink); font-variant-numeric:tabular-nums; letter-spacing:.06em; }
+  input[type=range]{
+    -webkit-appearance:none; appearance:none; width:100%; height:16px; margin-top:2px;
+    background:transparent; cursor:ew-resize;
+  }
+  input[type=range]::-webkit-slider-runnable-track{ height:1px; background:rgba(200,210,220,.34); }
+  input[type=range]::-moz-range-track{ height:1px; background:rgba(200,210,220,.34); }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:6px; height:12px; margin-top:-5.5px;
+    background:var(--acc); border:0; border-radius:1px;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:6px; height:12px; background:var(--acc); border:0; border-radius:1px;
+  }
+  .btns{ display:flex; gap:8px; margin-top:14px; }
+  .btns button{
+    flex:1; font-family:var(--mono); font-size:9px; letter-spacing:.22em; text-transform:uppercase;
+    color:var(--ink); background:transparent; border:1px solid var(--hair);
+    padding:7px 4px; cursor:pointer; transition:border-color .15s, color .15s, background .15s;
+  }
+  .btns button:hover{ border-color:var(--acc); color:var(--acc); }
+  .btns button:active{ background:rgba(255,255,255,.05); }
+  .swatches{ display:flex; gap:6px; align-items:center; margin-top:12px; }
+  .swatches span{ font-size:8.5px; letter-spacing:.2em; color:var(--dim); margin-right:auto; }
+  .sw{ width:26px; height:8px; border:1px solid rgba(255,255,255,.22); }
+  #readout{
+    margin-top:12px; padding-top:9px; border-top:1px solid var(--hair);
+    font-size:9px; line-height:1.9; letter-spacing:.08em; color:var(--dim);
+    font-variant-numeric:tabular-nums;
+  }
+  #readout b{ color:var(--ink); font-weight:400; }
+
+  /* ---- legend ---- */
+  #legend{
+    position:fixed; left:26px; bottom:22px; z-index:10; pointer-events:none;
+    font-size:9.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim);
+    line-height:2.1; user-select:none;
+    text-shadow:0 1px 4px rgba(0,0,0,.9), 0 0 10px rgba(0,0,0,.7);
+  }
+  #legend kbd{
+    font-family:var(--mono); color:var(--ink); border:1px solid var(--hair);
+    padding:2px 6px; margin-right:6px; letter-spacing:.18em; font-size:9px;
+  }
+
+  #fatal{
+    position:fixed; inset:0; z-index:20; display:none; place-items:center;
+    background:var(--bg); color:var(--dim); font-size:11px; letter-spacing:.2em;
+    text-transform:uppercase; text-align:center; padding:40px;
+  }
+
+  @media (max-width:720px){
+    #panel{ width:200px; top:auto; bottom:16px; right:16px; }
+    #legend{ bottom:20px; left:20px; font-size:8.5px; }
+    #head{ top:16px; left:18px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="head">
+  <h1>Fluid&nbsp;Ink</h1>
+  <div class="sub">Incompressible Navier–Stokes · vorticity confinement</div>
+  <div id="state"><span class="led"></span><span id="state-label">Running</span></div>
+</div>
+
+<aside id="panel">
+  <div class="ph"><b>Instrument</b><span>rev 02</span></div>
+
+  <div class="row"><label>Viscosity</label><span class="val" id="v-visc"></span></div>
+  <input id="s-visc" type="range" min="0" max="1" step="0.01">
+
+  <div class="row"><label>Vorticity</label><span class="val" id="v-vort"></span></div>
+  <input id="s-vort" type="range" min="0" max="60" step="1">
+
+  <div class="row"><label>Bloom</label><span class="val" id="v-bloom"></span></div>
+  <input id="s-bloom" type="range" min="0" max="1.2" step="0.01">
+
+  <div class="row"><label>Brush</label><span class="val" id="v-brush"></span></div>
+  <input id="s-brush" type="range" min="8" max="70" step="1">
+
+  <div class="btns">
+    <button id="b-pause" type="button">Pause</button>
+    <button id="b-reset" type="button">Reset</button>
+  </div>
+
+  <div class="swatches"><span>Palette</span><div class="sw" id="sw-warm"></div><div class="sw" id="sw-cool"></div></div>
+
+  <div id="readout"></div>
+</aside>
+
+<div id="legend">
+  <div><kbd>Space</kbd>pause &nbsp;·&nbsp; <kbd>C</kbd>clear &nbsp;·&nbsp; <kbd>R</kbd>reseed palette</div>
+  <div>drag / swipe to inject velocity &amp; dye — moving the pointer already disturbs the field</div>
+</div>
+
+<div id="fatal"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* ============================================================
+   Fluid Ink — real-time stable-fluids solver on WebGL2.
+   Velocity grid (coarse) + dye grid (high res, >= 2x sim grid,
+   bilinear advection, bilinear presentation) + soft bloom pass,
+   vorticity confinement, typed-array input queue, fixed budget.
+   ============================================================ */
+
+const canvas = document.getElementById('c');
+const stateEl = document.getElementById('state');
+const stateLabel = document.getElementById('state-label');
+const readoutEl = document.getElementById('readout');
+const fatalEl = document.getElementById('fatal');
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let gl = null;
+try {
+  gl = canvas.getContext('webgl2', {
+    alpha: false, depth: false, stencil: false,
+    antialias: false, preserveDrawingBuffer: true,
+    powerPreference: 'high-performance'
+  });
+} catch (e) { gl = null; }
+
+const halfFloat = gl && (gl.getExtension('EXT_color_buffer_float') ||
+                         gl.getExtension('EXT_color_buffer_half_float'));
+if (!gl || !halfFloat) {
+  fatalEl.style.display = 'grid';
+  fatalEl.textContent = 'Fluid Ink requires WebGL2 with float render targets — not available on this device';
+  return;
+}
+
+/* ---------------- tuning / fixed budget ---------------- */
+const CFG = {
+  simBase: 110,          // short side of velocity grid
+  simLongMax: 200,
+  jacobi: 24,            // pressure iterations (fixed)
+  viscIters: 2,
+  dyeBase: 760,          // short side of dye grid (>= 4x sim grid)
+  dyeMaxPx: 1_350_000,
+  bloomBase: 190,
+  velDissolve: 0.92,     // fraction kept per second
+  dyeDissolve: 0.94,
+  maxSpeed: 2.2,         // uv/s clamp
+  splatVelGain: 9.0,
+  splatInk: 0.7,
+  hoverVelGain: 2.2,
+  hoverInk: 0.09
+};
+
+/* adjustable via panel */
+const params = {
+  viscosity: 0.16,
+  vorticity: 26,
+  bloom: 0.55,
+  brush: 26            // gaussian sigma in css px
+};
+
+/* ---------------- shader sources ---------------- */
+const BASE_VS = `#version 300 es
+in vec2 aPos;
+out vec2 vUv;
+void main(){
+  vUv = 0.5 * (aPos + 1.0);
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}`;
+
+const HEAD_FS = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+in vec2 vUv;
+out vec4 fragColor;
+`;
+
+const ADVECT_FS = HEAD_FS + `
+uniform sampler2D uVelocity;
+uniform sampler2D uSource;
+uniform float uDt;
+uniform float uDissolve;
+void main(){
+  vec2 vel = texture(uVelocity, vUv).xy;
+  vec2 coord = vUv - uDt * vel;
+  vec4 src = texture(uSource, coord);
+  fragColor = vec4(src.rgb * mix(1.0, uDissolve, uDt), 1.0);
+}`;
+
+const CURL_FS = HEAD_FS + `
+uniform sampler2D uVelocity;
+uniform vec2 uTexel;
+void main(){
+  float L = texture(uVelocity, vUv - vec2(uTexel.x, 0.0)).y;
+  float R = texture(uVelocity, vUv + vec2(uTexel.x, 0.0)).y;
+  float B = texture(uVelocity, vUv - vec2(0.0, uTexel.y)).x;
+  float T = texture(uVelocity, vUv + vec2(0.0, uTexel.y)).x;
+  fragColor = vec4(0.5 * (R - L - T + B), 0.0, 0.0, 1.0);
+}`;
+
+const VORT_FS = HEAD_FS + `
+uniform sampler2D uVelocity;
+uniform sampler2D uCurl;
+uniform vec2 uTexel;
+uniform float uStrength;
+uniform float uDt;
+uniform float uMax;
+void main(){
+  float cL = texture(uCurl, vUv - vec2(uTexel.x, 0.0)).x;
+  float cR = texture(uCurl, vUv + vec2(uTexel.x, 0.0)).x;
+  float cB = texture(uCurl, vUv - vec2(0.0, uTexel.y)).x;
+  float cT = texture(uCurl, vUv + vec2(0.0, uTexel.y)).x;
+  float cC = texture(uCurl, vUv).x;
+  vec2 force = 0.5 * vec2(abs(cT) - abs(cB), abs(cR) - abs(cL));
+  force /= length(force) + 1e-5;
+  force *= uStrength * cC;
+  force.y *= -1.0;
+  vec2 vel = texture(uVelocity, vUv).xy + force * uDt;
+  vel = clamp(vel, -uMax, uMax);
+  fragColor = vec4(vel, 0.0, 1.0);
+}`;
+
+const DIV_FS = HEAD_FS + `
+uniform sampler2D uVelocity;
+uniform vec2 uTexel;
+void main(){
+  float L = texture(uVelocity, vUv - vec2(uTexel.x, 0.0)).x;
+  float R = texture(uVelocity, vUv + vec2(uTexel.x, 0.0)).x;
+  float B = texture(uVelocity, vUv - vec2(0.0, uTexel.y)).y;
+  float T = texture(uVelocity, vUv + vec2(0.0, uTexel.y)).y;
+  fragColor = vec4(0.5 * (R - L + T - B), 0.0, 0.0, 1.0);
+}`;
+
+const CLEAR_FS = HEAD_FS + `
+uniform sampler2D uTex;
+uniform float uValue;
+void main(){
+  fragColor = vec4(texture(uTex, vUv).rgb * uValue, 1.0);
+}`;
+
+const JACOBI_P_FS = HEAD_FS + `
+uniform sampler2D uPressure;
+uniform sampler2D uDivergence;
+uniform vec2 uTexel;
+void main(){
+  float L = texture(uPressure, vUv - vec2(uTexel.x, 0.0)).x;
+  float R = texture(uPressure, vUv + vec2(uTexel.x, 0.0)).x;
+  float B = texture(uPressure, vUv - vec2(0.0, uTexel.y)).x;
+  float T = texture(uPressure, vUv + vec2(0.0, uTexel.y)).x;
+  float div = texture(uDivergence, vUv).x;
+  fragColor = vec4((L + R + B + T - div) * 0.25, 0.0, 0.0, 1.0);
+}`;
+
+const GRAD_SUB_FS = HEAD_FS + `
+uniform sampler2D uPressure;
+uniform sampler2D uVelocity;
+uniform vec2 uTexel;
+void main(){
+  float L = texture(uPressure, vUv - vec2(uTexel.x, 0.0)).x;
+  float R = texture(uPressure, vUv + vec2(uTexel.x, 0.0)).x;
+  float B = texture(uPressure, vUv - vec2(0.0, uTexel.y)).x;
+  float T = texture(uPressure, vUv + vec2(0.0, uTexel.y)).x;
+  vec2 vel = texture(uVelocity, vUv).xy;
+  vel -= 0.5 * vec2(R - L, T - B);
+  fragColor = vec4(vel, 0.0, 1.0);
+}`;
+
+const JACOBI_V_FS = HEAD_FS + `
+uniform sampler2D uVelocity;
+uniform vec2 uTexel;
+uniform float uK;
+void main(){
+  vec2 L = texture(uVelocity, vUv - vec2(uTexel.x, 0.0)).xy;
+  vec2 R = texture(uVelocity, vUv + vec2(uTexel.x, 0.0)).xy;
+  vec2 B = texture(uVelocity, vUv - vec2(0.0, uTexel.y)).xy;
+  vec2 T = texture(uVelocity, vUv + vec2(0.0, uTexel.y)).xy;
+  vec2 C = texture(uVelocity, vUv).xy;
+  vec2 v = (C + uK * (L + R + B + T)) / (1.0 + 4.0 * uK);
+  fragColor = vec4(v, 0.0, 1.0);
+}`;
+
+const SPLAT_FS = HEAD_FS + `
+uniform sampler2D uTarget;
+uniform float uAspect;
+uniform float uRadius;
+uniform vec2 uPoint;
+uniform vec3 uValue;
+void main(){
+  vec2 p = vUv - uPoint;
+  p.x *= uAspect;
+  vec3 splat = exp(-dot(p, p) / uRadius) * uValue;
+  vec3 base = texture(uTarget, vUv).xyz;
+  fragColor = vec4(base + splat, 1.0);
+}`;
+
+const BLOOM_DOWN_FS = HEAD_FS + `
+uniform sampler2D uSource;
+uniform vec2 uSrcTexel;
+uniform float uGain;
+void main(){
+  vec3 c = texture(uSource, vUv).rgb;
+  c += texture(uSource, vUv + uSrcTexel).rgb;
+  c += texture(uSource, vUv - uSrcTexel).rgb;
+  c += texture(uSource, vUv + vec2(uSrcTexel.x, -uSrcTexel.y)).rgb;
+  c += texture(uSource, vUv + vec2(-uSrcTexel.x, uSrcTexel.y)).rgb;
+  fragColor = vec4(c * 0.2 * uGain, 1.0);
+}`;
+
+const BLOOM_BLUR_FS = HEAD_FS + `
+uniform sampler2D uSource;
+uniform vec2 uTexel;
+uniform vec2 uDirection;
+void main(){
+  vec2 o1 = uDirection * uTexel * 1.3846153846;
+  vec2 o2 = uDirection * uTexel * 3.2307692308;
+  vec3 c = texture(uSource, vUv).rgb * 0.2270270270;
+  c += (texture(uSource, vUv + o1).rgb + texture(uSource, vUv - o1).rgb) * 0.3162162162;
+  c += (texture(uSource, vUv + o2).rgb + texture(uSource, vUv - o2).rgb) * 0.0702702703;
+  fragColor = vec4(c, 1.0);
+}`;
+
+const DISPLAY_FS = HEAD_FS + `
+uniform sampler2D uDye;
+uniform sampler2D uBloom;
+uniform float uBloomInt;
+uniform float uAspect;
+uniform float uTime;
+uniform float uGrain;
+uniform vec2 uRes;
+uniform vec3 uWarm;
+uniform vec3 uCool;
+float hash(vec2 p){
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+void main(){
+  // dye texture carries TWO inks as densities: .r = warm, .g = cool.
+  // hue is the normalized blend, brightness the sum — overlap mixes hue,
+  // never collapses to gray fog.
+  vec2 dye = texture(uDye, vUv).rg;
+  vec2 blm = texture(uBloom, vUv).rg * uBloomInt;
+  float wAmt = dye.r + blm.r;
+  float cAmt = dye.g + blm.g;
+  float tot = wAmt + cAmt;
+  // two inks meeting form a filament boundary, not a muddy RGB midpoint:
+  // bias the hue blend so equal overlap snaps to the locally dominant ink
+  vec3 hue = mix(uWarm, uCool, smoothstep(0.30, 0.70, tot > 1e-4 ? cAmt / tot : 0.5));
+  vec3 c = vec3(0.012, 0.014, 0.018);          // near-black instrument base
+  c = 1.0 - exp(-(c + hue * tot * 1.65));
+  c = pow(c, vec3(0.9));
+  // filmic depth on LUMINANCE only — chroma rides the scale so hues stay pure
+  float lc = dot(c, vec3(0.299, 0.587, 0.114));
+  float curved = mix(lc, lc * lc * (3.0 - 2.0 * lc), 0.45);
+  c *= lc > 1e-4 ? curved / lc : 1.0;
+  float lum = lc;
+  c = mix(vec3(lum), c, 1.22);
+  float r = length((vUv - 0.5) * vec2(uAspect, 1.0));
+  c *= mix(0.74, 1.0, smoothstep(1.02, 0.28, r));   // vignette
+  if (uGrain > 0.0) {
+    float g = hash(gl_FragCoord.xy * 1.003 + vec2(uTime * 71.7, uTime * 137.3));
+    c += (g - 0.5) * uGrain;
+  }
+  c += (hash(vUv * uRes + 11.0) - 0.5) / 191.0;   // dither, kills banding (always on)
+  fragColor = vec4(max(c, 0.0), 1.0);
+}`;
+
+/* ---------------- gl plumbing ---------------- */
+gl.disable(gl.BLEND);
+gl.disable(gl.DEPTH_TEST);
+gl.disable(gl.CULL_FACE);
+
+const quad = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+gl.enableVertexAttribArray(0);
+
+function compile(type, src){
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
+    throw new Error('shader: ' + gl.getShaderInfoLog(s));
+  return s;
+}
+
+function makeProgram(fsSrc){
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, BASE_VS));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.bindAttribLocation(p, 0, 'aPos');
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS))
+    throw new Error('link: ' + gl.getProgramInfoLog(p));
+  const u = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++){
+    const name = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, '');
+    u[name] = gl.getUniformLocation(p, name);
+  }
+  return { p, u };
+}
+
+const progAdvect   = makeProgram(ADVECT_FS);
+const progCurl     = makeProgram(CURL_FS);
+const progVort     = makeProgram(VORT_FS);
+const progDiv      = makeProgram(DIV_FS);
+const progClear    = makeProgram(CLEAR_FS);
+const progJacobiP  = makeProgram(JACOBI_P_FS);
+const progGradSub  = makeProgram(GRAD_SUB_FS);
+const progJacobiV  = makeProgram(JACOBI_V_FS);
+const progSplat    = makeProgram(SPLAT_FS);
+const progDown     = makeProgram(BLOOM_DOWN_FS);
+const progBlur     = makeProgram(BLOOM_BLUR_FS);
+const progDisplay  = makeProgram(DISPLAY_FS);
+
+function blit(target){
+  if (target){
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+    gl.viewport(0, 0, target.w, target.h);
+  } else {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+  }
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+function createFBO(w, h){
+  const tex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
+    throw new Error('incomplete framebuffer (RGBA16F)');
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return { tex, fbo, w, h };
+}
+
+function createDoubleFBO(w, h){
+  let a = createFBO(w, h), b = createFBO(w, h);
+  return {
+    get read(){ return a; },
+    get write(){ return b; },
+    swap(){ const t = a; a = b; b = t; },
+    w, h
+  };
+}
+
+function destroyFBO(f){ if (f){ gl.deleteTexture(f.tex); gl.deleteFramebuffer(f.fbo); } }
+function destroyDouble(d){ if (d){ destroyFBO(d.read); destroyFBO(d.write); } }
+
+/* ---------------- buffers & sizes ---------------- */
+let simW = 0, simH = 0, dyeW = 0, dyeH = 0, blmW = 0, blmH = 0;
+let velocity, divergence, curl, pressure, dye, bloomA, bloomB;
+let cssW = 0, cssH = 0, dpr = 1;
+
+function resolutionFor(base, aspect, longMax){
+  let w, h;
+  if (aspect >= 1){ h = base; w = Math.round(base * aspect); }
+  else            { w = base; h = Math.round(base / aspect); }
+  const long = Math.max(w, h);
+  if (longMax && long > longMax){ const k = longMax / long; w = Math.round(w * k); h = Math.round(h * k); }
+  return [w, h];
+}
+
+function initFramebuffers(){
+  const aspect = canvas.width / canvas.height;
+
+  [simW, simH] = resolutionFor(CFG.simBase, aspect, CFG.simLongMax);
+  [dyeW, dyeH] = resolutionFor(CFG.dyeBase, aspect, 0);
+  while (dyeW * dyeH > CFG.dyeMaxPx){
+    dyeW = Math.max(320, Math.round(dyeW * 0.92));
+    dyeH = Math.max(200, Math.round(dyeH * 0.92));
+  }
+  // guarantee the hard requirement: dye grid at least 4x the sim grid, per axis
+  const minDye = simW * 4;
+  if (dyeW < minDye){ const k = minDye / dyeW; dyeW = Math.round(dyeW * k); dyeH = Math.round(dyeH * k); }
+
+  [blmW, blmH] = resolutionFor(CFG.bloomBase, aspect, 0);
+
+  destroyDouble(velocity); destroyDouble(dye);
+  destroyDouble(pressure); destroyDouble(bloomA); destroyDouble(bloomB);
+  destroyFBO(divergence); destroyFBO(curl);
+
+  velocity   = createDoubleFBO(simW, simH);
+  divergence = createFBO(simW, simH);
+  curl       = createFBO(simW, simH);
+  pressure   = createDoubleFBO(simW, simH);
+  dye        = createDoubleFBO(dyeW, dyeH);
+  bloomA     = createDoubleFBO(blmW, blmH);
+  bloomB     = createFBO(blmW, blmH);
+}
+
+function sizeCanvas(){
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cssW = window.innerWidth; cssH = window.innerHeight;
+  canvas.width  = Math.max(2, Math.floor(cssW * dpr));
+  canvas.height = Math.max(2, Math.floor(cssH * dpr));
+  canvas.style.width  = cssW + 'px';
+  canvas.style.height = cssH + 'px';
+}
+
+/* ---------------- palette ---------------- */
+function hsl2rgb(h, s, l){
+  h = ((h % 360) + 360) % 360 / 360;
+  const q = l < .5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+  const f = t => {
+    t = (t + 1) % 1;
+    if (t < 1/6) return p + (q - p) * 6 * t;
+    if (t < 1/2) return q;
+    if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+    return p;
+  };
+  return [f(h + 1/3), f(h), f(h - 1/3)];
+}
+const rgbHex = c => '#' + c.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+
+let warmHue = 28, coolHue = 194;
+let warm = hsl2rgb(warmHue, 0.78, 0.58);
+let cool = hsl2rgb(coolHue, 0.62, 0.52);
+let inkMix = 0.5;          // driven by pointer position
+let inkMixTarget = 0.5;
+
+function reseedPalette(){
+  warmHue = 14 + Math.random() * 30;         // warm: embers — never neon
+  coolHue = 176 + Math.random() * 32;        // cool: petrol — never violet rainbow
+  warm = hsl2rgb(warmHue, 0.72 + Math.random() * 0.12, 0.55 + Math.random() * 0.07);
+  cool = hsl2rgb(coolHue, 0.5 + Math.random() * 0.2, 0.48 + Math.random() * 0.08);
+  applyPaletteCSS();
+  // soft wash so the reseed is legible without a clear
+  seedWash(0.16);
+}
+function applyPaletteCSS(){
+  document.documentElement.style.setProperty('--warm', rgbHex(warm));
+  document.documentElement.style.setProperty('--cool', rgbHex(cool));
+  document.documentElement.style.setProperty('--acc', rgbHex(warm));
+  document.getElementById('sw-warm').style.background = rgbHex(warm);
+  document.getElementById('sw-cool').style.background = rgbHex(cool);
+}
+
+/* ---------------- splats ---------------- */
+// fixed-size ring buffer of pending splats — typed arrays, zero per-frame allocation
+const MAX_SPLATS = 48;
+const splatBuf = new Float32Array(MAX_SPLATS * 6); // x,y,dx,dy,r,mix
+let splatCount = 0;
+
+function queueSplat(x, y, dx, dy, r, mix){
+  if (splatCount >= MAX_SPLATS) return;
+  const o = splatCount * 6;
+  splatBuf[o] = x; splatBuf[o + 1] = y;
+  splatBuf[o + 2] = dx; splatBuf[o + 3] = dy;
+  splatBuf[o + 4] = r; splatBuf[o + 5] = mix;
+  splatCount++;
+}
+
+function splatToFBO(target, texel, point, value, radiusUv){
+  gl.useProgram(target === dye ? progSplat.p : progSplat.p);
+  const u = progSplat.u;
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, target.read.tex);
+  gl.uniform1i(u.uTarget, 0);
+  gl.uniform1f(u.uAspect, target.w / target.h);
+  gl.uniform2f(u.uPoint, point[0], point[1]);
+  gl.uniform3f(u.uValue, value[0], value[1], value[2]);
+  const r = radiusUv;
+  gl.uniform1f(u.uRadius, 2.0 * r * r * (target === dye ? target.h / texel : 1.0));
+  blit(target.write);
+  target.swap();
+}
+
+function applyQueuedSplats(){
+  for (let i = 0; i < splatCount; i++){
+    const o = i * 6;
+    const x = splatBuf[o], y = splatBuf[o + 1];
+    const dx = splatBuf[o + 2], dy = splatBuf[o + 3];
+    const r = splatBuf[o + 4], mix = splatBuf[o + 5];
+    const rUv = r / cssH;
+    const vel = [dx * CFG.splatVelGain, dy * CFG.splatVelGain, 0];
+    // velocity splat on sim grid
+    gl.useProgram(progSplat.p);
+    const u = progSplat.u;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, velocity.read.tex);
+    gl.uniform1i(u.uTarget, 0);
+    gl.uniform1f(u.uAspect, simW / simH);
+    gl.uniform2f(u.uPoint, x, y);
+    gl.uniform3f(u.uValue, vel[0], vel[1], 0);
+    gl.uniform1f(u.uRadius, 2.0 * rUv * rUv);
+    blit(velocity.write); velocity.swap();
+    // dye splat on high-res grid: two inks as separate density channels
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, dye.read.tex);
+    gl.uniform1i(u.uTarget, 0);
+    gl.uniform1f(u.uAspect, dyeW / dyeH);
+    gl.uniform3f(u.uValue, CFG.splatInk * (1 - mix), CFG.splatInk * mix, 0);
+    gl.uniform1f(u.uRadius, 2.0 * rUv * rUv);
+    blit(dye.write); dye.swap();
+  }
+  splatCount = 0;
+}
+
+function seedWash(strength){
+  const n = 7;
+  for (let i = 0; i < n; i++){
+    const a = (i / n) * Math.PI * 2 + Math.random() * 0.9;
+    const x = 0.5 + 0.30 * Math.cos(a), y = 0.5 + 0.30 * Math.sin(a);
+    const mag = strength * 1.4;
+    gl.useProgram(progSplat.p);
+    const u = progSplat.u;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, velocity.read.tex);
+    gl.uniform1i(u.uTarget, 0);
+    gl.uniform1f(u.uAspect, simW / simH);
+    gl.uniform2f(u.uPoint, x, y);
+    gl.uniform3f(u.uValue, -Math.sin(a) * mag, Math.cos(a) * mag, 0);
+    gl.uniform1f(u.uRadius, 2 * 0.09 * 0.09);
+    blit(velocity.write); velocity.swap();
+    const m = (i % 2 === 0) ? 0.15 : 0.85;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, dye.read.tex);
+    gl.uniform3f(u.uValue, strength * (1 - m), strength * m, 0);
+    blit(dye.write); dye.swap();
+  }
+}
+
+/* ---------------- solver step ---------------- */
+let paused = false;
+let simTime = 0;
+
+function step(dt){
+  applyQueuedSplats();
+
+  // vorticity confinement
+  gl.useProgram(progCurl.p);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, velocity.read.tex);
+  gl.uniform1i(progCurl.u.uVelocity, 0);
+  gl.uniform2f(progCurl.u.uTexel, 1 / simW, 1 / simH);
+  blit(curl);
+
+  gl.useProgram(progVort.p);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, velocity.read.tex);
+  gl.uniform1i(progVort.u.uVelocity, 0);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, curl.tex);
+  gl.uniform1i(progVort.u.uCurl, 1);
+  gl.uniform2f(progVort.u.uTexel, 1 / simW, 1 / simH);
+  gl.uniform1f(progVort.u.uStrength, params.vorticity);
+  gl.uniform1f(progVort.u.uDt, dt);
+  gl.uniform1f(progVort.u.uMax, CFG.maxSpeed);
+  blit(velocity.write); velocity.swap();
+
+  // advect velocity
+  gl.useProgram(progAdvect.p);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, velocity.read.tex);
+  gl.uniform1i(progAdvect.u.uVelocity, 0);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, velocity.read.tex);
+  gl.uniform1i(progAdvect.u.uSource, 1);
+  gl.uniform1f(progAdvect.u.uDt, dt);
+  gl.uniform1f(progAdvect.u.uDissolve, CFG.velDissolve);
+  blit(velocity.write); velocity.swap();
+
+  // viscous diffusion (implicit jacobi on velocity), only when needed
+  if (params.viscosity > 0.005){
+    const k = params.viscosity * 1.2;
+    gl.useProgram(progJacobiV.p);
+    gl.uniform2f(progJacobiV.u.uTexel, 1 / simW, 1 / simH);
+    gl.uniform1f(progJacobiV.u.uK, k);
+    for (let i = 0; i < CFG.viscIters; i++){
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, velocity.read.tex);
+      gl.uniform1i(progJacobiV.u.uVelocity, 0);
+      blit(velocity.write); velocity.swap();
+    }
+  }
+
+  // projection: divergence -> pressure jacobi -> subtract gradient
+  gl.useProgram(progDiv.p);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, velocity.read.tex);
+  gl.uniform1i(progDiv.u.uVelocity, 0);
+  gl.uniform2f(progDiv.u.uTexel, 1 / simW, 1 / simH);
+  blit(divergence);
+
+  gl.useProgram(progClear.p);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, pressure.read.tex);
+  gl.uniform1i(progClear.u.uTex, 0);
+  gl.uniform1f(progClear.u.uValue, 0.8);
+  blit(pressure.write); pressure.swap();
+
+  gl.useProgram(progJacobiP.p);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, divergence.tex);
+  gl.uniform1i(progJacobiP.u.uDivergence, 1);
+  gl.uniform2f(progJacobiP.u.uTexel, 1 / simW, 1 / simH);
+  for (let i = 0; i < CFG.jacobi; i++){
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, pressure.read.tex);
+    gl.uniform1i(progJacobiP.u.uPressure, 0);
+    blit(pressure.write); pressure.swap();
+  }
+
+  gl.useProgram(progGradSub.p);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, pressure.read.tex);
+  gl.uniform1i(progGradSub.u.uPressure, 0);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, velocity.read.tex);
+  gl.uniform1i(progGradSub.u.uVelocity, 1);
+  gl.uniform2f(progGradSub.u.uTexel, 1 / simW, 1 / simH);
+  blit(velocity.write); velocity.swap();
+
+  // advect dye through the velocity field at high resolution
+  gl.useProgram(progAdvect.p);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, velocity.read.tex);
+  gl.uniform1i(progAdvect.u.uVelocity, 0);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, dye.read.tex);
+  gl.uniform1i(progAdvect.u.uSource, 1);
+  gl.uniform1f(progAdvect.u.uDt, dt);
+  gl.uniform1f(progAdvect.u.uDissolve, CFG.dyeDissolve);
+  blit(dye.write); dye.swap();
+
+  simTime += dt;
+}
+
+/* ---------------- bloom pass ---------------- */
+function renderBloom(){
+  gl.useProgram(progDown.p);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, dye.read.tex);
+  gl.uniform1i(progDown.u.uSource, 0);
+  gl.uniform2f(progDown.u.uSrcTexel, 1 / dyeW, 1 / dyeH);
+  gl.uniform1f(progDown.u.uGain, 0.9);
+  blit(bloomA.write); bloomA.swap();
+
+  gl.useProgram(progBlur.p);
+  gl.uniform2f(progBlur.u.uTexel, 1 / blmW, 1 / blmH);
+  for (let pass = 0; pass < 2; pass++){
+    const spread = 1 + pass * 2;
+    gl.uniform2f(progBlur.u.uDirection, spread, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, bloomA.read.tex);
+    gl.uniform1i(progBlur.u.uSource, 0);
+    blit(bloomB);
+    gl.uniform2f(progBlur.u.uDirection, 0, spread);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, bloomB.tex);
+    gl.uniform1i(progBlur.u.uSource, 0);
+    blit(bloomA.write); bloomA.swap();
+  }
+}
+
+/* ---------------- presentation ---------------- */
+function renderDisplay(){
+  gl.useProgram(progDisplay.p);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, dye.read.tex);
+  gl.uniform1i(progDisplay.u.uDye, 0);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, bloomA.read.tex);
+  gl.uniform1i(progDisplay.u.uBloom, 1);
+  gl.uniform1f(progDisplay.u.uBloomInt, params.bloom);
+  gl.uniform3f(progDisplay.u.uWarm, warm[0], warm[1], warm[2]);
+  gl.uniform3f(progDisplay.u.uCool, cool[0], cool[1], cool[2]);
+  gl.uniform1f(progDisplay.u.uAspect, canvas.width / canvas.height);
+  gl.uniform1f(progDisplay.u.uTime, reducedMotion ? 0 : simTime);
+  gl.uniform1f(progDisplay.u.uGrain, reducedMotion ? 0 : 0.026);
+  gl.uniform2f(progDisplay.u.uRes, canvas.width, canvas.height);
+  blit(null);
+}
+
+/* ---------------- input ---------------- */
+let lastPointer = null;   // {x,y} uv
+let dragging = false;
+
+function uvFromEvent(e){
+  return [e.clientX / cssW, 1 - e.clientY / cssH];
+}
+
+function onMove(e){
+  const uv = uvFromEvent(e);
+  // pointer position drives the palette phase — the scene shifts with the pointer
+  inkMixTarget = uv[0];
+  if (!lastPointer){ lastPointer = uv; return; }
+  const dx = uv[0] - lastPointer[0];
+  const dy = uv[1] - lastPointer[1];
+  const dist = Math.hypot(dx, dy);
+  if (dist < 0.0008){ lastPointer = uv; return; }
+  lastPointer = uv;
+  const dtEst = 1 / 60;
+  let vx = dx / dtEst, vy = dy / dtEst;
+  const mag = Math.hypot(vx, vy);
+  const cap = 3.0;
+  if (mag > cap){ vx *= cap / mag; vy *= cap / mag; }
+  if (dragging){
+    queueSplat(uv[0], uv[1], vx, vy, params.brush, inkMixTarget);
+  } else if (!reducedMotion){
+    // mere pointer movement disturbs the field, even before the first drag
+    queueSplat(uv[0], uv[1], vx * 0.30, vy * 0.30, params.brush * 0.7, inkMixTarget);
+    // thin dye breath — density channels again
+    const b = CFG.hoverInk;
+    gl.useProgram(progSplat.p);
+    const u = progSplat.u;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, dye.read.tex);
+    gl.uniform1i(u.uTarget, 0);
+    gl.uniform1f(u.uAspect, dyeW / dyeH);
+    gl.uniform2f(u.uPoint, uv[0], uv[1]);
+    gl.uniform3f(u.uValue, b * (1 - inkMixTarget), b * inkMixTarget, 0);
+    gl.uniform1f(u.uRadius, 2 * Math.pow(params.brush * 0.5 / cssH, 2));
+    blit(dye.write); dye.swap();
+  }
+}
+
+canvas.addEventListener('pointerdown', e => {
+  dragging = true;
+  canvas.setPointerCapture(e.pointerId);
+  lastPointer = uvFromEvent(e);
+  queueSplat(lastPointer[0], lastPointer[1], 0, 0, params.brush, inkMixTarget);
+  e.preventDefault();
+});
+canvas.addEventListener('pointermove', onMove);
+const endDrag = () => { dragging = false; lastPointer = null; };
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('pointerleave', endDrag);
+
+window.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (e.code === 'Space'){ e.preventDefault(); setPaused(!paused); }
+  else if (e.code === 'KeyC'){ clearField(); }
+  else if (e.code === 'KeyR'){ reseedPalette(); }
+});
+
+function clearField(){
+  gl.useProgram(progClear.p);
+  gl.uniform1f(progClear.u.uValue, 0);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, dye.read.tex);
+  gl.uniform1i(progClear.u.uTex, 0);
+  blit(dye.write); dye.swap();
+  gl.bindTexture(gl.TEXTURE_2D, velocity.read.tex);
+  blit(velocity.write); velocity.swap();
+  gl.bindTexture(gl.TEXTURE_2D, pressure.read.tex);
+  blit(pressure.write); pressure.swap();
+}
+
+function setPaused(v){
+  paused = v;
+  stateEl.classList.toggle('paused', v);
+  stateLabel.textContent = v ? 'Paused' : 'Running';
+  document.getElementById('b-pause').textContent = v ? 'Resume' : 'Pause';
+}
+
+document.getElementById('b-pause').addEventListener('click', () => setPaused(!paused));
+document.getElementById('b-reset').addEventListener('click', () => { clearField(); reseedPalette(); seedWash(0.3); });
+
+/* sliders */
+const sliders = [
+  ['s-visc',  'v-visc',  'viscosity', v => v.toFixed(2)],
+  ['s-vort',  'v-vort',  'vorticity', v => String(Math.round(v))],
+  ['s-bloom', 'v-bloom', 'bloom',     v => v.toFixed(2)],
+  ['s-brush', 'v-brush', 'brush',     v => Math.round(v) + ' px']
+];
+for (const [sid, vid, key, fmt] of sliders){
+  const s = document.getElementById(sid), v = document.getElementById(vid);
+  s.value = String(params[key]);
+  v.textContent = fmt(params[key]);
+  s.addEventListener('input', () => {
+    params[key] = parseFloat(s.value);
+    v.textContent = fmt(params[key]);
+  });
+}
+
+/* ---------------- loop ---------------- */
+let rafId = 0;
+let lastT = 0;
+let frames = 0, fpsFrames = 0, fpsAccum = 0, avgFps = 60, lastDtMs = 0;
+let perfDowngraded = false;
+
+function loop(now){
+  rafId = requestAnimationFrame(loop);
+  if (!lastT){ lastT = now; return; }
+  const rawDt = (now - lastT) / 1000;
+  lastDtMs = now - lastT;
+  lastT = now;
+  const dt = Math.min(Math.max(rawDt, 1 / 240), 1 / 30);
+
+  // palette phase eases toward the pointer
+  inkMix += (inkMixTarget - inkMix) * Math.min(1, dt * 3.5);
+
+  if (!paused){
+    step(dt);
+    // fixed budget guard: if we are missing frames badly, trim resolution once
+    if (!perfDowngraded && lastDtMs > 34){
+      fpsAccum += lastDtMs; fpsFrames++;
+      if (fpsFrames >= 40 && fpsAccum / fpsFrames > 30){
+        CFG.dyeBase = 512; CFG.jacobi = 16; perfDowngraded = true;
+        initFramebuffers();
+      }
+    }
+  }
+  renderBloom();
+  renderDisplay();
+
+  frames++;
+  fpsFrames++; fpsAccum += lastDtMs;
+  if (fpsFrames >= 30){
+    avgFps = Math.round(1000 / (fpsAccum / fpsFrames));
+    fpsFrames = 0; fpsAccum = 0;
+    updateReadout();
+  }
+}
+
+function updateReadout(){
+  readoutEl.innerHTML =
+    'fps <b>' + (paused ? '—' : avgFps) + '</b> · frame <b>' + lastDtMs.toFixed(1) + ' ms</b><br>' +
+    'sim <b>' + simW + '×' + simH + '</b> · dye <b>' + dyeW + '×' + dyeH + '</b><br>' +
+    'jacobi <b>' + CFG.jacobi + '</b> · dpr <b>' + dpr.toFixed(2) + '</b>';
+}
+
+/* pause when the document is hidden */
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden){
+    cancelAnimationFrame(rafId); rafId = 0;
+  } else if (!rafId){
+    lastT = 0;
+    rafId = requestAnimationFrame(loop);
+  }
+});
+
+let resizeTimer = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    sizeCanvas();
+    initFramebuffers();
+    seedWash(0.22);
+    updateReadout();
+  }, 120);
+});
+
+/* ---------------- boot ---------------- */
+applyPaletteCSS();
+sizeCanvas();
+initFramebuffers();
+updateReadout();
+
+// opening ink: three drops, staggered — unless the user asked for calm
+if (!reducedMotion){
+  seedWash(0.34);
+  setTimeout(() => seedWash(0.22), 420);
+}
+
+rafId = requestAnimationFrame(loop);
+
+/* minimal, harmless status surface (used by diagnostics; not visible UI) */
+window.__fluidInk = {
+  get paused(){ return paused; },
+  get frames(){ return frames; },
+  get fps(){ return avgFps; },
+  get grid(){ return { simW, simH, dyeW, dyeH, blmW, blmH, dpr }; },
+  get palette(){ return { warm: rgbHex(warm), cool: rgbHex(cool) }; }
+};
+})();
+</script>
+</body>
+</html>

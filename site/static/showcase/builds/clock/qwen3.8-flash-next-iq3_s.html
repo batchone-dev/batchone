@@ -1,0 +1,840 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clockwork Orrery</title>
+<style>
+  :root{
+    --brass:#c9a25e; --brass-hi:#e9cf96; --brass-lo:#7c5a2b;
+    --graphite:#2c2b27; --ivory:#efe6cf;
+    --velvet-hi:#1a3f26; --velvet-lo:#07130a;
+    --ink:#141008;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden}
+  body{
+    background:radial-gradient(120% 90% at 50% 32%, var(--velvet-hi) 0%, #0e2716 46%, var(--velvet-lo) 100%);
+    font-family:Georgia,"Times New Roman","Palatino Linotype",serif;
+    color:var(--ivory);
+  }
+  #stage{position:fixed;inset:0}
+  canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}
+  canvas.dragging{cursor:grabbing}
+  canvas:focus-visible{outline:2px solid var(--brass);outline-offset:-2px}
+
+  #tip{
+    position:absolute;max-width:270px;pointer-events:none;z-index:8;
+    background:linear-gradient(160deg,#151a14ee,#0c110cee);
+    border:1px solid #8a6a38;border-radius:3px;
+    padding:8px 11px;font-size:13px;line-height:1.45;color:var(--ivory);
+    box-shadow:0 6px 22px #000a;letter-spacing:.02em;
+  }
+  #tip b{display:block;font-size:14.5px;color:var(--brass-hi);letter-spacing:.09em;font-variant:small-caps}
+  #tip i{color:#b9ad8d;font-style:italic}
+
+  #hud{position:absolute;left:22px;top:18px;z-index:6;pointer-events:none;user-select:none}
+  #hud h1{
+    font-size:clamp(17px,2.3vw,24px);font-weight:normal;letter-spacing:.30em;
+    color:var(--brass-hi);text-transform:uppercase;text-shadow:0 2px 8px #0009;
+  }
+  #hud .rule{width:190px;height:1px;margin:7px 0 6px;background:linear-gradient(90deg,var(--brass),transparent)}
+  #hud .sub{font-size:12.5px;color:#cfc4a4;letter-spacing:.06em}
+  #hud .keys{font-size:11px;color:#8f9c85;margin-top:5px;letter-spacing:.04em}
+  #notice{margin-top:8px;font-size:12px;color:#e8d9a8;border:1px dashed #8a6a38;padding:5px 8px;border-radius:3px;background:#0007}
+
+  #bar{
+    position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:7;
+    display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:center;
+    padding:9px 16px;border-radius:4px;
+    background:linear-gradient(180deg,#4a3c26f2,#2a2213f2);
+    border:1px solid #7d6136;box-shadow:0 8px 26px #000b, inset 0 1px 0 #cbb27f66;
+  }
+  #bar button{
+    font-family:inherit;font-size:12.5px;letter-spacing:.09em;color:#241b0c;cursor:pointer;
+    background:linear-gradient(180deg,var(--brass-hi),var(--brass) 55%,#a37f42);
+    border:1px solid #6e5327;border-radius:3px;padding:7px 13px;
+    box-shadow:inset 0 1px 0 #fff8,0 2px 5px #0007;
+  }
+  #bar button:active{transform:translateY(1px);box-shadow:inset 0 1px 3px #0006}
+  #bar button[aria-pressed="true"]{background:linear-gradient(180deg,#7c6a45,#5d4d2f);color:var(--ivory)}
+  #bar button:focus-visible{outline:2px solid var(--ivory);outline-offset:2px}
+  #bar label{display:flex;align-items:center;gap:9px;font-size:12px;letter-spacing:.12em;color:#e6d9b4;text-transform:uppercase}
+  #bar output{min-width:42px;font-size:13px;color:var(--brass-hi);font-variant-numeric:tabular-nums}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:170px;height:22px;background:transparent;cursor:pointer}
+  input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,#241c10,#6b5433);border:1px solid #120d06;box-shadow:inset 0 1px 2px #000}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:16px;height:16px;border-radius:50%;margin-top:-7px;background:radial-gradient(circle at 35% 30%,var(--brass-hi),var(--brass) 60%,#7c5a2b);border:1px solid #4c3817;box-shadow:0 1px 4px #0009}
+  input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(90deg,#241c10,#6b5433);border:1px solid #120d06}
+  input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;background:radial-gradient(circle at 35% 30%,var(--brass-hi),var(--brass) 60%,#7c5a2b);border:1px solid #4c3817}
+  input[type=range]:focus-visible{outline:2px solid var(--brass);outline-offset:3px}
+
+  #mech{
+    position:absolute;right:20px;top:20px;z-index:6;width:236px;
+    background:#0c110bdf;border:1px solid #7d6136;border-radius:4px;
+    padding:12px 14px;font-size:12.5px;line-height:1.5;color:#d8cdaa;
+    box-shadow:0 8px 24px #000a;letter-spacing:.03em;
+  }
+  #mech h2{font-size:12px;font-weight:normal;text-transform:uppercase;letter-spacing:.22em;color:var(--brass-hi);margin-bottom:7px}
+  #mech .row{display:flex;justify-content:space-between;border-bottom:1px dotted #57472a;padding:3px 0}
+  #mech .row span:last-child{color:var(--brass);font-variant-numeric:tabular-nums}
+  #mech .foot{margin-top:8px;font-size:11px;color:#8f9c85;font-style:italic}
+
+  @media (max-width:720px){
+    #hud{left:14px;top:12px}
+    #hud .keys{display:none}
+    #mech{display:none}
+    #bar{gap:9px;padding:8px 10px;bottom:10px;left:8px;right:8px;transform:none;width:auto}
+    input[type=range]{width:120px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    #bar button{transition:none}
+  }
+</style>
+</head>
+<body>
+<figure id="stage">
+  <canvas id="or" tabindex="0" aria-label="Interactive clockwork orrery. Drag to rotate the view, use the mouse wheel to zoom, arrow keys to rotate, plus and minus to zoom, space to pause, C for cutaway, R to reset to the current time."></canvas>
+  <div id="tip" role="status" aria-live="polite" hidden></div>
+  <figcaption id="hud">
+    <h1>Clockwork Orrery</h1>
+    <div class="rule"></div>
+    <div class="sub" id="dateLine">&nbsp;</div>
+    <div class="keys">drag&nbsp;rotate &middot; wheel&nbsp;zoom &middot; hover&nbsp;planets &middot; &larr;&rarr;&uarr;&darr; &middot; +&minus; &middot; space &middot; C &middot; R</div>
+    <div id="notice" hidden>Motion is reduced by your system settings — the piece rests at the current time. Press Play or Space to wind it.</div>
+  </figcaption>
+  <aside id="mech" hidden aria-hidden="true">
+    <h2>Mechanism</h2>
+    <div id="mechRows"></div>
+    <div class="foot">Dead-beat escapement, 30-tooth escape wheel, seconds pendulum, mainspring great wheel and pinion. Every planetary wheel is cut to the orbital ratio.</div>
+  </aside>
+</figure>
+<div id="bar" role="toolbar" aria-label="Orrery controls">
+  <button id="b-cut"  aria-pressed="false" title="Show the gear train (C)">Cutaway</button>
+  <button id="b-play" aria-pressed="true"  title="Pause / run (Space)">Pause</button>
+  <button id="b-reset" title="Return the mechanism to the current time (R)">Reset&nbsp;to&nbsp;now</button>
+  <label>Speed
+    <input id="sp" type="range" min="1" max="120" step="1" value="1" aria-label="Simulation speed, 1 to 120 times">
+    <output id="spo" for="sp">&times;1</output>
+  </label>
+</div>
+<script>
+(function(){
+"use strict";
+/* ================= clockwork orrery — single simulation clock ================= */
+
+var cvs = document.getElementById('or');
+var ctx = cvs.getContext('2d');
+var tip = document.getElementById('tip');
+var dateLine = document.getElementById('dateLine');
+var notice = document.getElementById('notice');
+var mech = document.getElementById('mech');
+var mechRows = document.getElementById('mechRows');
+var bCut = document.getElementById('b-cut');
+var bPlay = document.getElementById('b-play');
+var bReset = document.getElementById('b-reset');
+var sp = document.getElementById('sp');
+var spo = document.getElementById('spo');
+
+var errors = 0;
+window.addEventListener('error', function(){ errors++; });
+window.addEventListener('unhandledrejection', function(){ errors++; });
+
+/* ---- bodies: designed orbital periods (sim seconds at x1), true periods in text ----
+   Rotation ratios equal period ratios, so the gear train is legible as a machine. */
+var BODIES = [
+  {name:'Mercury', P:12,  R:46,  size:3.1, col:'#a2937e', dark:'#57503f', period:'88 days',        note:'smallest wheel, fastest arm'},
+  {name:'Venus',   P:20,  R:66,  size:5.0, col:'#d9b96a', dark:'#8a6c31', period:'224.7 days',     note:'morning star'},
+  {name:'Earth',   P:30,  R:90,  size:5.2, col:'#7f9aa6', dark:'#3f545e', period:'365.25 days',    note:'carries the Moon'},
+  {name:'Mars',    P:48,  R:116, size:3.9, col:'#b0693f', dark:'#5e3620', period:'687 days',       note:'the red planet'},
+  {name:'Jupiter', P:90,  R:152, size:9.2, col:'#c9a26a', dark:'#6f5430', period:'11.86 years',    note:'banded giant'},
+  {name:'Saturn',  P:150, R:190, size:7.6, col:'#d9c48a', dark:'#87714a', period:'29.45 years',    note:'ringed, ring gear below', ring:true}
+];
+BODIES.forEach(function(b,i){
+  b.i  = i;
+  b.w  = Math.PI*2/b.P;          /* angular speed of arm — same clock drives all  */
+  b.teeth = Math.round(b.P*0.77);/* wheel cut proportional to the period          */
+  b.gr  = b.teeth*1.35;          /* gear radius at module 2.7                    */
+  b.gz  = -16 - (5-i)*8;         /* stacked arbor depths                         */
+});
+var BODIES_ORDER = BODIES.slice();
+var MOON = {name:'Moon', P:5, w:Math.PI*2/5, r:15, size:2.6, col:'#d6cfbb', dark:'#6b6558', period:'27.3 days'};
+var SUN  = {name:'Sun',  size:13.5};
+var PLATE_R = 222, ESC_T = 30, BARREL_T = 36, PEN_T = 1.0;
+var EX = -34, EY = -96;          /* escapement on the plinth front-left, clear of the clock dial */
+
+/* ---- state ---- */
+var sim = 0;                 /* simulation clock, seconds */
+var anchor = 0;              /* phase anchor: derived from wall time at reset */
+var epochMs = Date.now();
+var speed = 1, running = true, cutaway = false, hidden = false;
+var zoom = 1.06, yaw = -0.55, elev = 24*Math.PI/180;
+var userZoomed = false;
+var FOCAL = 1500;
+var dpr = 1, W = 0, H = 0, cx = 0, cy = 0;
+var cosY,sinY,cosE,sinE;
+
+function setAnchorNow(){ anchor = (Date.now()/1000) % 864000; }
+setAnchorNow();
+
+/* reduced motion: rest at the current time until the visitor winds it */
+var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+if (mq.matches){ running = false; notice.hidden = false; syncPlayBtn(); }
+
+/* ---- mechanism legend ---- */
+(function(){
+  var html = '';
+  BODIES.forEach(function(b){
+    html += '<div class="row"><span>'+b.name+' wheel</span><span>'+b.teeth+'&thinsp;t</span></div>';
+  });
+  html += '<div class="row"><span>Escape wheel</span><span>'+ESC_T+'&thinsp;t</span></div>';
+  html += '<div class="row"><span>Great wheel</span><span>'+BARREL_T+'&thinsp;t</span></div>';
+  html += '<div class="row"><span>Second pinion</span><span>16&thinsp;t</span></div>';
+  html += '<div class="row"><span>Pendulum</span><span>'+PEN_T.toFixed(2)+'&thinsp;s</span></div>';
+  mechRows.innerHTML = html;
+})();
+
+/* ---- sizing / high-dpi ---- */
+var noiseTile = null;
+function makeNoise(){
+  var n = document.createElement('canvas'); n.width=n.height=180;
+  var c = n.getContext('2d');
+  var img = c.createImageData(180,180), d = img.data;
+  for (var i=0;i<d.length;i+=4){
+    var v = (Math.random()*30)|0;
+    d[i]=10+v; d[i+1]=30+v; d[i+2]=14+v; d[i+3]= (Math.random()<0.5)?34:15;
+  }
+  c.putImageData(img,0,0);
+  noiseTile = ctx.createPattern(n,'repeat');
+}
+function fitZoom(){
+  var padX = 40 + (cutaway && W>760 ? 250 : 0);
+  return Math.max(0.45, Math.min(1.32, (W-padX)/465, (H-104)/302));
+}
+function layout(){
+  if (!userZoomed) zoom = fitZoom();
+  cx = (cutaway && W>760) ? (W-250)/2 : W/2;
+  var top = 26, bot = H-74;
+  var free = Math.max(0, (bot-top) - 300*zoom);
+  cy = top + 96*zoom + free/2;
+}
+function resize(){
+  dpr = Math.min(2, window.devicePixelRatio||1);
+  W = window.innerWidth; H = window.innerHeight;
+  cvs.width = Math.round(W*dpr); cvs.height = Math.round(H*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  layout();
+}
+makeNoise(); resize();
+window.addEventListener('resize', resize);
+
+/* ---- projection: model plane XY, Z up; camera azimuth yaw, elevation elev ---- */
+function project(x,y,z){
+  var u = x*cosY - y*sinY;
+  var v = x*sinY + y*cosY;
+  var Y = v*sinE + z*cosE;
+  var D = v*cosE - z*sinE;
+  var p = FOCAL/(FOCAL + D);
+  return [cx + u*zoom*p, cy - Y*zoom*p, D, p];
+}
+function circlePts(x0,y0,z,r,seg){
+  var pts=[];
+  for (var i=0;i<seg;i++){
+    var a = i/seg*Math.PI*2;
+    pts.push(project(x0+r*Math.cos(a), y0+r*Math.sin(a), z));
+  }
+  return pts;
+}
+function pathPts(pts,close){
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0],pts[0][1]);
+  for (var i=1;i<pts.length;i++) ctx.lineTo(pts[i][0],pts[i][1]);
+  if (close) ctx.closePath();
+}
+
+/* ---- drawing helpers ---- */
+var BRASS0='#e9cf96', BRASS1='#c9a25e', BRASS2='#8a6a38', BRASS3='#55401f';
+function brassRadial(px,py,r){
+  var g = ctx.createRadialGradient(px-r*0.35,py-r*0.4,r*0.12, px,py,r*1.05);
+  g.addColorStop(0,BRASS0); g.addColorStop(0.45,BRASS1); g.addColorStop(0.8,BRASS2); g.addColorStop(1,BRASS3);
+  return g;
+}
+function gearPts(x0,y0,z,r,teeth,ang,toothH){
+  var pts=[], step=Math.PI*2/teeth, tw=step*0.30, rIn=r-toothH;
+  for (var i=0;i<teeth;i++){
+    var a = ang + i*step;
+    pts.push([a-tw*1.45,rIn],[a-tw*0.75,r],[a+tw*0.75,r],[a+tw*1.45,rIn]);
+  }
+  return pts;
+}
+function drawGear(x0,y0,z,r,teeth,ang,opts){
+  opts = opts||{};
+  var th = Math.max(2.4, r*0.085);
+  var pts = gearPts(x0,y0,z,r,teeth,ang,th);
+  var pr = [];
+  var i;
+  for (i=0;i<pts.length;i++){
+    var a=pts[i][0], rr=pts[i][1];
+    pr.push(project(x0+rr*Math.cos(a), y0+rr*Math.sin(a), z));
+  }
+  var c0 = project(x0,y0,z);
+  ctx.save();
+  if (opts.shadow){ ctx.shadowColor='#00000055'; ctx.shadowBlur=10; ctx.shadowOffsetY=4; }
+  /* annulus: toothed rim + open centre, so the whole wheel stack reads through */
+  var ri = r - th*1.7;
+  var inner = circlePts(x0,y0,z,ri,48).reverse();
+  ctx.beginPath();
+  ctx.moveTo(pr[0][0],pr[0][1]);
+  for (i=1;i<pr.length;i++) ctx.lineTo(pr[i][0],pr[i][1]);
+  ctx.closePath();
+  ctx.moveTo(inner[0][0],inner[0][1]);
+  for (i=1;i<inner.length;i++) ctx.lineTo(inner[i][0],inner[i][1]);
+  ctx.closePath();
+  ctx.fillStyle = brassRadial(c0[0],c0[1],r*zoom*c0[3]);
+  ctx.fill('evenodd');
+  ctx.shadowColor='transparent';
+  ctx.strokeStyle='#4a3819'; ctx.lineWidth=1;
+  pathPts(pr,true); ctx.stroke();
+  pathPts(inner,true); ctx.stroke();
+  /* hub */
+  var hp = circlePts(x0,y0,z,Math.max(2.6,r*0.13),20);
+  pathPts(hp,true); ctx.fillStyle='#3b2f1c'; ctx.fill();
+  ctx.strokeStyle='#8a6a38'; ctx.stroke();
+  /* spokes */
+  var nsp = r>70?5:(r>26?4:3);
+  ctx.strokeStyle='rgba(138,106,56,0.9)'; ctx.lineWidth=Math.max(1.4, r*0.04);
+  for (i=0;i<nsp;i++){
+    var a2 = ang + i*Math.PI*2/nsp;
+    var p1=project(x0+(r*0.14)*Math.cos(a2), y0+(r*0.14)*Math.sin(a2), z);
+    var p2=project(x0+(ri-0.6)*Math.cos(a2), y0+(ri-0.6)*Math.sin(a2), z);
+    ctx.beginPath(); ctx.moveTo(p1[0],p1[1]); ctx.lineTo(p2[0],p2[1]); ctx.stroke();
+  }
+  /* engraved tooth count on the rim band — dark cut with ivory highlight */
+  if (opts.label && zoom>0.55 && r>30){
+    var lm = project(x0, y0 + (r - th*0.85), z);
+    var fs = Math.round(10.5*lm[3]*zoom);
+    ctx.font = 'italic '+fs+'px Georgia, serif';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillStyle='rgba(244,232,200,0.35)';
+    ctx.fillText(String(teeth), lm[0]+0.8, lm[1]+0.9);
+    ctx.fillStyle='rgba(30,20,8,0.92)';
+    ctx.fillText(String(teeth), lm[0], lm[1]);
+  }
+  ctx.restore();
+}
+function drawSawWheel(x0,y0,z,r,teeth,ang){
+  var pts=[], step=Math.PI*2/teeth;
+  for (var i=0;i<teeth;i++){
+    var a=ang+i*step;
+    pts.push([a, r],[a+step*0.82, r*0.80]);
+  }
+  var pr=[];
+  for (i=0;i<pts.length;i++) pr.push(project(x0+pts[i][1]*Math.cos(pts[i][0]), y0+pts[i][1]*Math.sin(pts[i][0]), z));
+  var c0=project(x0,y0,z);
+  ctx.save();
+  pathPts(pr,true);
+  ctx.fillStyle=brassRadial(c0[0],c0[1],r*zoom*c0[3]);
+  ctx.fill(); ctx.strokeStyle='#4a3819'; ctx.lineWidth=1; ctx.stroke();
+  var rp=circlePts(x0,y0,z,r*0.66,32); pathPts(rp,true);
+  ctx.fillStyle='#241f18'; ctx.fill();
+  ctx.strokeStyle='rgba(122,96,52,0.6)'; ctx.stroke();
+  var hp=circlePts(x0,y0,z,r*0.18,16); pathPts(hp,true);
+  ctx.fillStyle='#8a6a38'; ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+function disc(x0,y0,z,r,fill,stroke,lw){
+  var p = circlePts(x0,y0,z,r,Math.max(24,Math.min(72,Math.round(r*0.9))));
+  pathPts(p,true);
+  if (fill){ ctx.fillStyle=fill; ctx.fill(); }
+  if (stroke){ ctx.strokeStyle=stroke; ctx.lineWidth=lw||1; ctx.stroke(); }
+}
+
+/* ---- scene layers ---- */
+function drawVelvet(){
+  var g = ctx.createRadialGradient(cx, H*0.30, Math.min(W,H)*0.05, cx, H*0.5, Math.max(W,H)*0.78);
+  g.addColorStop(0,'#1c4529'); g.addColorStop(0.42,'#123018'); g.addColorStop(1,'#060f07');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  if (noiseTile){ ctx.globalAlpha=0.5; ctx.fillStyle=noiseTile; ctx.fillRect(0,0,W,H); ctx.globalAlpha=1; }
+  var v = ctx.createRadialGradient(cx, cy, Math.min(W,H)*0.30, cx, cy, Math.max(W,H)*0.72);
+  v.addColorStop(0,'rgba(0,0,0,0)'); v.addColorStop(1,'rgba(0,0,0,0.42)');
+  ctx.fillStyle=v; ctx.fillRect(0,0,W,H);
+}
+function drawFloorShadow(){
+  var c=project(0,0,-196);
+  ctx.save();
+  ctx.shadowColor='rgba(0,0,0,0.55)'; ctx.shadowBlur=42;
+  disc(0,0,-196,150,'rgba(2,6,2,0.55)');
+  ctx.restore();
+}
+function drawPedestal(){
+  /* column */
+  var pTop=project(0,0,-14), pBot=project(0,0,-108);
+  ctx.save();
+  var lw = Math.max(4, 19*zoom*pTop[3]);
+  var g = ctx.createLinearGradient(pTop[0]-lw/2,0,pTop[0]+lw/2,0);
+  g.addColorStop(0,'#1d1c1a'); g.addColorStop(0.42,'#4a4640'); g.addColorStop(0.62,'#2c2a27'); g.addColorStop(1,'#141311');
+  ctx.strokeStyle=g; ctx.lineWidth=lw; ctx.lineCap='butt';
+  ctx.beginPath(); ctx.moveTo(pTop[0],pTop[1]); ctx.lineTo(pBot[0],pBot[1]); ctx.stroke();
+  /* engine-turned rings on the column */
+  ctx.strokeStyle='rgba(160,120,60,0.30)'; ctx.lineWidth=1;
+  for (var z=-26; z>-104; z-=13){
+    var q = project(0,0,z);
+    ctx.beginPath(); ctx.moveTo(q[0]-lw*0.52,q[1]); ctx.lineTo(q[0]+lw*0.52,q[1]); ctx.stroke();
+  }
+  ctx.restore();
+  /* plinth: stacked discs (top to bottom) */
+  disc(0,0,-108,74,'#2e2b26','#57503f',1);
+  disc(0,0,-116,86,'#282521','#4c463a',1);
+  disc(0,0,-130,98,'#221f1c','#453f34',1);
+  disc(0,0,-146,110,'#1c1a17','#3c372e',1);
+  var e = project(0,0,-146);
+  ctx.save();
+  ctx.strokeStyle='rgba(201,162,94,0.35)'; ctx.lineWidth=1;
+  ctx.beginPath();
+  var er = 110*zoom*e[3];
+  ctx.ellipse(e[0], e[1]+6*zoom, er, er*Math.max(0.10,Math.sin(elev)*0.9), 0, 0, Math.PI*2);
+  ctx.stroke();
+  ctx.restore();
+}
+function drawEscape(S){
+  var escAng = Math.floor(S*2) * (Math.PI*2/ESC_T);         /* one tooth per half swing */
+  drawSawWheel(EX,EY,-94,26,ESC_T,escAng);
+  /* anchor (clock) rocking with the pendulum; pallets engage the wheel on the near rim */
+  var rock = 0.10*Math.sin(2*Math.PI*S/PEN_T + Math.PI/2);
+  var zz=-88, base = -Math.PI/2;
+  ctx.save();
+  ctx.strokeStyle='#e6bd76'; ctx.lineWidth=5; ctx.lineCap='round';
+  var armA = base - 0.40 + rock, armB = base + 0.40 + rock;
+  /* anchor arms down to the pallets */
+  var p1 = project(EX,EY,zz);
+  var t1 = project(EX+29*Math.cos(armA),EY+29*Math.sin(armA),zz);
+  var t2 = project(EX+29*Math.cos(armB),EY+29*Math.sin(armB),zz);
+  ctx.beginPath(); ctx.moveTo(p1[0],p1[1]); ctx.lineTo(t1[0],t1[1]); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(p1[0],p1[1]); ctx.lineTo(t2[0],t2[1]); ctx.stroke();
+  /* crown: thick curved bridge joining the pallet heads across the wheel */
+  var ac=[];
+  for (var ta=armA; ta<=armB; ta+=0.08) ac.push(project(EX+33*Math.cos(ta),EY+33*Math.sin(ta),zz));
+  ctx.strokeStyle='#e8c281'; ctx.lineWidth=6.5;
+  ctx.beginPath(); ctx.moveTo(ac[0][0],ac[0][1]);
+  for (var ai=1;ai<ac.length;ai++) ctx.lineTo(ac[ai][0],ac[ai][1]);
+  ctx.stroke();
+  /* pallet jewels entering the teeth */
+  var j1 = project(EX+30*Math.cos(armA-0.10),EY+30*Math.sin(armA-0.10),zz);
+  var j2 = project(EX+30*Math.cos(armB+0.10),EY+30*Math.sin(armB+0.10),zz);
+  ctx.fillStyle='#f4ddab';
+  ctx.beginPath(); ctx.arc(j1[0],j1[1],2.6*zoom*j1[3],0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(j2[0],j2[1],2.6*zoom*j2[3],0,Math.PI*2); ctx.fill();
+  var pcj = project(EX,EY,zz);
+  ctx.strokeStyle='#b58c4e'; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.moveTo(p1[0],p1[1]);
+  ctx.lineTo(pcj[0]+22*zoom*pcj[3], pcj[1]+6*zoom); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(p1[0],p1[1]);
+  ctx.lineTo(pcj[0]-22*zoom*pcj[3], pcj[1]+6*zoom); ctx.stroke();
+  var pc = project(EX,EY,zz);
+  ctx.fillStyle='#3b2f1c'; ctx.strokeStyle='#c9a25e'; ctx.lineWidth=1.4;
+  ctx.beginPath(); ctx.arc(pc[0],pc[1],5*zoom*pc[3],0,Math.PI*2); ctx.fill(); ctx.stroke();
+  /* bracket from the column */
+  var q1=project(0,0,-100), q2=project(EX,EY,-100);
+  ctx.strokeStyle='#46423a'; ctx.lineWidth=5;
+  ctx.beginPath(); ctx.moveTo(q1[0],q1[1]); ctx.lineTo(q2[0],q2[1]); ctx.stroke();
+  ctx.restore();
+  /* pendulum — same clock */
+  var th = 0.15*Math.sin(2*Math.PI*S/PEN_T);
+  var piv = project(EX,EY,-84);
+  var L=104, bx=EX+L*Math.sin(th), bz=-84-L*Math.cos(th);
+  var pb = project(bx,EY,bz);
+  ctx.save();
+  ctx.strokeStyle='#9b9689'; ctx.lineWidth=1.8;
+  ctx.beginPath(); ctx.moveTo(piv[0],piv[1]); ctx.lineTo(pb[0],pb[1]); ctx.stroke();
+  ctx.shadowColor='rgba(0,0,0,0.5)'; ctx.shadowBlur=10; ctx.shadowOffsetY=5;
+  var br = 9.5*zoom*pb[3];
+  var g = ctx.createRadialGradient(pb[0]-br*0.4,pb[1]-br*0.45,br*0.15,pb[0],pb[1],br);
+  g.addColorStop(0,BRASS0); g.addColorStop(0.55,BRASS1); g.addColorStop(1,'#6e5326');
+  ctx.fillStyle=g;
+  ctx.beginPath(); ctx.arc(pb[0],pb[1],br,0,Math.PI*2); ctx.fill();
+  ctx.shadowColor='transparent';
+  ctx.strokeStyle='#4a3819'; ctx.beginPath(); ctx.arc(pb[0],pb[1],br,0,Math.PI*2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(pb[0],pb[1],br*0.55,0,Math.PI*2); ctx.strokeStyle='rgba(74,56,25,.6)'; ctx.stroke();
+  ctx.restore();
+}
+function drawGearTrain(S){
+  /* mainspring barrel, drive pinion, idler — then the planet arbor wheels,
+     stacked low (fast, small) to high (slow, large); ratios equal the periods.
+     Train wheels share module 0.9 and mesh at centre distance = sum of radii. */
+  drawGear(10.1,-56.9,-102,16.2,BARREL_T, 2*Math.PI*S/120, {shadow:true, label:false});
+  drawGear(-8.1,-71.4,-99,7.2,16, -2*Math.PI*S/53.33, {});
+  /* common arbor through the wheel stack */
+  var a1p=project(0,0,-2), a2p=project(0,0,-58);
+  ctx.save();
+  ctx.strokeStyle='#57503f'; ctx.lineWidth=Math.max(1.5,3.4*zoom);
+  ctx.beginPath(); ctx.moveTo(a1p[0],a1p[1]); ctx.lineTo(a2p[0],a2p[1]); ctx.stroke();
+  ctx.restore();
+  for (var i=BODIES_ORDER.length-1;i>=0;i--){
+    var b=BODIES_ORDER[i];
+    drawGear(0,0,b.gz,b.gr,b.teeth, b.w*S + phase0(b), {shadow:true, label:true});
+  }
+}
+function phase0(b){
+  return 2*Math.PI*(anchor/b.P + b.i*0.317);
+}
+function drawPlate(){
+  ctx.save();
+  ctx.globalAlpha = cutaway ? 0.24 : 1;
+  var e = project(0,0,0);
+  ctx.shadowColor='rgba(0,0,0,0.45)'; ctx.shadowBlur=26; ctx.shadowOffsetY=10;
+  var g = ctx.createRadialGradient(e[0]-40,e[1]-30,20, e[0],e[1], PLATE_R*zoom*1.05);
+  g.addColorStop(0,'#f6efdd'); g.addColorStop(0.62,'#ece1c4'); g.addColorStop(1,'#cfc09c');
+  disc(0,0,0,PLATE_R,g,'#8d7a52',1.4);
+  ctx.shadowColor='transparent';
+  /* hairline engravings */
+  [208,198,30].forEach(function(r){ disc(0,0,0.4,r,null,'rgba(92,78,50,0.5)',0.7); });
+  /* 60 minute ticks + roman hour numerals */
+  var ROM=['XII','I','II','III','IIII','V','VI','VII','VIII','IX','X','XI'];
+  for (var i=0;i<60;i++){
+    var a=i*Math.PI/30, r1=(i%5===0)?199:204, r2=208;
+    var p1=project(r1*Math.cos(a),r1*Math.sin(a),0.5), p2=project(r2*Math.cos(a),r2*Math.sin(a),0.5);
+    ctx.strokeStyle= i%5===0 ? 'rgba(60,48,28,0.85)':'rgba(90,76,50,0.55)';
+    ctx.lineWidth= i%5===0 ? 1.4:0.8;
+    ctx.beginPath(); ctx.moveTo(p1[0],p1[1]); ctx.lineTo(p2[0],p2[1]); ctx.stroke();
+  }
+  if (zoom>0.62){
+    ctx.fillStyle='rgba(74,60,34,0.8)';
+    ctx.font=Math.round(12.5*zoom)+'px Georgia, serif';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    for (i=0;i<12;i++){
+      var a2=i*Math.PI/6;
+      var q=project(185*Math.sin(a2),185*Math.cos(a2),0.5);
+      ctx.fillText(ROM[i], q[0], q[1]);
+    }
+  }
+  ctx.restore();
+}
+function updatePositions(S){
+  for (var i=0;i<BODIES.length;i++){
+    var b=BODIES[i], a=b.w*S+phase0(b);
+    b.ang=a; b.x=b.R*Math.cos(a); b.y=b.R*Math.sin(a);
+    var p=project(b.x,b.y,7); b.D=p[2]; b.sx=p[0]; b.sy=p[1]; b.hr=b.size*zoom*p[3];
+  }
+}
+function drawRingsAndArms(S){
+  for (var i=0;i<BODIES.length;i++){
+    var b=BODIES[i];
+    var p = circlePts(0,0,2,b.R,Math.max(48,Math.round(b.R*0.8)));
+    pathPts(p,true);
+    ctx.strokeStyle='rgba(201,162,94,0.5)'; ctx.lineWidth=1.1;
+    ctx.stroke();
+  }
+  /* arms sorted far-first */
+  var order = BODIES.slice().sort(function(a,c){ return c.D - a.D; });
+  BODIES = order;
+  for (i=0;i<order.length;i++){
+    var q=order[i];
+    var pc=project(0,0,6), pp=project(q.x,q.y,6);
+    ctx.strokeStyle='rgba(201,162,94,0.75)'; ctx.lineWidth=2.1;
+    ctx.beginPath(); ctx.moveTo(pc[0],pc[1]); ctx.lineTo(pp[0],pp[1]); ctx.stroke();
+    ctx.strokeStyle='rgba(84,64,30,0.6)'; ctx.lineWidth=0.8;
+    ctx.beginPath(); ctx.moveTo(pc[0],pc[1]); ctx.lineTo(pp[0],pp[1]); ctx.stroke();
+  }
+}
+function drawBodies(S){
+  var hits=[], order=BODIES;
+  for (var i=0;i<order.length;i++){
+    var b=order[i];
+    var a = b.w*S + phase0(b);
+    var p=project(b.x,b.y,7); b.sx=p[0]; b.sy=p[1];
+    var r=Math.max(2.4, b.size*zoom*p[3]);
+    /* planet shadow side away from sun */
+    var su=project(0,0,7);
+    var dx=su[0]-p[0], dy=su[1]-p[1], dl=Math.hypot(dx,dy)||1;
+    ctx.save();
+    ctx.shadowColor='rgba(0,0,0,0.45)'; ctx.shadowBlur=8; ctx.shadowOffsetY=3;
+    var g=ctx.createRadialGradient(p[0]+dx/dl*r*0.4, p[1]+dy/dl*r*0.4, r*0.15, p[0], p[1], r);
+    g.addColorStop(0,b.col); g.addColorStop(0.72,b.dark); g.addColorStop(1,'#141208');
+    ctx.fillStyle=g;
+    ctx.beginPath(); ctx.arc(p[0],p[1],r,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle='rgba(30,22,10,0.55)'; ctx.lineWidth=0.7;
+    ctx.beginPath(); ctx.arc(p[0],p[1],r,0,Math.PI*2); ctx.stroke();
+    if (b.ring){
+      var rp=circlePts(b.x,b.y,7,b.size*1.9,28);
+      pathPts(rp,true);
+      ctx.strokeStyle='rgba(214,190,130,0.65)'; ctx.lineWidth=1.5; ctx.stroke();
+    }
+    if (b.name==='Earth'){
+      var ma = MOON.w*S + 2*Math.PI*(anchor/MOON.P);
+      var mx=b.x+MOON.r*Math.cos(ma), my=b.y+MOON.r*Math.sin(ma);
+      var mp=project(mx,my,9), mr=Math.max(1.6, MOON.size*zoom*mp[3]);
+      var g2=ctx.createRadialGradient(mp[0]-mr*0.3,mp[1]-mr*0.3,mr*0.1,mp[0],mp[1],mr);
+      g2.addColorStop(0,MOON.col); g2.addColorStop(1,MOON.dark);
+      ctx.fillStyle=g2;
+      ctx.beginPath(); ctx.arc(mp[0],mp[1],mr,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle='rgba(201,162,94,0.65)'; ctx.lineWidth=0.9;
+      var mo=circlePts(b.x,b.y,8,MOON.r,36); pathPts(mo,true); ctx.stroke();
+      hits.push({name:'Moon', sx:mp[0], sy:mp[1], r:mr, period:MOON.period, note:'of the Earth'});
+    }
+    hits.push({name:b.name, sx:p[0], sy:p[1], r:r, period:b.period, teeth:b.teeth});
+  }
+  drawBodies.hits = hits;
+  return hits;
+}
+function drawSun(){
+  var p=project(0,0,9), r=SUN.size*zoom*p[3];
+  ctx.save();
+  ctx.shadowColor='rgba(214,164,74,0.55)'; ctx.shadowBlur=26;
+  var g=ctx.createRadialGradient(p[0]-r*0.3,p[1]-r*0.35,r*0.1,p[0],p[1],r);
+  g.addColorStop(0,'#f8e3ac'); g.addColorStop(0.55,'#d9a955'); g.addColorStop(1,'#8a6226');
+  ctx.fillStyle=g;
+  ctx.beginPath(); ctx.arc(p[0],p[1],r,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle='#5c411c'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.arc(p[0],p[1],r,0,Math.PI*2); ctx.stroke();
+  /* engraved ray crown */
+  ctx.strokeStyle='rgba(190,140,60,0.6)'; ctx.lineWidth=1;
+  for (var i=0;i<16;i++){
+    var a=i*Math.PI/8;
+    ctx.beginPath();
+    ctx.moveTo(p[0]+Math.cos(a)*r*1.12, p[1]+Math.sin(a)*r*1.12);
+    ctx.lineTo(p[0]+Math.cos(a)*r*(i%2?1.30:1.42), p[1]+Math.sin(a)*r*(i%2?1.30:1.42));
+    ctx.stroke();
+  }
+  ctx.beginPath(); ctx.arc(p[0],p[1],r*0.42,0,Math.PI*2);
+  ctx.strokeStyle='rgba(90,62,26,0.6)'; ctx.stroke();
+}
+function drawClock(S){
+  /* clock dial inset in the plinth front, just below the plate rim — it keeps the wall time */
+  var z=-121, ox=0, oy=-44, dr=30;
+  var c=project(ox,oy,z);
+  disc(ox,oy,z,dr,'#e8ddc2','#7d6a45',1);
+  disc(ox,oy,z+0.3,dr*0.82,null,'rgba(92,78,50,0.5)',0.6);
+  for (var i=0;i<12;i++){
+    var a=i*Math.PI/6, r1=dr*0.82, r2=dr*0.94;
+    var p1=project(ox+r1*Math.cos(a),oy+r1*Math.sin(a),z+0.3), p2=project(ox+r2*Math.cos(a),oy+r2*Math.sin(a),z+0.3);
+    ctx.strokeStyle='rgba(56,44,24,0.8)'; ctx.lineWidth=(i%3===0)?1.4:0.7;
+    ctx.beginPath(); ctx.moveTo(p1[0],p1[1]); ctx.lineTo(p2[0],p2[1]); ctx.stroke();
+  }
+  var d = new Date(epochMs + S*1000);
+  var sec = d.getSeconds(), min = d.getMinutes()+sec/60, hr = (d.getHours()%12)+min/60;
+  function hand(angDeg,len,wid,col){
+    var a=(angDeg-90)*Math.PI/180;
+    var p0=project(ox,oy,z+1.2), p1=project(ox+len*Math.cos(a),oy+len*Math.sin(a),z+1.2);
+    ctx.strokeStyle=col; ctx.lineWidth=wid; ctx.lineCap='round';
+    ctx.beginPath(); ctx.moveTo(p0[0],p0[1]); ctx.lineTo(p1[0],p1[1]); ctx.stroke();
+  }
+  hand(hr*30, dr*0.50, 2.2, '#241c10');
+  hand(min*6, dr*0.74, 1.5, '#241c10');
+  hand(sec*6, dr*0.80, 0.8, '#7c2f1f');
+  var hp=project(ox,oy,z+1.4);
+  ctx.fillStyle='#4a3819';
+  ctx.beginPath(); ctx.arc(hp[0],hp[1],1.8*zoom*hp[3],0,Math.PI*2); ctx.fill();
+}
+
+/* ---- hover / tooltip ---- */
+var lastHits=[], hovered=null, pinned=null, tipXY=null;
+function hitTest(mx,my){
+  var best=null, bd=1e9;
+  for (var i=0;i<lastHits.length;i++){
+    var h=lastHits[i], d=Math.hypot(mx-h.sx,my-h.sy);
+    if (d < Math.max(h.r+7,13) && d<bd){ bd=d; best=h; }
+  }
+  return best;
+}
+function showTip(h){
+  if (!h){ tip.hidden=true; hovered=null; return; }
+  hovered=h;
+  tip.hidden=false;
+  tip.innerHTML='<b>'+h.name+'</b><i>Orbital period &mdash; '+h.period+'</i>'+
+    (h.teeth?'<br>wheel cut: '+h.teeth+' teeth':'')+
+    (h.note?'<br><i>'+h.note+'</i>':'');
+  var xy = tipXY || lastHitsMouse;
+  var tx=Math.min(W-240, xy[0]+16), ty=Math.max(10, xy[1]-14);
+  tip.style.left=tx+'px'; tip.style.top=ty+'px';
+}
+
+/* ---- main render ---- */
+var frameLog=[];
+function render(){
+  var t0=performance.now();
+  cosY=Math.cos(yaw); sinY=Math.sin(yaw); cosE=Math.cos(elev); sinE=Math.sin(elev);
+  var S = anchor + sim;
+  ctx.clearRect(0,0,W,H);
+  drawVelvet();
+  drawFloorShadow();
+  drawPedestal();
+  drawEscape(S);
+  drawPlate();
+  if (cutaway) drawGearTrain(S);
+  drawClock(S);
+  updatePositions(S);
+  drawRingsAndArms(S);
+  drawBodies(S);
+  drawSun();
+  lastHits = drawBodies.hits || lastHits;
+  if (hovered && !dragging){
+    var again=hitTest(lastHitsMouse[0],lastHitsMouse[1]);
+    showTip(again||hovered);
+  }
+  var dtf=performance.now()-t0;
+  frameLog.push(dtf); if (frameLog.length>90) frameLog.shift();
+}
+
+/* ---- HUD date line ---- */
+var lastHud=0;
+function updateHud(now){
+  if (now-lastHud<250) return;
+  lastHud=now;
+  var d=new Date(epochMs+sim*1000);
+  dateLine.textContent =
+    d.toLocaleDateString('en-GB',{weekday:'long',year:'numeric',month:'long',day:'numeric'})+
+    ' · '+d.toLocaleTimeString('en-GB');
+}
+
+/* ---- main loop (pauses while hidden) ---- */
+var rafId=null, lastT=0;
+function loop(now){
+  if (hidden){ rafId=null; return; }
+  var dt=Math.min(0.1,(now-lastT)/1000); lastT=now;
+  if (running) sim += dt*speed;
+  render();
+  updateHud(now);
+  rafId=requestAnimationFrame(loop);
+}
+function wake(){
+  if (rafId==null && !hidden){ lastT=performance.now(); rafId=requestAnimationFrame(loop); }
+}
+document.addEventListener('visibilitychange',function(){
+  hidden = document.hidden;
+  if (!hidden) wake();
+});
+
+/* ---- interactions: drag rotate, wheel zoom, pinch ---- */
+var pointers=new Map(), dragging=false, movedFar=false, lastHitsMouse=[0,0];
+cvs.addEventListener('pointerdown',function(e){
+  try { cvs.setPointerCapture(e.pointerId); } catch(_) {}
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY});
+  if (pointers.size===1){ dragging=true; movedFar=false; cvs.classList.add('dragging'); }
+});
+cvs.addEventListener('pointermove',function(e){
+  var rect=cvs.getBoundingClientRect();
+  lastHitsMouse=[e.clientX-rect.left, e.clientY-rect.top];
+  if (pointers.has(e.pointerId)){
+    var prev=pointers.get(e.pointerId);
+    if (pointers.size===1){
+      var dx=e.clientX-prev.x, dy=e.clientY-prev.y;
+      if (Math.hypot(e.clientX-prev.x0, e.clientY-prev.y0)>6) movedFar=true;
+      yaw += dx*0.008;
+      elev = Math.min(85*Math.PI/180, Math.max(5*Math.PI/180, elev + dy*0.006));
+      pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    } else if (pointers.size===2){
+      var ids=[...pointers.keys()], a=pointers.get(ids[0]), b=pointers.get(ids[1]);
+      var d0=Math.hypot(a.x-b.x,a.y-b.y);
+      if (e.pointerId===ids[0]) pointers.set(ids[0],{x:e.clientX,y:e.clientY});
+      else pointers.set(ids[1],{x:e.clientX,y:e.clientY});
+      a=pointers.get(ids[0]); b=pointers.get(ids[1]);
+      var d1=Math.hypot(a.x-b.x,a.y-b.y);
+      if (d0>10) setZoom(zoom*d1/d0);
+    }
+  } else if (e.pointerType==='mouse'){
+    tipXY=[lastHitsMouse[0], lastHitsMouse[1]];
+    showTip(hitTest(lastHitsMouse[0],lastHitsMouse[1]));
+  }
+});
+function endPointer(e){
+  var wasTap = pointers.has(e.pointerId) && !movedFar;
+  pointers.delete(e.pointerId);
+  if (pointers.size===0){ dragging=false; cvs.classList.remove('dragging'); }
+  if (wasTap && e.pointerType!=='mouse'){
+    var rect=cvs.getBoundingClientRect();
+    lastHitsMouse=[e.clientX-rect.left,e.clientY-rect.top];
+    tipXY=lastHitsMouse.slice();
+    var h=hitTest(lastHitsMouse[0],lastHitsMouse[1]);
+    showTip(h);
+  }
+}
+cvs.addEventListener('pointerup',endPointer);
+cvs.addEventListener('pointercancel',endPointer);
+function setZoom(z){ zoom=Math.min(3.4, Math.max(0.45, z)); userZoomed=true; }
+cvs.addEventListener('wheel',function(e){
+  e.preventDefault();
+  setZoom(zoom*Math.exp(-e.deltaY*0.0013));
+},{passive:false});
+
+/* ---- keyboard ---- */
+window.addEventListener('keydown',function(e){
+  if (e.target && (e.target.tagName==='INPUT'||e.target.tagName==='BUTTON')) {
+    if (e.key!=='Escape') return;
+  }
+  var k=e.key;
+  if (k===' '){ e.preventDefault(); setRunning(!running); }
+  else if (k==='r'||k==='R'){ e.preventDefault(); doReset(); }
+  else if (k==='c'||k==='C'){ e.preventDefault(); setCutaway(!cutaway); }
+  else if (k==='ArrowLeft'){ e.preventDefault(); yaw-=0.09; }
+  else if (k==='ArrowRight'){ e.preventDefault(); yaw+=0.09; }
+  else if (k==='ArrowUp'){ e.preventDefault(); sp.value=Math.min(120,+sp.value+ (sp.value<10?1:5)); onSpeed(); }
+  else if (k==='ArrowDown'){ e.preventDefault(); sp.value=Math.max(1,+sp.value-(sp.value<=10?1:5)); onSpeed(); }
+  else if (k==='+'||k==='='){ e.preventDefault(); setZoom(zoom*1.12); }
+  else if (k==='-'||k==='_'){ e.preventDefault(); setZoom(zoom/1.12); }
+});
+
+/* ---- controls ---- */
+function setRunning(v){
+  running=v; syncPlayBtn();
+}
+function syncPlayBtn(){
+  bPlay.textContent = running?'Pause':'Run';
+  bPlay.setAttribute('aria-pressed', running?'true':'false');
+  if (running) notice.hidden=true;
+}
+function setCutaway(v){
+  cutaway=v;
+  bCut.setAttribute('aria-pressed', v?'true':'false');
+  mech.hidden=!v; mech.setAttribute('aria-hidden', v?'false':'true');
+}
+function onSpeed(){
+  speed=+sp.value;
+  spo.textContent='×'+speed;
+}
+function doReset(){
+  epochMs=Date.now(); setAnchorNow(); sim=0;
+  spo.textContent='reset';
+  setTimeout(function(){ onSpeed(); },450);
+}
+bCut.addEventListener('click',function(){ setCutaway(!cutaway); });
+bPlay.addEventListener('click',function(){ setRunning(!running); });
+bReset.addEventListener('click',doReset);
+sp.addEventListener('input',onSpeed);
+
+/* ---- debug surface for automated verification ---- */
+window.__dbg = {
+  errors:function(){ return errors; },
+  frameMax:function(){ return frameLog.length?Math.max.apply(null,frameLog):-1; },
+  frameAvg:function(){ if(!frameLog.length)return -1; var s=0;for(var i=0;i<frameLog.length;i++)s+=frameLog[i];return s/frameLog.length; },
+  planets:function(){
+    var S=anchor+sim, out={S:S};
+    for (var i=0;i<BODIES.length;i++){
+      var b=BODIES[i], a=b.w*S+phase0(b);
+      var p=project(b.R*Math.cos(a), b.R*Math.sin(a), 7);
+      out[b.name]=[Math.round(p[0]*100)/100, Math.round(p[1]*100)/100];
+    }
+    var eb=BODIES.filter(function(q){return q.name==='Earth';})[0];
+    var ma = MOON.w*S + 2*Math.PI*(anchor/MOON.P);
+    var mp = project(eb.R*Math.cos(eb.ang)+MOON.r*Math.cos(ma), eb.R*Math.sin(eb.ang)+MOON.r*Math.sin(ma), 9);
+    out.Moon=[Math.round(mp[0]*100)/100, Math.round(mp[1]*100)/100];
+    return out;
+  },
+  expect5s:function(){ /* analytic motion check: screen arc after +5 s at 1x */
+    var out={};
+    for (var i=0;i<BODIES.length;i++){
+      var b=BODIES[i];
+      out[b.name]=Math.round(b.w*5*b.R*zoom*100)/100;
+    }
+    return out;
+  },
+  state:function(){ return {sim:sim,speed:speed,running:running,cutaway:cutaway,zoom:zoom,elev:elev,yaw:yaw}; },
+  setZoom:setZoom
+};
+
+wake();
+})();
+</script>
+</body>
+</html>

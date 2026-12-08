@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Soreka Rock Light — a living cutaway</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;background:#04060b;overflow:hidden}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  #cv{image-rendering:pixelated;image-rendering:-moz-crisp-edges;image-rendering:crisp-edges;background:#000}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="cv" width="480" height="270"></canvas></div>
+<script>
+"use strict";
+/* ============================================================
+   SOREKA ROCK LIGHT — animated pixel-art cutaway of a 19th-c.
+   lighthouse. Single file, no network requests, everything
+   procedural. Scene state is a pure function of simulated
+   time T (seconds since midnight, 0..86400), so any moment
+   can be sought to and is fully consistent.
+   ============================================================ */
+window.__errors = [];
+window.addEventListener('error', function(e){ window.__errors.push(String(e.message||e.error)); });
+
+var W=480, H=270, HZ=146;            // internal buffer size, horizon row
+var DAY=86400, RATE=DAY/180;         // 24 h in ~180 real seconds at speed 1
+var cv=document.getElementById('cv'), ctx=cv.getContext('2d',{alpha:false});
+ctx.imageSmoothingEnabled=false;
+
+/* ---------- math / deterministic noise ---------- */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function hashi(n){n=(n^61)^(n>>>16)|0;n=n+(n<<3)|0;n^=n>>>4;n=Math.imul(n,0x27d4eb2d);n^=n>>>15;return (n>>>0)/4294967296;}
+function clamp(v,a,b){return v<a?a:(v>b?b:v);}
+function lerp(a,b,u){return a+(b-a)*u;}
+function smooth(u){u=clamp(u,0,1);return u*u*(3-2*u);}
+var TAU2=Math.PI*2;
+function fmtTime(t){var h=Math.floor(t/3600)%24,m=Math.floor(t/60)%60;return (h<10?'0':'')+h+':'+(m<10?'0':'')+m;}
+function sgn(x){return x<0?-1:1;}
+
+/* ---------- palette: small, deliberate ---------- */
+var C={
+  void:'#04060b',
+  // stone / masonry
+  stoneDk:'#3c3831', stoneMn:'#5b5448', stoneLt:'#7d7261', stoneCut:'#9a8d77', stoneHi:'#b9ab92',
+  mortar:'#4a443b',
+  // wood / rope
+  woodDk:'#33241a', woodMn:'#57402c', woodLt:'#7c5c3c', rope:'#a08a5e',
+  // brass / iron
+  brassDk:'#6d5314', brassMn:'#a8842e', brassLt:'#d9bc55', ironDk:'#2c2f36', ironMn:'#464b55', ironLt:'#6a707c',
+  // copper (patinated dome)
+  copDk:'#27473e', copMn:'#3c6c5b', copLt:'#5f9479', copHi:'#84b295',
+  // fire & warm light
+  fireDk:'#7e2f12', fireMn:'#d3641d', fireLt:'#f2a53a', warmDeep:'#5b3c1c', warmMn:'#a8722f',
+  warmLt:'#d99a3f', warmHi:'#f7d483', glowHi:'#fdf1c0',
+  // keeper
+  skin:'#d9a877', coat:'#2b3a55', coatLt:'#3e5375', cap:'#8d2f2c', boot:'#1c2128',
+  // foam / misc
+  foamLt:'#e8f1f2', foamMn:'#b8d2d8', smokeLt:'#7d8390', smokeMn:'#565b68',
+  paper:'#d8d2bd', ink:'#2a2620', glass:'#9ec3cc'
+};
+var SKY={ // zenith, mid, horizon bands for key phases of the day
+  night:  ['#05070d','#0a0f1c','#121a2c'],
+  dawn:   ['#181430','#5a3350','#c96f43'],
+  day:    ['#3f74a8','#6d9dc0','#a9c8d8'],
+  dusk:   ['#1b1338','#63354e','#d07238']
+};
+var SEA={
+  night:  ['#0a1420','#10202f','#182f42','#21415a'],
+  dawn:   ['#173047','#22455c','#31607a','#47809a'],
+  day:    ['#20596f','#2d7690','#3f93a8','#5cb3bf'],
+  dusk:   ['#152a42','#1f3c58','#2e546f','#446f88']
+};
+var STAR={night:'#cdd7e4',dim:'#7c8899'};
+
+/* ---------- 5x7 pixel font (bitmap, defined in-file) ---------- */
+var GLY={
+ 'A':'01110 10001 10001 11111 10001 10001 10001','B':'11110 10001 10001 11110 10001 10001 11110',
+ 'C':'01111 10000 10000 10000 10000 10000 01111','D':'11110 10001 10001 10001 10001 10001 11110',
+ 'E':'11111 10000 10000 11110 10000 10000 11111','F':'11111 10000 10000 11110 10000 10000 10000',
+ 'G':'01111 10000 10000 10111 10001 10001 01110','H':'10001 10001 10001 11111 10001 10001 10001',
+ 'I':'01110 00100 00100 00100 00100 00100 01110','J':'00111 00010 00010 00010 00010 10010 01100',
+ 'K':'10001 10010 10100 11000 10100 10010 10001','L':'10000 10000 10000 10000 10000 10000 11111',
+ 'M':'10001 11011 10101 10101 10001 10001 10001','N':'10001 11001 11001 10101 10011 10011 10001',
+ 'O':'01110 10001 10001 10001 10001 10001 01110','P':'11110 10001 10001 11110 10000 10000 10000',
+ 'Q':'01110 10001 10001 10001 10101 10010 01101','R':'11110 10001 10001 11110 10100 10010 10001',
+ 'S':'01111 10000 10000 01110 00001 00001 11110','T':'11111 00100 00100 00100 00100 00100 00100',
+ 'U':'10001 10001 10001 10001 10001 10001 01110','V':'10001 10001 10001 10001 10001 01010 00100',
+ 'W':'10001 10001 10001 10101 10101 11011 01010','X':'10001 10001 01010 00100 01010 10001 10001',
+ 'Y':'10001 10001 01010 00100 00100 00100 00100','Z':'11111 00001 00010 00100 01000 10000 11111',
+ '0':'01110 10001 10011 10101 11001 10001 01110','1':'00100 01100 00100 00100 00100 00100 01110',
+ '2':'01110 10001 00001 00010 00100 01000 11111','3':'11111 00010 00100 00010 00001 10001 01110',
+ '4':'00010 00110 01010 10010 11111 00010 00010','5':'11111 10000 11110 00001 00001 10001 01110',
+ '6':'00110 01000 10000 11110 10001 10001 01110','7':'11111 00001 00010 00100 01000 01000 01000',
+ '8':'01110 10001 10001 01110 10001 10001 01110','9':'01110 10001 10001 01111 00001 00010 01100',
+ ' ':'00000 00000 00000 00000 00000 00000 00000','.':'00000 00000 00000 00000 00000 01100 01100',
+ ',':'00000 00000 00000 00000 01100 00100 01000',':':'00000 01100 01100 00000 01100 01100 00000',
+ '-':'00000 00000 00000 11111 00000 00000 00000','!':'01100 01100 01100 00000 01100 01100 00000',
+ '?':'01110 10001 00001 00110 00000 00100 00100','/':'00001 00010 00010 00100 01000 01000 10000',
+ '(': '00010 00100 01000 01000 01000 00100 00010',')':'01000 00100 00010 00010 00010 00100 01000',
+ 'x':'00000 10001 01010 00100 01010 10001 00000','+':'00000 00100 00100 11111 00100 00100 00000',
+ '%':'11001 11010 00010 00100 01011 01101 10011','&':'01100 10010 10100 01000 10101 10010 01101',
+ '>':'10000 01000 00100 00010 00100 01000 10000','<':'00001 00010 00100 01000 00100 00010 00001',
+ '=':'00000 00000 11111 00000 11111 00000 00000',"'":'00100 00100 00000 00000 00000 00000 00000',
+ '*':'00000 01010 00100 11111 00100 01010 00000','#':'01010 01010 11111 01010 11111 01010 01010'
+};
+var atlasCache={};
+function atlas(color){ // pre-render whole charset in one colour -> 1 drawImage per glyph
+  if(atlasCache[color])return atlasCache[color];
+  var keys=Object.keys(GLY), ac=document.createElement('canvas'), idx={};
+  ac.width=keys.length*6; ac.height=8;
+  var ax=ac.getContext('2d'); ax.fillStyle=color;
+  for(var i=0;i<keys.length;i++){
+    idx[keys[i]]=i;
+    var rows=GLY[keys[i]].split(' ');
+    for(var r=0;r<7;r++)for(var c2=0;c2<5;c2++)if(rows[r][c2]==='1')ax.fillRect(i*6+c2,r,1,1);
+  }
+  atlasCache[color]={c:ac,map:keys,idx:idx};
+  return atlasCache[color];
+}
+function text(s,x,y,color){
+  var at=atlas(color);
+  var idx=at.idx;
+  x=Math.round(x); y=Math.round(y);
+  for(var j=0;j<s.length;j++){
+    var ch=s[j];
+    var g=idx[ch]!==undefined?idx[ch]:idx[ch.toUpperCase()];
+    if(g===undefined){ g=idx['?']; }
+    ctx.drawImage(at.c,g*6,0,5,7,x+j*6,y,5,7);
+  }
+  return x+s.length*6;
+}
+function textW(s){return s.length*6-1;}
+
+/* ---------- Bayer dither tiles (no smooth alpha, no blur) ---------- */
+var BAY=[[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]];
+var patCache={};
+function pat(color,thr){ // fraction thr of pixels painted (0..1), snapped to 16 levels
+  thr=clamp(Math.round(thr*16)/16,0,1);
+  var k=color+'|'+thr; if(patCache[k])return patCache[k];
+  if(thr<=0){patCache[k]=null;return null;}
+  var pc=document.createElement('canvas'); pc.width=pc.height=4;
+  var px=pc.getContext('2d'); px.fillStyle=color;
+  for(var y=0;y<4;y++)for(var x=0;x<4;x++)if(BAY[x][y]<thr*16)px.fillRect(x,y,1,1);
+  var p=ctx.createPattern(pc,'repeat'); patCache[k]=p; return p;
+}
+function drect(x,y,w,h,color,thr){var p=pat(color,thr);if(!p)return;ctx.fillStyle=p;ctx.fillRect(x,y,w,h);}
+/* ---------- URL params: ?t=HH:MM  ?paused=1  ?seed=N ---------- */
+var prm=new URLSearchParams(location.search);
+var simT=DAY/2, seed=1847;
+(function(){
+  var tt=prm.get('t');
+  if(tt){var m=/^(\d{1,2}):(\d{1,2})/.exec(tt); if(m)simT=(+m[1]%24)*3600+(+m[2]%60)*60;}
+  if(prm.get('seed')){var s=parseInt(prm.get('seed'),10); if(isFinite(s))seed=s;}
+})();
+var SPEEDS=[0.25,0.5,1,2,4], spdIx=2, paused=(prm.get('paused')==='1');
+
+/* ---------- tower geometry (cutaway) ---------- */
+var TCX=250;                       // tower axis x
+function tw(y){ // half-width of outer wall at height y (taper)
+  var u=clamp((214-y)/(214-94),0,1); return lerp(39,29,u);
+}
+function wallL(y){return Math.round(TCX-tw(y));} function wallR(y){return Math.round(TCX+tw(y));}
+var F={ // interior floor top-surfaces and room y-ranges
+  r1:[180,204], r2:[152,176], r3:[124,148], r4:[94,120],
+  slabY:[204,176,148], deck:120, baseY:214, domeBase:94, domeTop:74
+};
+var STAIRX=[266,272];              // stair hole / chain column on the right
+var CHAINX=230;                    // weight chain column (watch room -> quarters)
+
+/* ---------- spiral stair polyline (used by keeper: no teleporting) ---------- */
+var stairPts=[];
+(function(){
+  // zig-zag steps between every floor, alternating sides of the column
+  var y=204; // floor of r1 (top of base slab)
+  while(y>121){
+    var nx = (y>176)?270:(y>148)?270:268;
+    // small landing at each slab gap, steps ascend along wall
+    stairPts.push([nx,y]);
+    y-=4;
+    if(y<=121){break;}
+    stairPts.push([nx-8,y]);
+    y-=4;
+  }
+  // arc-length table
+  stairPts.len=[0];
+  for(var i=1;i<stairPts.length;i++){
+    var dx=stairPts[i][0]-stairPts[i-1][0], dy=stairPts[i][1]-stairPts[i-1][1];
+    stairPts.len[i]=stairPts.len[i-1]+Math.sqrt(dx*dx+dy*dy);
+  }
+})();
+function stairAt(u){ // u 0..1 bottom->top along real stair geometry
+  var L=stairPts.len[stairPts.length-1]*clamp(u,0,1),i=1;
+  while(i<stairPts.len.length && stairPts.len[i]<L)i++;
+  if(i>=stairPts.length)return stairPts[stairPts.length-1];
+  var seg=stairPts.len[i]-stairPts.len[i-1], f=seg? (L-stairPts.len[i-1])/seg:0;
+  return [lerp(stairPts[i-1][0],stairPts[i][0],f), lerp(stairPts[i-1][1],stairPts[i][1],f)];
+}
+// door points on each slab, matched to stair ends
+var DOOR={r1:[266,206],r2:[266,178],r3:[266,150],r4:[266,122]};
+
+/* ---------- seeded static world (regenerated when ?seed changes) ---------- */
+var stars=[],clouds=[],rockTop=[],casks=[],specks=[],pines=[];
+function genWorld(){
+  var R=mulberry32(seed);
+  stars=[];for(var i=0;i<190;i++)stars.push({x:Math.floor(R()*W),y:Math.floor(R()*(HZ-12))+4,b:0.35+R()*0.65,tw:R()*TAU2});
+  clouds=[];
+  for(var c=0;c<7;c++){
+    var cw=26+Math.floor(R()*34), ch=6+Math.floor(R()*6), blobs=[];
+    for(var k=0;k<6+Math.floor(R()*5);k++)blobs.push([Math.floor(R()*cw),Math.floor(R()*ch),3+Math.floor(R()*5)]);
+    clouds.push({x0:R()*W*1.4,y:14+Math.floor(R()*88),w:cw,h:ch,blobs:blobs});
+  }
+  // rock silhouette (x -> surface y), left..right
+  rockTop=[];
+  for(var x=0;x<=W;x+=2){
+    var y;
+    if(x<150||x>360)y=HZ+6+hashi(x*7+seed)*3;          // submerged shelf, sea only
+    else{
+      var m=(x-150)/210, bell=Math.sin(Math.PI*clamp(m,0,1));
+      y=216-bell*(bell*44+8)-hashi(x*13+seed)*7*bell;   // main rock mass under tower
+      if(x>330)y=Math.min(y,HZ+8+hashi(x*3+seed)*4);    // slope to sea right
+    }
+    rockTop.push(Math.round(y));
+  }
+  casks=[];
+  for(var q=0;q<3;q++)casks.push({x:222+q*14+Math.floor(R()*4),r:5+Math.floor(R()*2)});
+  specks=[];for(var s2=0;s2<70;s2++)specks.push([150+Math.floor(R()*210),0,R()]);
+  pines=[];for(var p=0;p<9;p++)pines.push([342+Math.floor(R()*130),R()]);
+}
+genWorld();
+function rockY(x){var i=clamp(Math.round(x/2),0,rockTop.length-1);return rockTop[i];}
+
+/* ---------- simulation: every value is a function of T ---------- */
+function windAt(T){
+  return clamp(3.1+2.2*Math.sin(T*TAU2/12900+hashi(seed)*7)+1.4*Math.sin(T*TAU2/4100+2.1)+0.7*Math.sin(T*TAU2/1690+4.4),0.3,7.4);
+}
+function windBearing(T){ // signed zephyr: + = from the west (blows east/right)
+  return Math.sin(T*TAU2/23000+1.3)+0.5*Math.sin(T*TAU2/6700+0.4);
+}
+function compass(T){
+  var a=(hashi(seed+5)*16 + Math.floor(T/5400))%8, names=['N','NE','E','SE','S','SW','W','NW'];
+  // slow veer tied to bearing drift
+  a=(a + Math.round(windBearing(T)*2)+8)%8;
+  return names[a];
+}
+function sunAlt(T){return Math.sin((T-21600)*TAU2/DAY);}     // 06:00 rise, 18:00 set
+function dayLight(T){return clamp((sunAlt(T)+0.10)/0.26,0,1);}
+function lampLit(T){ return (T>=66300||T<21300); }            // lit 18:25 -> 05:55
+function lampWarm(T){
+  if(T>=66300)return clamp((T-66300)/600,0.15,1);
+  if(T<21300)return 1;
+  if(T<21900)return clamp(1-(T-21300)/600,0,1);
+  return 0;
+}
+/* gear train: one output -> whole train; lens 6 rev/day (30 s real) */
+var LENS_W=TAU2/14400;                                        // rad per sim-second
+var GEARS=[{n:24},{n:12},{n:18},{n:8}];
+function gearAngles(T){
+  var w=[0,0,0,0];
+  w[3]=LENS_W; w[2]=-w[3]*GEARS[3].n/GEARS[2].n; w[1]=-w[2]*GEARS[2].n/GEARS[1].n; w[0]=-w[1]*GEARS[1].n/GEARS[0].n;
+  return {w:w,a:[w[0]*T,w[1]*T,w[2]*T,w[3]*T]};
+}
+function lensTheta(T){return T*LENS_W;}
+/* drive weight: descends with the train, wound twice daily */
+function weightFrac(T){ // 0 = up (just wound), 1 = near floor
+  if(T>=64200)  return (T-64200)/44700;                       // 17:50 -> next 06:15
+  if(T< 22500)  return (T+22200)/44700;
+  if(T< 23700)  return 1-(T-22500)/1200;                      // winding 06:15-06:35
+  if(T< 63000)  return (T-23700)/39300;                       // 06:35 -> 17:30
+  return 1-(T-63000)/1200;                                   // winding 17:30-17:50
+}
+/* ---------- keeper schedule: [start,end,act,place] place: r1..r4, walk ---------- */
+function S(h,m){return h*3600+m*60;}
+var SCH=[
+ [  S(23,0),S(24,0),'SLEEPS HIS NIGHT WATCH IN THE BUNK','r2bunk'],
+ [  S(0,0), S(5,0), 'SLEEPS HIS NIGHT WATCH IN THE BUNK','r2bunk'],
+ [  S(5,0), S(5,15),'ROUSES AND MAKES HIS BUNK','r2bunk'],
+ [  S(5,15),S(5,35),'CLIMBS THE SPIRAL TO THE LANTERN','r2bunk->r4lamp'],
+ [  S(5,35),S(5,55),'PUTS OUT THE LAMP AT SUNRISE','r4lamp'],
+ [  S(5,55),S(6,15),'COMES DOWN TO THE WATCH ROOM','r4->r3'],
+ [  S(6,15),S(6,35),'WINDS THE CLOCKWORK WEIGHTS UP','r3wind'],
+ [  S(6,35),S(6,50),'DESCENDS TO THE OIL STORE','r3->r2->r1'],
+ [  S(6,50),S(7,15),'GAUGES THE OIL IN THE CASKS','r1casks'],
+ [  S(7,15),S(7,30),'CLIMBS TO HIS QUARTERS','r1->r2'],
+ [  S(7,30),S(8,0), 'BREAKFASTS BY THE STOVE','r2stove'],
+ [  S(8,0), S(8,30),'WRITES THE MORNING IN THE LOGBOOK','r2table'],
+ [  S(8,30),S(13,30),'KEEPS WATCH, POLISHES BRASS, MENDS GEAR','r2mid'],
+ [  S(13,30),S(13,50),'GOES UP TO THE WATCH ROOM','r2->r3'],
+ [  S(13,50),S(15,0),OILCHK(),'r3wind2'],
+ [  S(15,0), S(16,30),'RETURNS TO HIS QUARTERS','r3->r2'],
+ [  S(16,30),S(17,0), 'FETCHES A CAN OF OIL BELOW','r2->r1oilcan'],
+ [  S(17,0), S(17,30),'CARRIES OIL UP TO THE WATCH ROOM','r1->r3'],
+ [  S(17,30),S(17,50),'WINDS THE CLOCKWORK WEIGHTS UP','r3wind'],
+ [  S(17,50),S(18,10),'CLIMBS TO THE LANTERN ROOM','r3->r4'],
+ [  S(18,10),S(18,25),'TRIMS THE WICK AND LIGHTS THE LAMP','r4lamp'],
+ [  S(18,25),S(19,0), 'CARES FOR THE REVOLVING LIGHT','r4lamp'],
+ [  S(19,0), S(19,30),'DESCENDS FOR HIS SUPPER','r4->r2'],
+ [  S(19,30),S(20,15),'SUPPERS AT THE STOVE','r2stove'],
+ [  S(20,15),S(21,0), 'ENTERS THE DAY IN THE LOGBOOK','r2table'],
+ [  S(21,0), S(22,30),'READS THE LOG BY THE FIRELIGHT','r2stove'],
+ [  S(22,30),S(23,0), 'GETS READY FOR HIS BUNK','r2table->r2bunk']
+];
+function OILCHK(){return 'INSPECTS THE GEAR TRAIN AND ITS OIL';}
+var ROOMU={r1:0.02,r2:0.36,r3:0.66,r4:1.0};   // stair fractions at each floor's door
+var ANCHU={'r2bunk':0.32,'r2stove':0.40,'r2table':0.38,'r2mid':0.37,'r1casks':0.02,'r1oilcan':0.05,
+           'r3wind':0.66,'r3wind2':0.67,'r4lamp':1.0};
+function endU(key){
+  if(ANCHU[key]!==undefined)return ANCHU[key];
+  var room=key.slice(0,2);
+  return ROOMU[room]!==undefined?ROOMU[room]:0.5;
+}
+var DOORPOS={r1:[258,204],r2:[262,176],r3:[258,148],r4:[258,120]};
+function doorOf(key){var dp=DOORPOS[key.slice(0,2)];return dp||null;}
+function keeperAt(T){
+  for(var i=0;i<SCH.length;i++){
+    var e=SCH[i];
+    if(T>=e[0]&&T<e[1]){
+      var u=(T-e[0])/(e[1]-e[0]), act=e[2], pl=e[3];
+      if(pl.indexOf('->')>=0){                 // walking: follow the real stair
+        var parts=pl.split('->');
+        var a=endU(parts[0]), b=endU(parts[parts.length-1]);
+        var pEndW=endPos(SCH[(i+SCH.length-1)%SCH.length][3]);
+        var ap=pEndW||anchorPos(parts[0])||doorOf(parts[0]);
+        var bp=anchorPos(parts[parts.length-1])||doorOf(parts[parts.length-1]);
+        var p=stairAt(lerp(a,b,smooth(u)));
+        if(ap&&u<0.14){var s0=stairAt(a);p=[lerp(ap[0],s0[0],smooth(u/0.14)),lerp(ap[1],s0[1],smooth(u/0.14))];}
+        else if(bp&&u>0.86){var s1=stairAt(b);p=[lerp(s1[0],bp[0],smooth((u-0.86)/0.14)),lerp(s1[1],bp[1],smooth((u-0.86)/0.14))];}
+        return {x:p[0],y:p[1],act:act,face:(b>a)?1:-1,moving:1,sit:0};
+      }
+      var an=anchorPos(pl);
+      if(an){
+        var pe=SCH[(i+SCH.length-1)%SCH.length], pEnd=endPos(pe[3]);
+        var ax=an[0], ay=an[1], mv=0;
+        if(pEnd&&u<0.15){ax=lerp(pEnd[0],an[0],smooth(u/0.15));ay=lerp(pEnd[1],an[1],smooth(u/0.15));mv=1;}
+        return {x:ax,y:ay,act:act,face:an[2],moving:mv,sit:(pl==='r2bunk')?2:0};
+      }
+      var mid=stairAt(endU(pl));
+      return {x:mid[0],y:mid[1],act:act,face:1,moving:0,sit:0};
+    }
+  }
+  return {x:240,y:176,act:'LOOKS ABOUT THE LIGHT',face:1,moving:0,sit:0};
+}
+function endPos(pl){
+  if(pl.indexOf('->')>=0){
+    var last=pl.split('->').pop();
+    var a=anchorPos(last)||doorOf(last);
+    if(a)return a;
+    var s=stairAt(endU(last));return [s[0],s[1]];
+  }
+  return anchorPos(pl)||doorOf(pl);
+}
+function anchorPos(pl){
+  var a={'r2bunk':[262,176,1],'r2stove':[228,176,1],'r2table':[244,176,-1],'r2mid':[238,176,1],
+         'r1casks':[234,204,1],'r1oilcan':[252,204,-1],'r3wind':[240,148,1],'r3wind2':[247,148,1],'r4lamp':[240,120,1]};
+  return a[pl]||null;
+}
+/* ---------- frame-wide derived values ---------- */
+var F0={T:simT}; // recomputed every frame
+function computeFrame(T){
+  var w=windAt(T), wd=windBearing(T);
+  var th=lensTheta(T), li=lampLit(T)?lampWarm(T):0;
+  var sR=li*Math.pow(Math.max(0,Math.cos(th)),1.6);   // beam to the right
+  var sL=li*Math.pow(Math.max(0,-Math.cos(th)),1.6);  // beam to the left
+  var sC=li*Math.pow(Math.abs(Math.sin(th)),1.2);     // beam toward viewer (flash)
+  var dl=dayLight(T);
+  F0={T:T,w:w,wd:wd,th:th,li:li,sR:sR,sL:sL,sC:sC,dl:dl,gear:gearAngles(T),wf:weightFrac(T),kp:keeperAt(T),domeYLo:102};
+}
+/* blended palette entry between day-phase colours, dithered */
+function phasePal(T,pal){ // returns the two bracketing day-phase palettes + blend fraction
+  var t=T/DAY, keys=phaseSeq(pal), i=0;
+  while(i<keys.length-1 && t>=keys[i+1][0])i++;
+  var a=keys[i], b=keys[Math.min(i+1,keys.length-1)];
+  var f=(b[0]===a[0])?0:clamp((t-a[0])/(b[0]-a[0]),0,1);
+  return {ca:colSet(pal,a[1]),cb:colSet(pal,b[1]),f:f};
+}
+function phaseSeq(pal){
+  if(pal===SKY)return [[0,'night'],[0.20,'night'],[0.255,'dawn'],[0.30,'day'],[0.70,'day'],[0.76,'dusk'],[0.80,'night'],[1,'night']];
+  return [[0,'night'],[0.20,'night'],[0.26,'dawn'],[0.31,'day'],[0.69,'day'],[0.75,'dusk'],[0.80,'night'],[1,'night']];
+}
+function colSet(pal,name){return pal[name];}
+function bandMix(T,pal,y0,y1){ // paint rows y0..y1 with band-blend of two phase palettes
+  var pp=phasePal(T,pal);
+  for(var k=0;k<pp.ca.length;k++){
+    // per vertical sub-band: base = earlier phase, dither later on top
+    drect(0,y0+(y1-y0)*k/pp.ca.length,W,(y1-y0)/pp.ca.length+1,pp.ca[k],0);
+    ctx.fillStyle=pp.ca[k]; // already filled by drect thr0 -> use solid
+    ctx.fillRect(0,Math.round(y0+(y1-y0)*k/pp.ca.length),W,Math.round((y1-y0)/pp.ca.length)+1);
+  }
+  return pp;
+}
+/* ---------- sky ---------- */
+function drawSky(T){
+  var pp=phasePal(T,SKY), ca=pp.ca, cb=pp.cb, f=pp.f;
+  var zones=[[0,64,0],[64,112,1],[112,HZ,2]]; // zenith, mid, horizon band
+  for(var z=0;z<3;z++){
+    var y0=zones[z][0],y1=zones[z][1];
+    ctx.fillStyle=ca[z]; ctx.fillRect(0,y0,W,y1-y0);
+    drect(0,y0,W,y1-y0,cb[z],f);
+  }
+  // soft banding between zones via 3-px dither steps
+  for(var bnd=1;bnd<3;bnd++){
+    var yy=zones[bnd][0];
+    for(var d=0;d<3;d++)drect(0,yy+d,W,1,ca[bnd-1],d/3);
+  }
+  // stars
+  var sv=1-pp.f*0- dayLight(T); // visibility
+  if(sv>0.05){
+    for(var i=0;i<stars.length;i++){
+      var st=stars[i], twk=hashi(i*7+Math.floor(T/220));
+      var a=sv*(st.b*0.7+twk*0.3);
+      if(hashi(i*31+Math.floor(T/220))<a){
+        ctx.fillStyle=a>0.65?STAR.night:STAR.dim;
+        ctx.fillRect(st.x,st.y,1,1);
+      }
+    }
+  }
+  // sun
+  var e=sunAlt(T);
+  if(e>-0.18){
+    var su=(T-21600)/43200, sx=30+su*420, sy=136-e*98;
+    var warm=e<0.25;
+    disc(Math.round(sx),Math.round(sy),7,warm?'#e77b3c':'#f7e08a',warm?'#f2a53a':'#fdf3cf');
+    if(warm&&e>0)drect(Math.round(sx)-11,Math.round(sy)+4,23,4,'#f2a53a',0.35);
+  }
+  // moon
+  var me=-e;
+  if(me>-0.1){
+    var mu=((T+43200)%DAY-21600)/43200, mx=30+mu*420, my=136-me*92;
+    disc(Math.round(mx),Math.round(my),6,'#cfd3c8','#eef0e6');
+    ctx.fillStyle='#b4b8ad';
+    ctx.fillRect(Math.round(mx)-2,Math.round(my)-1,2,1);ctx.fillRect(Math.round(mx)+1,Math.round(my)+1,2,2);ctx.fillRect(Math.round(mx)-1,Math.round(my)+2,1,1);
+  }
+  F0.sunX=(T-21600)/43200*420+30; F0.sunY=136-e*98;
+  F0.moonX=((T+43200)%DAY-21600)/43200*420+30; F0.moonY=136+e*92;
+}
+function disc(cx,cy,r,c1,c2){
+  for(var y=-r;y<=r;y++){
+    var w=Math.floor(Math.sqrt(r*r-y*y));
+    ctx.fillStyle=(y<-1)?c2:c1;
+    ctx.fillRect(cx-w,cy+y,w*2+1,1);
+  }
+}
+/* ---------- clouds (drift with the wind) ---------- */
+function drawClouds(T){
+  var pp=phasePal(T,SKY);
+  var w=F0.w, wd=F0.wd;
+  for(var c=0;c<clouds.length;c++){
+    var cl=clouds[c];
+    var cx=((cl.x0 + T*(0.006+0.0045*w)*sgn(wd||1))% (W+90))-45;
+    var base=pp.ca[1],lit=pp.cb[1];
+    for(var k=0;k<cl.blobs.length;k++){
+      var bl=cl.blobs[k], bx=Math.round(cx+bl[0]), by=cl.y+bl[1], br=bl[2];
+      ctx.fillStyle=lerp3(base,pp.ca[2],0.55);
+      for(var yy=-br;yy<=br;yy++){var wspan=Math.max(1,Math.floor(Math.sqrt(Math.max(0,br*br-yy*yy))*1.6));ctx.fillRect(bx-wspan,by+yy,wspan*2+1,1);}
+      // top highlight
+      ctx.fillStyle=lerp3(base,pp.ca[0],0.5);
+      ctx.fillRect(bx-br+1,by-br+1,(br-1)*2+1,2);
+      // under-shadow band
+      drect(bx-br,by+br-2,br*2+1,2,pp.ca[0],0.5);
+    }
+    // beam lighting a low cloud at night
+    if(F0.li>0&&cl.y>F0.domeYLo-30&&cl.y<F0.domeYLo+28){
+      var side=(cx<TCX)?F0.sL:F0.sR, dist=Math.abs(cx-TCX)/W;
+      drect(Math.round(cx),cl.y,cl.w,cl.h+4,'#f2a53a',side*(0.55-dist*0.4));
+    }
+  }
+}
+function lerp3(h1,h2,u){ // mix two hex colours by nearest palette step (quantised)
+  var a=hex2rgb(h1),b=hex2rgb(h2);
+  var q=clamp(Math.round(u*4)/4,0,1);
+  return 'rgb('+Math.round(lerp(a[0],b[0],q))+','+Math.round(lerp(a[1],b[1],q))+','+Math.round(lerp(a[2],b[2],q))+')';
+}
+function hex2rgb(h){return [parseInt(h.substr(1,2),16),parseInt(h.substr(3,2),16),parseInt(h.substr(5,2),16)];}
+/* ---------- sea, waves, foam, reflections ---------- */
+function drawSea(T){
+  var pp=phasePal(T,SEA), ca=pp.ca, cb=pp.cb, f=pp.f, w=F0.w, dl=F0.dl;
+  var bands=[[HZ,HZ+16,0],[HZ+16,HZ+42,1],[HZ+42,HZ+78,2],[HZ+78,H,3]];
+  for(var z=0;z<4;z++){
+    var y0=bands[z][0],y1=bands[z][1];
+    ctx.fillStyle=ca[z]; ctx.fillRect(0,y0,W,y1-y0);
+    drect(0,y0,W,y1-y0,cb[z],f);
+  }
+  // wave texture: rows of bright dashes, scroll speed with wind
+  var off=T*(1.1+w*0.5);
+  for(var y=HZ+2;y<H;y+=3){
+    var k=clamp(Math.floor((y-HZ)/20),0,3);
+    var col=ca[Math.min(3,k+1)];
+    ctx.fillStyle=lerp3(col,ca[Math.max(0,k-1)],0.0);
+    for(var x=((y*17)%6)-6;x<W;x+=4){
+      var ph=((x+off+y*9)%13);
+      if(ph<5&&hashi(x*3+y*91+Math.floor(T/500)*7)<0.8)ctx.fillRect(x,y,3,1);
+      if(ph>9&&hashi(x*5+y*53+Math.floor(T/500)*3)<0.5){ctx.fillStyle=ca[Math.max(0,k-1)];ctx.fillRect(x,y+1,2,1);ctx.fillStyle=col;}
+    }
+  }
+  // swell line + breaking foam at the foot of the rock
+  var fa=1+w*0.32;
+  ctx.fillStyle=C.foamMn;
+  for(var x2=0;x2<W;x2+=2){
+    var yy=HZ+7+Math.round(Math.sin(x2*0.045+T*0.05)*fa+Math.sin(x2*0.013-T*0.021)*fa*0.8);
+    if(hashi(x2*11+Math.floor(T/140))<0.55)ctx.fillRect(x2,yy,2,1);
+  }
+  // moon glitter path
+  if(dl<0.45&&F0.moonY<HZ-4){
+    var mx=Math.round(F0.moonX);
+    for(var ym=HZ+2;ym<H-8;ym+=2){
+      var wob=Math.round(Math.sin(ym*0.4+T*0.06)*3);
+      if(hashi(ym*7+Math.floor(T/120)*13)<0.62-dl)
+        ctx.fillStyle=(ym%4<2)?'#cfd3c8':'#8f958a',ctx.fillRect(mx+wob-(1+ym*0.03),ym,(2+ym*0.06),1);
+    }
+  }
+  // beam glitter on the water below the lantern
+  if(F0.li>0){
+    var g=F0.sC*0.9+0.1;
+    if(g>0.18)for(var yb=HZ+3;yb<Math.min(H,208);yb+=2){
+      var wb=Math.round(Math.sin(yb*0.55+T*0.09)*4);
+      if(hashi(yb*9+Math.floor(T/90)*5)<0.75)
+        drect(TCX-14+wb,yb,28,1,'#f2a53a',g*(1-(yb-HZ)/90));
+    }
+  }
+}
+/* ---------- distant headland ---------- */
+function drawHeadland(T){
+  var dl=F0.dl;
+  for(var x=338;x<W;x+=2){
+    var h=Math.round(4+Math.sin((x-338)*0.017)*5+hashi(x*3)*2+(x>400?3:0));
+    var yb=HZ-h;
+    ctx.fillStyle=lerp3('#20303f','#5d7787',Math.round(dl*3)/3);
+    ctx.fillRect(x,yb,2,h);
+    ctx.fillStyle=lerp3('#16222e','#48606e',Math.round(dl*3)/3);
+    ctx.fillRect(x,HZ-1,2,2);
+  }
+  for(var p=0;p<pines.length;p++){
+    var px=pines[p][0], h=Math.round(4+Math.sin((px-338)*0.017)*5+hashi(px*3)*2+(px>400?3:0));
+    ctx.fillStyle=lerp3('#131e28','#31484f',Math.round(dl*3)/3);
+    ctx.fillRect(px,HZ-h-3,1,3);
+  }
+}
+/* ---------- rock mass + breaking spray ---------- */
+function drawRock(T){
+  var dl=F0.dl, w=F0.w,wd=F0.wd;
+  for(var x=150;x<=360;x+=2){
+    var yt=rockY(x);
+    if(yt>=H)continue;
+    ctx.fillStyle=lerp3('#242019','#565045',Math.round(dl*3)/3);
+    ctx.fillRect(x,yt,2,H-yt);
+    ctx.fillStyle=lerp3('#3a342a','#7d7261',Math.round(dl*3)/3);
+    ctx.fillRect(x,yt,2,2);
+  }
+  // speckle texture (seeded)
+  for(var i=0;i<specks.length;i++){
+    var sx=specks[i][0], sy=rockY(sx)+3+Math.floor(specks[i][2]*70);
+    if(sy<H&&hashi(i*13+Math.floor(T/3000))<0.8){
+      ctx.fillStyle=hashi(i*7)<0.5?C.stoneMn:'#2c281f';
+      ctx.fillRect(sx,sy,2,1);
+    }
+  }
+  // wet band + foam washing over ledges
+  for(var x2=150;x2<=360;x2+=2){
+    var yl=rockY(x2);
+    if(yl>HZ+2&&yl<H){
+      ctx.fillStyle=lerp3('#1b1812','#3f4a4e',Math.round(dl*3)/3);
+      ctx.fillRect(x2,Math.min(yl+ (w>4?4:2),H-1),2,Math.max(1,4+Math.round(w*0.8)));
+      if(hashi(x2*17+Math.floor(T/90)*3)<0.25+w*0.05){ctx.fillStyle=C.foamMn;ctx.fillRect(x2,yl+Math.round(Math.sin(T*0.06+x2*0.1)*2),2,1);}
+    }
+  }
+  // spray particles — deterministic f(T)
+  for(var s=0;s<40;s++){
+    var px=158+Math.floor(hashi(s*17+seed)*196);
+    var py=rockY(px);
+    if(py>HZ-6)continue;
+    var cyc=380+hashi(s*29+seed)*520;
+    var ph=((T*0.7+hashi(s*5+seed)*9000)%cyc)/cyc;
+    if(ph<0.42){
+      var u=ph/0.42, vv=(2.4+hashi(s*3)*2.2+w*0.3);
+      var y2=py-u*vv*18+u*u*22, x3=px+u*(hashi(s*9+seed)-0.5)*10+u*w*wd*2.2;
+      if(y2>HZ-46&&x3>0&&x3<W&&hashi(s*11+Math.floor(T/60))<0.9-u*0.5){
+        ctx.fillStyle=ph<0.2?C.foamLt:C.foamMn;
+        ctx.fillRect(Math.round(x3),Math.round(y2),1,1);
+      }
+    }
+  }
+}
+/* ---------- keeper's cottage ---------- */
+function drawCottage(T){
+  var dl=F0.dl, x0=168,y1=rockY(188)-2;
+  var wy=y1-18;
+  ctx.fillStyle=C.woodDk; ctx.fillRect(x0-2,y1,46,3);                 // footing
+  var wall=lerp3('#33302a','#8b806d',Math.round(dl*3)/3);
+  ctx.fillStyle=wall; ctx.fillRect(x0,wy,42,18);
+  drect(x0,wy+12,42,6,lerp3('#1f1d19','#5d5546',Math.round(dl*3)/3),0.5); // shade at base
+  // gable roof
+  ctx.fillStyle=lerp3('#231f1b','#55504a',Math.round(dl*3)/3);
+  for(var r=0;r<7;r++)ctx.fillRect(x0-2+r,wy-1-r,46-r*2,1);
+  ctx.fillStyle=lerp3('#2e2a24','#6a645c',Math.round(dl*3)/3);
+  ctx.fillRect(x0,wy-1,42,1);
+  // chimney + smoke
+  ctx.fillStyle=lerp3('#26221d','#6d4a3c',Math.round(dl*3)/3); ctx.fillRect(x0+32,wy-8,5,8);
+  for(var s=0;s<10;s++){
+    var ph=((T*0.0022+s*0.1+hashi(s*7))%1);
+    var sx=x0+34+F0.wd*F0.w*2.4*ph*ph*7 + Math.sin(ph*9+s)*1.5;
+    var sy=wy-10-ph*24;
+    drect(Math.round(sx),Math.round(sy),2+Math.round(ph*3),2,'#7d8390',(1-ph)*0.55);
+  }
+  // windows (lit at night) and door
+  var litw=clamp(1-dl*1.4,0,1);
+  ctx.fillStyle=C.woodMn; ctx.fillRect(x0+4,wy+4,7,6); ctx.fillRect(x0+22,wy+4,7,6);
+  ctx.fillRect(x0+13,wy+8,6,10);
+  if(litw>0.05){
+    var flick=0.8+0.2*hashi(Math.floor(T/26));
+    ctx.fillStyle=litw>0.6?'#f7d483':'#a8722f';
+    ctx.fillRect(x0+5,wy+5,5,4); ctx.fillRect(x0+23,wy+5,3,3);
+    if(litw>0.6){drect(x0+2,wy+3,11,9,'#f2a53a',0.18*flick);drect(x0+20,wy+3,11,9,'#f2a53a',0.15*flick);}
+  }
+}
+/* ---------- light beams (side sweep + viewer flash) ---------- */
+function beamWedge(dir,strength,T,overlayPass){
+  if(strength<=0.04)return;
+  var ly=102, near='#f7d483', far='#d99a3f', deep='#a8722f', slope=0.42, dmax=(dir<0?TCX:W-TCX);
+  for(var yy=58;yy<H;yy++){
+    var dy2=Math.abs(yy-ly);
+    if(dy2>3+slope*dmax)continue;
+    var d0=(dy2<3)?0:(dy2-3)/slope, d1=dmax;
+    if(d0>=d1)continue;
+    var x0w=TCX+dir*d0, x1w=TCX+dir*d1;
+    var wx0=Math.min(x0w,x1w), wx1=Math.max(x0w,x1w);
+    if(wx1-wx0<2)continue;
+    var seg=(wx1-wx0)/3;
+    for(var k=0;k<3;k++){
+      var dthr=strength*(1-k*0.28);
+      var c=(k===0)?near:(k===1)?far:deep;
+      var bx=Math.round(wx0+seg*k), bw=Math.ceil(seg);
+      drect(bx,yy,bw,1,c,clamp(dthr*(overlayPass?0.35:(1-k*0.15)),0,1));
+    }
+  }
+  if(overlayPass)return;
+  // bright core shaft leaving the lantern
+  drect(dir<0?6:TCX+6,ly-2,TCX-12,4,near,strength*0.8);
+}
+function drawBeams(T){
+  beamWedge(-1,F0.sL,T,false);
+  beamWedge(1,F0.sR,T,false);
+}
+function beamOverlay(T){ // light on rock/cottage/tower already painted
+  beamWedge(-1,F0.sL,T,true);
+  beamWedge(1,F0.sR,T,true);
+}
+function drawFlash(T){ // beam straight at the viewer
+  var g=F0.sC; if(g<=0.05)return;
+  var lx=TCX, ly=102;
+  // stepped dithered glow, no gradients
+  drect(lx-8,ly-8,16,16,'#fdf1c0',g);
+  drect(lx-14,ly-14,28,28,'#f7d483',g*0.75);
+  drect(lx-22,ly-22,44,44,'#d99a3f',g*0.5);
+  drect(lx-32,ly-32,64,64,'#a8722f',g*0.28);
+  // spill onto the rock and water below
+  drect(lx-30,122,60,20,'#d99a3f',g*0.30);
+  drect(lx-26,150,52,60,'#a8722f',g*0.18);
+}
+/* ---------- the tower: cutaway shell, floors, stair ---------- */
+function drawTower(T){
+  var dl=F0.dl, sunLeft=(F0.sunX<TCX);
+  // shell per row: outer walls, cut faces, interior backdrop
+  for(var y=94;y<=214;y++){
+    var xL=wallL(y), xR=wallR(y);
+    var inA=lerp3('#1c1a16','#4a443a',Math.round(dl*3)/3);
+    ctx.fillStyle=inA; ctx.fillRect(xL+7,y,(xR-7)-(xL+7)+1,1);
+    var oDark=lerp3('#26241f','#6f6558',Math.round(dl*3)/3);
+    var oLt  =lerp3('#302d26','#8b7f6c',Math.round(dl*3)/3);
+    ctx.fillStyle=(sunLeft?oLt:oDark); ctx.fillRect(xL,y,7,1);
+    ctx.fillStyle=(sunLeft?oDark:oLt); ctx.fillRect(xR-7,y,7,1);
+    // visible cut edge = wall thickness, brick ends
+    ctx.fillStyle=(y%4<2)?C.stoneCut:C.stoneMn;
+    ctx.fillRect(xL+5,y,2,1); ctx.fillRect(xR-7,y,2,1);
+    ctx.fillStyle=C.stoneHi;
+    if(y%4===0){ctx.fillRect(xL+5,y,1,1);ctx.fillRect(xR-6,y,1,1);}
+    // masonry courses on the outside faces
+    if(y%4===0){
+      ctx.fillStyle=C.mortar;
+      ctx.fillRect(xL,y,5,1); ctx.fillRect(xR-5,y,5,1);
+    }
+    if(y%9===0){ ctx.fillStyle=C.stoneHi; drect(xL,y,5,1,lerp3('#3a352c','#a49786',Math.round(dl*3)/3),0.4); }
+  }
+  // base block to the rock
+  ctx.fillStyle=lerp3('#232019','#5b5448',Math.round(dl*3)/3);
+  ctx.fillRect(wallL(210),214,wallR(210)-wallL(210)+1,8);
+  // doorway into the rock
+  ctx.fillStyle='#15130f'; ctx.fillRect(244,204,12,10);
+  ctx.fillStyle=C.stoneCut; ctx.fillRect(243,203,14,1);
+  // floor slabs (with stair gap right, chain hole middle-right)
+  var slabs=[120,148,176,204];
+  for(var s=0;s<slabs.length;s++){
+    var sy=slabs[s], xl=wallL(sy), xr=wallR(sy);
+    var segs=[[xl+7,258],[274,xr-7]];
+    for(var g=0;g<2;g++){
+      ctx.fillStyle=lerp3('#3a352c','#7d7261',Math.round(dl*3)/3);
+      ctx.fillRect(segs[g][0],sy,segs[g][1]-segs[g][0],4);
+      ctx.fillStyle=C.stoneHi; ctx.fillRect(segs[g][0],sy,segs[g][1]-segs[g][0],1);
+      ctx.fillStyle=C.mortar; ctx.fillRect(segs[g][0],sy+3,segs[g][1]-segs[g][0],1);
+    }
+    if(sy===148){ ctx.fillStyle='#0d0c09'; ctx.fillRect(239,148,3,4); } // chain hole
+  }
+  // spiral stair in the right gap: treads alternating around a column
+  var sx0=258,sx1=276;
+  ctx.fillStyle=C.ironMn; ctx.fillRect(266,96,2,108);          // newel column
+  for(var yy=204;yy>120;yy-=4){
+    var left=(Math.floor((204-yy)/4)%2===0);
+    ctx.fillStyle=C.woodLt; ctx.fillRect(left?258:267,yy,9,1);
+    ctx.fillStyle=C.woodDk; ctx.fillRect(left?258:267,yy+1,9,1);
+    // stair nosing / far-side tread ghost for the spiral feel
+    drect(left?268:258,yy,8,1,C.woodMn,0.35);
+  }
+  // interior walls get lamp glow at night, sunbeam in the quarters by day
+  var warm=1-dl;
+  if(warm>0.05){
+    drect(219,94,60,26,'#a8722f',warm*0.55);
+    drect(219,122,60,26,'#a8722f',warm*0.30);
+    drect(219,150,60,26,'#5b3c1c',warm*0.22);
+  }
+  if(dl>0.35&&sunLeft){
+    for(var by=158;by<176;by++)drect(wallL(by)+7,by,Math.min(34,(176-by)*1.5),1,'#a9c8d8',0.32*dl);
+  }
+}
+/* ---------- furnishings ---------- */
+function drawRooms(T){
+  var dl=F0.dl;
+  // R1 oil store: casks, shelf of cans, rope coil
+  for(var i=0;i<casks.length;i++){
+    var ck=casks[i], cx=ck.x, cy=204-12;
+    ctx.fillStyle=C.woodMn; ctx.fillRect(cx-5,cy,10,12);
+    ctx.fillStyle=C.woodLt; ctx.fillRect(cx-5,cy,3,12);
+    ctx.fillStyle=C.ironDk; ctx.fillRect(cx-5,cy+2,10,1); ctx.fillRect(cx-5,cy+9,10,1);
+    ctx.fillStyle=C.woodDk; ctx.fillRect(cx-1,cy-1,2,1); // bung
+  }
+  ctx.fillStyle=C.woodLt; ctx.fillRect(218,190,26,2);            // shelf
+  ctx.fillStyle=C.woodMn; ctx.fillRect(220,192,2,6); ctx.fillRect(241,192,2,6);
+  for(var c2=0;c2<3;c2++){ctx.fillStyle=C.brassMn;ctx.fillRect(221+c2*7,184,5,6);ctx.fillStyle=C.brassDk;ctx.fillRect(221+c2*7,184,5,2);}
+  ctx.fillStyle=C.rope;
+  ctx.fillRect(248,200,8,3); ctx.fillRect(249,199,6,1);          // rope coil
+  // R2 stove + fire + pipe
+  ctx.fillStyle=C.ironDk; ctx.fillRect(222,164,12,12);
+  ctx.fillStyle=C.ironMn; ctx.fillRect(222,164,12,2);
+  ctx.fillStyle=C.ironMn; ctx.fillRect(226,156,3,8);             // pipe to flue
+  var fireOn=1;
+  if(fireOn){
+    var fh=3+Math.round(3*hashi(Math.floor(T/17)));
+    ctx.fillStyle=C.fireDk; ctx.fillRect(224,174-2,8,3);
+    ctx.fillStyle=C.fireMn; ctx.fillRect(225,174-Math.min(6,fh),6,Math.min(6,fh));
+    ctx.fillStyle=C.fireLt; ctx.fillRect(226,174-Math.min(4,fh-1),4,Math.min(4,fh-1));
+    if(hashi(Math.floor(T/17)*3)>0.6){ctx.fillStyle=C.glowHi;ctx.fillRect(227,172-Math.min(3,fh-2),2,2);}
+    var gth=(1-dl)*0.5+0.12;
+    drect(218,156,26,20,'#a8722f',gth);
+    drect(214,160,34,16,'#5b3c1c',gth*0.6);
+  }
+  // table + logbook + candle
+  ctx.fillStyle=C.woodMn; ctx.fillRect(244,168,16,2);
+  ctx.fillStyle=C.woodDk; ctx.fillRect(245,170,2,6); ctx.fillRect(257,170,2,6);
+  ctx.fillStyle=C.paper; ctx.fillRect(248,166,7,2);
+  var kp=F0.kp, writing=(kp.act.indexOf('LOGBOOK')>=0);
+  if(writing||dl<0.4){
+    ctx.fillStyle=C.warmLt; ctx.fillRect(256,163,2,3);
+    var fl=hashi(Math.floor(T/14));
+    ctx.fillStyle=fl>0.5?C.glowHi:C.fireLt; ctx.fillRect(256,162,2,1);
+    drect(250,158,12,10,'#f2a53a',0.18);
+  }
+  // bunk right side
+  ctx.fillStyle=C.woodDk; ctx.fillRect(263,170,15,6);
+  ctx.fillStyle=C.woodMn; ctx.fillRect(263,167,15,3);
+  ctx.fillStyle='#5d6d84'; ctx.fillRect(264,166,10,3);           // blanket
+  ctx.fillStyle='#cfd3c8'; ctx.fillRect(274,166,3,2);            // pillow
+  // R2 pendulum clock (case, dial with live hands, swinging bob)
+  ctx.fillStyle=C.woodDk; ctx.fillRect(251,154,9,22);
+  ctx.fillStyle=C.woodMn; ctx.fillRect(252,155,7,6);
+  ctx.fillStyle=C.paper; ctx.fillRect(253,156,5,4);
+  var ha=((T/3600)%12)/12*TAU2-Math.PI/2, ma=(T%3600)/3600*TAU2-Math.PI/2;
+  ctx.fillStyle=C.ink;
+  ctx.fillRect(255,157,1,1);
+  ctx.fillRect(255+Math.round(Math.cos(ha)*1),157+Math.round(Math.sin(ha)*1),1,1);
+  ctx.fillRect(255+Math.round(Math.cos(ma)*2),157+Math.round(Math.sin(ma)*2),1,1);
+  var ph=Math.sin(T*TAU2/960)*0.36;                              // 2 s real swing
+  ctx.fillStyle=C.brassMn;
+  ctx.fillRect(255+Math.round(Math.sin(ph)*7),166+Math.round(Math.cos(ph)*7),3,3);
+  ctx.fillStyle=C.brassDk; ctx.fillRect(255,161,1,Math.round(Math.cos(ph)*5));
+  // R3 clockwork wall frame
+  ctx.fillStyle='#14161a'; ctx.fillRect(213,125,50,24);
+  ctx.fillStyle=C.ironMn; ctx.fillRect(213,125,50,1); ctx.fillRect(213,148,50,1);
+}
+/* gears, barrel, chain, drive weight — all coupled to the train */
+function drawMachinery(T){
+  var ga=F0.gear.a, G=[[223,138,10,24],[239,138,6,12],[249,144,8,18],[252,131,4,8]];
+  for(var i=0;i<4;i++)gear(G[i][0],G[i][1],G[i][2],G[i][3],ga[i],i&1?1:-1);
+  // drive shaft from top gear up through the deck to the lens
+  ctx.fillStyle=C.ironLt; ctx.fillRect(252,120,1,8);
+  // barrel on gear B axis + chain down through the floors
+  ctx.fillStyle=C.brassDk; ctx.fillRect(237,135,4,7);
+  ctx.fillStyle=C.brassMn; ctx.fillRect(237,135,2,7);
+  var wf=F0.wf, yw=153+wf*13;                                   // weight top y in r2
+  ctx.fillStyle=C.ironLt;
+  for(var cy=142;cy<Math.round(yw);cy+=2)ctx.fillRect(239,cy,1,1); // links
+  ctx.fillStyle=C.ironDk; ctx.fillRect(237,Math.round(yw),5,9);
+  ctx.fillStyle=C.ironMn; ctx.fillRect(237,Math.round(yw),1,9); ctx.fillRect(241,Math.round(yw)+3,1,3);
+  // winding crank on the barrel arbor (spins while keeper winds)
+  var winding=(F0.kp.act.indexOf('WINDS')>=0);
+  var ca=winding?T*0.06:0.7;
+  ctx.fillStyle=C.ironMn; ctx.fillRect(244,139,2,2);
+  ctx.fillStyle=C.ironLt;
+  ctx.fillRect(Math.round(245+Math.cos(ca)*4),Math.round(140+Math.sin(ca)*4),2,2);
+  ctx.fillRect(Math.round(245+Math.cos(ca)*2),Math.round(140+Math.sin(ca)*2),1,1);
+}
+function gear(cx,cy,r,n,ang,dir){
+  var c1=C.brassMn,c2=C.brassLt,c3=C.brassDk;
+  for(var y=-r;y<=r;y++){
+    var sp=Math.floor(Math.sqrt(Math.max(0,r*r-y*y)));
+    ctx.fillStyle=c3; ctx.fillRect(cx-sp,cy+y,sp*2+1,1);
+    if(y%2===0){ctx.fillStyle=c1;ctx.fillRect(cx-sp,cy+y,sp*2+1,1);}
+  }
+  // teeth: 1px bumps on the pitch circle so they read as teeth, not fuzz
+  for(var t=0;t<n;t++){
+    var a=ang+t*TAU2/n;
+    var tx=Math.round(cx+Math.cos(a)*(r+1)), ty=Math.round(cy+Math.sin(a)*(r+1));
+    ctx.fillStyle=c1; ctx.fillRect(tx,ty,1,1);
+  }
+  // turning spokes
+  for(var sp2=0;sp2<4;sp2++){
+    var b=ang+sp2*TAU2/4;
+    for(var d=2;d<r-1;d+=2){ctx.fillStyle=c2;ctx.fillRect(Math.round(cx+Math.cos(b)*d),Math.round(cy+Math.sin(b)*d),1,1);}
+  }
+  ctx.fillStyle=c2; ctx.fillRect(cx-1,cy-1,3,3);
+  ctx.fillStyle=c3; ctx.fillRect(cx,cy,1,1);
+  // one bright tooth for tracking rotation
+  var a0=ang; ctx.fillStyle=C.glowHi;
+  ctx.fillRect(Math.round(cx+Math.cos(a0)*(r+1)),Math.round(cy+Math.sin(a0)*(r+1)),1,1);
+}
+/* ---------- lantern room: pedestal, lamp, rotating Fresnel ---------- */
+function drawLantern(T){
+  var li=F0.li, th=F0.th;
+  // pedestal + reservoir
+  ctx.fillStyle=C.brassMn; ctx.fillRect(246,114,9,6); ctx.fillRect(244,118,13,2);
+  ctx.fillStyle=C.brassDk; ctx.fillRect(247,110,7,4);
+  // lamp burner
+  ctx.fillStyle=C.ironMn; ctx.fillRect(248,106,5,4);
+  if(li>0){
+    var fl=hashi(Math.floor(T/11));
+    ctx.fillStyle=C.glowHi; ctx.fillRect(249,104,3,2);
+    ctx.fillStyle=C.fireLt; ctx.fillRect(250,103+ (fl>0.5?0:1),1,1);
+    // light inside the drum
+    drect(238,96,24,22,'#f7d483',li*0.30);
+  }
+  // rotating panels: projected x = ±13cosθ, breadth toward viewer = |sinθ|
+  var pc=Math.cos(th), ps=Math.sin(th);
+  panel(TCX+13*pc, th, li); panel(TCX-13*pc, th+Math.PI, li);
+  // central bullseye lens rings
+  var cx2=Math.round(TCX), cy2=106;
+  var ring=li>0?'#f7d483':'#7e97a0';
+  ctx.fillStyle=ring;
+  for(var r=1;r<=4;r+=1){var sp=Math.round(Math.sqrt(Math.max(0,16-r*r*0.9)));ctx.fillRect(cx2-sp,cy2-r,sp*2+1,1);}
+  if(li>0&&F0.sC>0.3){ctx.fillStyle=C.glowHi;ctx.fillRect(cx2-1,cy2-1,3,3);}
+  // drum frame: ribs, posts, rings
+  ctx.fillStyle=C.brassDk; ctx.fillRect(236,95,28,2); ctx.fillRect(236,118,28,2);
+  for(var mx=238;mx<=262;mx+=6){ctx.fillStyle=C.brassMn;ctx.fillRect(mx,96,1,22);}
+  ctx.fillStyle=C.brassLt; ctx.fillRect(234,94,32,1);
+}
+function panel(px,ang,li){
+  var face=Math.abs(Math.sin(ang));                 // 1 = facing the viewer
+  var w=1+Math.round(3*face);
+  var x=Math.round(px-w/2);
+  ctx.fillStyle=lerp3('#43585f','#8fb6c2',0.5);
+  ctx.fillRect(x,96,w,21);
+  if(li>0)drect(x,96,w,21,'#f7d483',li*(0.25+face*0.75));
+  ctx.fillStyle=C.brassDk;
+  for(var r=98;r<117;r+=3)ctx.fillRect(x,r,w,1);     // Fresnel ribs
+  ctx.fillStyle=C.brassMn; ctx.fillRect(x,95,w,1); ctx.fillRect(x,117,w,1);
+}
+/* ---------- gallery, domed roof, vent, weathervane ---------- */
+function drawCap(T){
+  var dl=F0.dl, xL=wallL(94), xR=wallR(94);
+  // gallery platform outside the drum
+  ctx.fillStyle=lerp3('#33302a','#7d7261',Math.round(dl*3)/3);
+  ctx.fillRect(xL-9,120,(xR+9)-(xL-9)+1,3);
+  ctx.fillStyle=C.stoneHi; ctx.fillRect(xL-9,120,(xR+9)-(xL-9)+1,1);
+  // railing outside the glazing
+  ctx.fillStyle=C.ironMn;
+  for(var gx=xL-8;gx<=xR+8;gx+=5){
+    if(gx>232&&gx<268)continue;                      // posts stand around the drum
+    ctx.fillRect(gx,110,1,10);
+  }
+  ctx.fillStyle=C.ironLt;
+  ctx.fillRect(xL-8,110,(232)-(xL-8),1); ctx.fillRect(268,110,(xR+8)-268+1,1);
+  // dome (patinated copper, banded)
+  for(var i=0;i<=18;i++){
+    var yy=93-i, hw=Math.round(lerp(32,2,Math.pow(i/18,1.6)));
+    ctx.fillStyle=C.copMn; ctx.fillRect(TCX-hw,yy,hw*2+1,1);
+    if(i<10)drect(TCX-hw,yy,hw,hw*2,C.copDk,0.35);   // shaded (left) half
+    if(i%5===2)drect(TCX-hw,yy,hw*2+1,1,C.copHi,0.4);
+  }
+  // vent ring + ball
+  ctx.fillStyle=C.copDk; ctx.fillRect(TCX-4,70,9,4);
+  ctx.fillStyle='#10151a'; ctx.fillRect(TCX-3,71,2,2); ctx.fillRect(TCX+1,71,2,2);
+  ctx.fillStyle=C.copHi; ctx.fillRect(TCX-1,68,3,2); ctx.fillRect(TCX,67,1,1);
+  // weathervane: rod, card, arrow foreshortened by wind bearing
+  ctx.fillStyle=C.ironMn; ctx.fillRect(TCX,56,1,11);
+  var wd=F0.wd, ca=TCX+wd*7;
+  ctx.fillStyle=C.ironLt;
+  ctx.fillRect(TCX-Math.abs(wd*7),59,Math.round(Math.abs(wd*7))*2+1,1); // shaft
+  // pointer head on the downwind end, tail vane opposite
+  var hx=TCX+wd*7, tx=TCX-wd*7;
+  ctx.fillRect(Math.round(hx)-(wd<0?3:0),58,4,3);
+  ctx.fillStyle=C.ironDk;
+  ctx.fillRect(Math.round(tx),57,2,5);
+  ctx.fillStyle=C.brassMn; ctx.fillRect(TCX,55,1,1);          // pivot ball
+}
+/* ---------- the keeper ---------- */
+function drawKeeper(T){
+  var k=F0.kp;
+  if(k.sit===2){ // asleep in the bunk: head on the pillow, rise/fall breath
+    var br=Math.sin(T*TAU2/300)>0?0:1;
+    ctx.fillStyle=C.skin; ctx.fillRect(274,163-br,3,3);
+    ctx.fillStyle=C.cap; ctx.fillRect(274,162-br,3,1);
+    ctx.fillStyle='#5d6d84'; ctx.fillRect(264,164-br,10,2+br);
+    if(hashi(Math.floor(T/900))>0.6){text('Z',270,156,'#cfd3c8');}
+    return;
+  }
+  var x=Math.round(k.x), y=Math.round(k.y), fc=k.face;
+  var step=(k.moving?Math.floor(T/40)%2:0);           // leg alternation while walking
+  // 10 px tall pixel figure, palette-shaded
+  ctx.fillStyle=C.boot;
+  ctx.fillRect(x-2,y-2-(step?1:0),2,2); ctx.fillRect(x+1,y-2-(step?0:1),2,2);
+  ctx.fillStyle=C.coat;
+  ctx.fillRect(x-2,y-6,5,5);
+  ctx.fillStyle=C.coatLt;
+  ctx.fillRect(x-2+(fc>0?0:4),y-6,1,5);
+  ctx.fillStyle=C.skin;
+  ctx.fillRect(x-1,y-9,3,3);
+  ctx.fillStyle=C.cap;
+  ctx.fillRect(x-2,y-10,5,2);
+  // arms: raised for winding/lighting, on the book for writing
+  ctx.fillStyle=C.coat;
+  if(k.act.indexOf('WINDS')>=0){
+    var ca=(T*0.06)%TAU2;
+    ctx.fillRect(Math.round(x+fc*3+Math.cos(ca)*2),Math.round(y-6+Math.sin(ca)*2),2,2);
+  }else if(k.act.indexOf('LOGBOOK')>=0){
+    ctx.fillRect(x+fc,y-5,3,1); ctx.fillRect(x+fc+(fc>0?2:-1),y-4,2,1);
+  }else if(k.act.indexOf('LAMP')>=0||k.act.indexOf('OIL')>=0){
+    ctx.fillRect(x+fc*3,y-7,2,3);
+  }else{
+    ctx.fillRect(x-3,y-5,1,3); ctx.fillRect(x+3,y-5,1,3);
+  }
+  // he carries a lit can into the dark store
+  if(k.moving&&F0.dl<0.5) drect(x-6,y-4,12,8,'#f2a53a',0.3);
+}
+/* ---------- overlay UI: title, callouts, status, log, scrubber ---------- */
+var CO=[
+ {n:'1',t:'OIL STORE',        s:'CASKS, CANS AND SHELVES', bx:6,  by:204, tx:218,ty:192, dir:1},
+ {n:'2',t:"KEEPER'S QUARTERS",s:'BUNK, STOVE, LOG, CLOCK', bx:6,  by:162, tx:218,ty:164, dir:1},
+ {n:'3',t:'WATCH ROOM',       s:'CLOCKWORK, DRIVE WEIGHT', bx:320,by:96,  tx:280,ty:138, dir:-1},
+ {n:'4',t:'LANTERN ROOM',     s:'FRESNEL LENS AND LAMP',   bx:316,by:64,  tx:268,ty:98,  dir:-1},
+ {n:'5',t:'SPIRAL STAIR',     s:'68 STEPS TO THE LIGHT',   bx:310,by:184, tx:270,ty:170, dir:-1}
+];
+function phaseName(T){
+  var e=sunAlt(T), t=T/DAY;
+  if(e>0.12)return 'DAY';
+  if(e<-0.06)return 'NIGHT';
+  return (t<0.5)?'DAWN':'DUSK';
+}
+function panelBox(x,y,w,h){
+  ctx.fillStyle='#0a0e15'; ctx.fillRect(x,y,w,h);
+  ctx.fillStyle=C.ironMn; ctx.fillRect(x,y,w,1); ctx.fillRect(x,y+h-1,w,1);
+  ctx.fillRect(x,y,1,h); ctx.fillRect(x+w-1,y,1,h);
+}
+function leader(x0,y0,x1,y1){
+  var n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0));
+  for(var i=0;i<=n;i++){
+    ctx.fillRect(Math.round(lerp(x0,x1,i/n)),Math.round(lerp(y0,y1,i/n)),1,1);
+  }
+  ctx.fillStyle=C.warmHi; ctx.fillRect(x1-1,y1-1,3,3);
+}
+function drawUI(T){
+  // title
+  ctx.fillStyle='#0a0e15'; ctx.fillRect(6,6,178,26);
+  text('SOREKA ROCK LIGHT',10,10,C.warmHi);
+  text('FOUND 1847',122,10,C.stoneCut);
+  text('SOREKA ROCK, N ATLANTIC',10,19,C.glass);
+  // callouts with leader lines
+  for(var i=0;i<CO.length;i++){
+    var o=CO[i];
+    var wBox=18+Math.max(o.t.length,o.s.length)*6, hBox=20;
+    var ax=o.dir>0?o.bx+wBox:o.bx, ay=o.by+hBox/2;
+    ctx.fillStyle=C.ironMn; leader(ax,ay,o.tx,o.ty);
+    panelBox(o.bx,o.by,wBox,hBox);
+    ctx.fillStyle=C.brassDk; ctx.fillRect(o.bx+2,o.by+2,9,16);
+    text(o.n,o.bx+4,o.by+5,C.warmHi);
+    text(o.t,o.bx+14,o.by+3,'#e6e9ee');
+    text(o.s,o.bx+14,o.by+12,C.glass);
+  }
+  // status panel — every value read live from the simulation
+  var sx=356,sy=6,sw=120,sh=52;
+  panelBox(sx,sy,sw,sh);
+  text('LIGHT STATUS',sx+5,sy+3,C.warmHi);
+  text('TIME  '+fmtTime(T),sx+5,sy+11,'#e6e9ee');
+  text(phaseName(T),sx+86,sy+11,phaseName(T)==='NIGHT'?C.glass:(phaseName(T)==='DAY'?'#f7e08a':'#e77b3c'));
+  text('WIND  '+F0.w.toFixed(1)+' '+compass(T),sx+5,sy+19,'#e6e9ee');
+  text('LAMP  '+(F0.li>0?'LIT':'OUT'),sx+5,sy+27,F0.li>0?C.warmHi:'#7e97a0');
+  text('LENS 0.25R/H #'+Math.floor(T/14400),sx+5,sy+35,'#e6e9ee');
+  text('WGT   '+Math.round(F0.wf*100)+'% DOWN',sx+5,sy+43,'#e6e9ee');
+  // keeper's log
+  panelBox(6,232,258,17);
+  text("KEEPER'S LOG",10,234,C.warmLt);
+  text(F0.kp.act,10,242,'#e6e9ee');
+  // controls hint
+  text('SPACE PAUSES  LEFT/RIGHT SPEED',270,234,C.stoneCut);
+  // timeline scrubber
+  var sc=SCRUB;
+  panelBox(sc.x-2,sc.y-2,sc.w+4,sc.h+13);
+  for(var h2=0;h2<24;h2++){
+    var xx=Math.round(sc.x+sc.w*h2/24), day=(h2>=6&&h2<18);
+    ctx.fillStyle=day?'#3f6f8a':'#152030';
+    ctx.fillRect(xx,sc.y,Math.ceil(sc.w/24)-1,sc.h);
+    if(h2%6===0){ctx.fillStyle=C.stoneCut;ctx.fillRect(xx,sc.y,1,sc.h);}
+  }
+  ctx.fillStyle=C.brassLt;
+  for(var h3=6;h3<18;h3++){ctx.fillRect(Math.round(sc.x+sc.w*h3/24),sc.y-1,1,1);}
+  var mx=Math.round(sc.x+sc.w*(T/DAY));
+  ctx.fillStyle='#e77b3c'; ctx.fillRect(mx-1,sc.y-2,3,sc.h+4);
+  ctx.fillStyle='#e6e9ee'; ctx.fillRect(mx,sc.y-3,1,1);
+  text('00:00',sc.x,sc.y+sc.h+1,C.stoneCut);
+  text('12:00',sc.x+sc.w/2-14,sc.y+sc.h+1,C.stoneCut);
+  text('24:00',sc.x+sc.w-29,sc.y+sc.h+1,C.stoneCut);
+  panelBox(228,4,58,14);
+  if(paused){
+    ctx.fillStyle='#e77b3c'; ctx.fillRect(232,7,4,9); ctx.fillRect(238,7,4,9);
+    text('PSE X'+SPEEDS[spdIx],245,7,'#e6e9ee');
+  }else{
+    text('RUN X'+SPEEDS[spdIx],232,7,'#9ec3cc');
+  }
+}
+var SCRUB={x:240,y:252,w:232,h:5};
+/* ---------- input ---------- */
+var scale=1, scrubbing=false;
+function toBuf(e){var r=cv.getBoundingClientRect();return [(e.clientX-r.left)*480/r.width,(e.clientY-r.top)*270/r.height];}
+function inScrub(bx,by){return bx>=SCRUB.x-4&&bx<=SCRUB.x+SCRUB.w+4&&by>=SCRUB.y-6&&by<=SCRUB.y+SCRUB.h+6;}
+function setFromX(bx){simT=clamp((bx-SCRUB.x)/SCRUB.w,0,0.9999)*DAY;}
+cv.addEventListener('pointerdown',function(e){
+  var b=toBuf(e);
+  if(inScrub(b[0],b[1])){scrubbing=true;setFromX(b[0]);cv.setPointerCapture(e.pointerId);e.preventDefault();}
+});
+cv.addEventListener('pointermove',function(e){
+  var b=toBuf(e);
+  if(scrubbing){setFromX(b[0]);e.preventDefault();}
+  else cv.style.cursor=inScrub(b[0],b[1])?'ew-resize':'default';
+});
+cv.addEventListener('pointerup',function(e){scrubbing=false;});
+window.addEventListener('keydown',function(e){
+  if(e.key===' '){paused=!paused;e.preventDefault();}
+  else if(e.key==='ArrowRight'){spdIx=Math.min(SPEEDS.length-1,spdIx+1);e.preventDefault();}
+  else if(e.key==='ArrowLeft'){spdIx=Math.max(0,spdIx-1);e.preventDefault();}
+});
+/* ---------- letterbox + resize ---------- */
+function fit(){
+  var r=Math.min(window.innerWidth/W,window.innerHeight/H);
+  scale=Math.max(0.25,r);
+  cv.style.width=(W*scale)+'px'; cv.style.height=(H*scale)+'px';
+}
+window.addEventListener('resize',fit); fit();
+/* ---------- main loop: rAF + delta time ---------- */
+var lastTs=0;
+function frame(ts){
+  var dt=Math.min(0.05,(lastTs?ts-lastTs:16)/1000);
+  lastTs=ts;
+  if(!paused&&!scrubbing)simT=(simT+dt*RATE*SPEEDS[spdIx])%DAY;
+  try{
+    computeFrame(simT);
+    drawSky(simT);
+    drawClouds(simT);
+    drawHeadland(simT);
+    drawSea(simT);
+    drawBeams(simT);
+    drawRock(simT);
+    drawCottage(simT);
+    beamOverlay(simT);
+    drawTower(simT);
+    drawRooms(simT);
+    drawMachinery(simT);
+    drawKeeper(simT);
+    drawLantern(simT);
+    drawCap(simT);
+    drawFlash(simT);
+    drawUI(simT);
+  }catch(err){window.__errors.push(String(err&&err.message||err));}
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.__lh={
+  T:function(){return simT;}, setT:function(v){simT=((v%DAY)+DAY)%DAY;},
+  paused:function(){return paused;}, speed:function(){return SPEEDS[spdIx];},
+  errors:function(){return window.__errors;}, seed:function(){return seed;}
+};
+</script>
+</body>
+</html>

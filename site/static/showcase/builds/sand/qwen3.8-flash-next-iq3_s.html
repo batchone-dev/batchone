@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Alchemy Sandbox — a falling-sand field card</title>
+<style>
+:root{
+  --ink:#33302a; --ink-soft:#6d6557; --paper:#e9e0cb; --card:#f4ecda;
+  --tile:#f8f1e1; --line:#4a443a; --accent:#a8452c;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:"Palatino Linotype",Palatino,"Book Antiqua","URW Palladio L",Georgia,serif;
+}
+#app{display:flex;gap:14px;padding:14px;height:100dvh}
+#card{
+  width:302px;flex:0 0 302px;background:var(--card);border:1px solid var(--line);
+  box-shadow:3px 3px 0 rgba(51,48,42,.16);padding:18px 18px 12px;overflow:auto;
+  user-select:none;-webkit-user-select:none;
+}
+#stage{flex:1;display:flex;flex-direction:column;min-width:0}
+#wrap{flex:1;position:relative;border:1px solid var(--line);background:#e8dfc9;min-height:0}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+.fig{
+  font:11px/1.7 "Courier New",ui-monospace,monospace;color:var(--ink-soft);
+  padding-top:7px;letter-spacing:.05em;display:flex;justify-content:space-between;gap:10px;
+  text-transform:uppercase;
+}
+.stamp{font:10px/1 "Courier New",ui-monospace,monospace;letter-spacing:.18em;color:var(--accent);text-transform:uppercase}
+h1{font-size:24px;line-height:1.04;margin:5px 0 5px;font-weight:600;letter-spacing:.01em}
+.sub{font-style:italic;color:var(--ink-soft);font-size:13px;margin-bottom:2px}
+.rule{border-top:3px double var(--line);margin:10px 0 0}
+.sec{
+  font:10px/1 "Courier New",ui-monospace,monospace;letter-spacing:.18em;text-transform:uppercase;
+  color:var(--ink-soft);margin:10px 0 6px;display:flex;justify-content:space-between;align-items:baseline;
+}
+#palette{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.mat{
+  display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--tile);
+  padding:5px 8px;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;border-radius:0;
+}
+.mat .sw{width:14px;height:14px;flex:0 0 14px;border:1px solid var(--line);background:var(--a);box-shadow:inset -5px -5px 0 var(--b)}
+.mat b{margin-left:auto;font:10px/1 "Courier New",ui-monospace,monospace;color:var(--ink-soft)}
+.mat.sel{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.mat.sel b{color:#cfc6b2}
+#active{font:11px/1.5 "Courier New",ui-monospace,monospace;color:var(--ink-soft);margin-top:7px;letter-spacing:.04em}
+.ctl{display:flex;align-items:center;gap:10px}
+.ctl output{font:11px/1 "Courier New",ui-monospace,monospace;min-width:44px;text-align:right;color:var(--ink)}
+input[type=range]{-webkit-appearance:none;appearance:none;flex:1;height:22px;background:transparent;cursor:pointer;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:3px;background:var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:17px;background:var(--card);border:1px solid var(--line);margin-top:-7px}
+input[type=range]::-moz-range-track{height:3px;background:var(--line)}
+input[type=range]::-moz-range-thumb{width:11px;height:17px;border-radius:0;background:var(--card);border:1px solid var(--line)}
+.btnrow{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}
+.btn{
+  border:1px solid var(--line);background:var(--tile);color:var(--ink);
+  font:11px/1 "Courier New",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;
+  padding:8px 9px;cursor:pointer;border-radius:0;
+}
+.btn:hover{background:var(--card)}
+.btn.on{background:var(--accent);border-color:var(--accent);color:#f6efe0}
+.rules{margin:2px 0 0;padding-left:20px;font-size:12.5px;line-height:1.5}
+.rules li{margin-bottom:4px}
+.rules b{text-transform:uppercase;font-size:11px;letter-spacing:.06em;font-weight:600}
+.foot{font:10px/1.7 "Courier New",ui-monospace,monospace;color:var(--ink-soft);margin-top:11px;letter-spacing:.03em}
+#stat{font:11px/1.6 "Courier New",ui-monospace,monospace;color:var(--ink-soft);letter-spacing:.04em;white-space:pre-wrap}
+@media (max-width:900px){
+  #app{flex-direction:column;height:auto;min-height:100dvh}
+  #card{width:auto;flex:0 0 auto;order:2}
+  #stage{order:1;flex:0 0 62dvh;height:62dvh}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="card">
+    <div class="stamp">&#8470; 7 &mdash; field card</div>
+    <h1>Alchemy<br>Sandbox</h1>
+    <div class="sub">a falling-sand notebook &middot; six materials</div>
+
+    <div class="rule"></div>
+    <div class="sec"><span>materials</span><span>keys 1&ndash;6</span></div>
+    <div id="palette">
+      <button class="mat" data-m="1"><i class="sw" style="--a:#c9a76c;--b:#ad8b52"></i><span>sand</span><b>1</b></button>
+      <button class="mat" data-m="2"><i class="sw" style="--a:#4e7195;--b:#446786"></i><span>water</span><b>2</b></button>
+      <button class="mat" data-m="3"><i class="sw" style="--a:#726c64;--b:#655f57"></i><span>stone</span><b>3</b></button>
+      <button class="mat" data-m="4"><i class="sw" style="--a:#c14a2c;--b:#e2824f"></i><span>fire</span><b>4</b></button>
+      <button class="mat" data-m="5"><i class="sw" style="--a:#93a845;--b:#7d9236"></i><span>acid</span><b>5</b></button>
+      <button class="mat" data-m="6"><i class="sw" style="--a:#b6b9b8;--b:#adb0af"></i><span>steam</span><b>6</b></button>
+    </div>
+    <div id="active">drawing: sand &middot; brush 3</div>
+
+    <div class="rule"></div>
+    <div class="sec"><span>brush &#8960;</span><span>keys [ ]</span></div>
+    <div class="ctl"><input type="range" id="brushR" min="1" max="8" step="1" value="3" aria-label="brush size"><output id="brushV">3</output></div>
+    <div class="sec"><span>gravity</span><span>key g</span></div>
+    <div class="ctl"><input type="range" id="gravR" min="0" max="2" step="0.05" value="1" aria-label="gravity"><output id="gravV">100%</output></div>
+    <div class="btnrow">
+      <button class="btn" id="pauseBtn">pause &#9251;</button>
+      <button class="btn" id="stepBtn">step s</button>
+      <button class="btn" id="clearBtn">clear c</button>
+    </div>
+
+    <div class="rule"></div>
+    <div class="sec"><span>rule card</span><span>how they interact</span></div>
+    <ol class="rules">
+      <li><b>sand</b> falls and piles; it sinks through water and acid.</li>
+      <li><b>water</b> flows, finds its level &mdash; and drowns fire.</li>
+      <li><b>stone</b> is inert, until <b>acid</b> finds it.</li>
+      <li><b>fire</b> boils water into steam; enough water snuffs it out.</li>
+      <li><b>acid</b> dissolves stone slowly, spreads in water, then dilutes to water.</li>
+      <li><b>steam</b> rises, cools at the top of the field, condenses into rain.</li>
+      <li>left alone, the field breathes on its own: the spring drips, the vent puffs, embers wander.</li>
+    </ol>
+    <div class="foot">right-drag erases &middot; [ ] brush &middot; g gravity &middot; s step</div>
+
+    <div class="rule"></div>
+    <div id="stat">warming up&hellip;</div>
+  </aside>
+
+  <main id="stage">
+    <div id="wrap"><canvas id="c" aria-label="alchemy simulation field"></canvas></div>
+    <div class="fig"><span>fig. 1 &mdash; observation field</span><span>drag to draw</span></div>
+  </main>
+</div>
+
+<script>
+(function(){
+'use strict';
+/* ---------- materials ---------- */
+var EMPTY=0,SAND=1,WATER=2,STONE=3,FIRE=4,ACID=5,STEAM=6,SMOKE=7;
+var NAMES=['empty','sand','water','stone','fire','acid','steam','smoke'];
+
+/* ---------- dom ---------- */
+var canvas=document.getElementById('c');
+var ctx=canvas.getContext('2d');
+var wrap=document.getElementById('wrap');
+var statEl=document.getElementById('stat');
+var activeEl=document.getElementById('active');
+var brushR=document.getElementById('brushR'), brushV=document.getElementById('brushV');
+var gravR=document.getElementById('gravR'), gravV=document.getElementById('gravV');
+var pauseBtn=document.getElementById('pauseBtn');
+var off=document.createElement('canvas');
+var octx=off.getContext('2d');
+
+/* ---------- state ---------- */
+var cols=0,rows=0,N=0,CELL=2;
+var mat=null,aux=null,moved=null,noise=null,paper=null,img=null,pix=null;
+var frame=0,paused=false,stepOnce=false;
+var brush=3,gravity=1,material=SAND;
+var idle=0,particles=0,fps=60,lastT=0,budgetHit=false,statTick=0;
+var springX=0,springY=0,ventX=0,ventY=0;
+var MAX_UP=60000;
+var reduced=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+if(reduced)paused=true;
+
+/* ---------- rng table ---------- */
+var RT=new Uint8Array(1024),ri=0;
+for(var q=0;q<1024;q++)RT[q]=(Math.random()*256)|0;
+function rnd(){ri=(ri+1)&1023;return RT[ri];}
+function p(th){return rnd()<th;}
+
+/* ---------- colors (flat mineral shades, little-endian abgr) ---------- */
+function pack(h){var v=parseInt(h.slice(1),16);return (255<<24)|(v&255)<<16|((v>>8)&255)<<8|(v>>16);}
+var C={};
+C[SAND] =[pack('#c9a76c'),pack('#bb975b'),pack('#ad8b52')];
+C[WATER]=[pack('#4e7195'),pack('#446786'),pack('#5a7d9f')];
+C[STONE]=[pack('#726c64'),pack('#655f57'),pack('#7d766c')];
+C[FIRE] =[pack('#c14a2c'),pack('#d9633a'),pack('#a63c22'),pack('#e2824f')];
+C[ACID] =[pack('#93a845'),pack('#879c3b'),pack('#9db252'),pack('#7d9236')];
+C[STEAM]=[pack('#b6b9b8'),pack('#adb0af'),pack('#c0c2bf')];
+C[SMOKE]=[pack('#8f887e'),pack('#a29a8e'),pack('#bcb4a6'),pack('#d5cec1')];
+
+/* ---------- helpers ---------- */
+function inB(x,y){return x>=0&&y>=0&&x<cols&&y<rows;}
+function spawnAux(m){
+  if(m===FIRE)return 72+(rnd()&47);
+  if(m===STEAM)return 110+(rnd()&71);
+  if(m===SMOKE)return 46+(rnd()&31);
+  if(m===ACID)return 150;
+  return 0;
+}
+function put(x,y,m,keep){
+  if(!inB(x,y))return;
+  var i=y*cols+x;
+  if(keep&&m!==STONE&&mat[i]!==EMPTY)return;
+  mat[i]=m;aux[i]=spawnAux(m);
+}
+function rect(x0,x1,y0,y1,m,keep){for(var y=y0;y<=y1;y++)for(var x=x0;x<=x1;x++)put(x,y,m,keep);}
+function mv(i,j){var m=mat[i];mat[j]=m;aux[j]=aux[i];mat[i]=EMPTY;aux[i]=0;moved[j]=1;}
+function sw(i,j){var m=mat[i];mat[i]=mat[j];mat[j]=m;var a=aux[i];aux[i]=aux[j];aux[j]=a;moved[i]=1;moved[j]=1;}
+function condense(i){mat[i]=WATER;aux[i]=0;moved[i]=1;}
+
+/* ---------- seeded fixture (spring, basin, vent, dune) ---------- */
+function seedScene(keep){
+  var bx0=Math.round(cols*0.10),bx1=Math.round(cols*0.40),by=Math.round(rows*0.60);
+  if(!keep){mat.fill(0);aux.fill(0);}
+  rect(bx0,bx1,by,by+2,STONE,keep);
+  rect(bx0,bx0+1,by-8,by+2,STONE,keep);
+  rect(bx1-1,bx1,by-8,by+2,STONE,keep);
+  for(var y=by-5;y<by;y++)for(var x=bx0+2;x<bx1-1;x++)put(x,y,WATER,keep);
+  springX=bx0+3;springY=by-11;
+  rect(springX-2,springX+1,springY-2,springY-2,STONE,keep);
+  ventX=Math.round(cols*0.60);
+  rect(ventX,ventX+3,rows-24,rows-1,STONE,keep);
+  rect(ventX-1,ventX+4,rows-26,rows-25,STONE,keep);
+  ventY=rows-27;
+  var d0=Math.round(cols*0.70),d1=Math.round(cols*0.92);
+  for(var xx=d0;xx<d1;xx++){
+    var h=Math.round(18*Math.sin((xx-d0)/(d1-d0)*Math.PI));
+    for(var yy=rows-1;yy>rows-1-h;yy--)put(xx,yy,SAND,keep);
+  }
+}
+
+/* ---------- sizing ---------- */
+function resize(){
+  var r=wrap.getBoundingClientRect();
+  if(r.width<40||r.height<40)return;
+  var dpr=Math.max(1,Math.min(2,Math.round(window.devicePixelRatio||1)));
+  var nc=Math.max(120,Math.floor(r.width/CELL));
+  var nr=Math.max(90,Math.floor(r.height/CELL));
+  if(nc===cols&&nr===rows)return;
+  var om=mat,oa=aux,oc=cols,orr=rows;
+  cols=nc;rows=nr;N=cols*rows;
+  mat=new Uint8Array(N);aux=new Uint8Array(N);moved=new Uint8Array(N);noise=new Uint8Array(N);
+  for(var i=0;i<N;i++)noise[i]=rnd();
+  paper=new Uint32Array(N);
+  for(i=0;i<N;i++){
+    var n=(noise[i]&7)-4;
+    var rr=Math.min(255,Math.max(0,232+n)),gg=Math.min(255,Math.max(0,223+n)),bb=Math.min(255,Math.max(0,201+n));
+    paper[i]=(255<<24)|(bb<<16)|(gg<<8)|rr;
+  }
+  off.width=cols;off.height=rows;
+  img=octx.createImageData(cols,rows);
+  pix=new Uint32Array(img.data.buffer);
+  canvas.width=cols*CELL*dpr;canvas.height=rows*CELL*dpr;
+  ctx.imageSmoothingEnabled=false;
+  if(om&&oc){
+    var ox=(cols-oc)>>1,oy=(rows-orr)>>1;
+    for(var y=Math.max(0,-oy);y<Math.min(orr,rows-oy);y++)
+      for(var x=Math.max(0,-ox);x<Math.min(oc,cols-ox);x++){
+        var j=(y+oy)*cols+(x+ox),k=y*oc+x;
+        mat[j]=om[k];aux[j]=oa[k];
+      }
+    seedScene(true);
+  }
+}
+
+/* ---------- per-material updates ---------- */
+function upSand(i,x,y,gth){
+  if(y+1<rows){
+    var b=i+cols,bm=mat[b];
+    if(bm===EMPTY){if(p(gth)){mv(i,b);return;}}
+    else if(bm===WATER||bm===ACID){if(p(170)){sw(i,b);return;}}
+    else if(bm===STEAM||bm===SMOKE){if(p(215)){sw(i,b);return;}}
+    var d=((noise[i]^frame)&1)?1:-1,dx,nx,j2,jm;
+    for(var k=0;k<2;k++){
+      dx=k===0?d:-d;nx=x+dx;
+      if(nx<0||nx>=cols)continue;
+      j2=b+dx;jm=mat[j2];
+      if(jm===EMPTY&&p(gth)){mv(i,j2);return;}
+      if((jm===WATER||jm===ACID)&&p(110)){sw(i,j2);return;}
+    }
+  }
+}
+function flowSide(i,x,y,gth){
+  var d=((noise[i]^frame)&1)?1:-1;
+  if(y+1<rows){
+    if(x+d>=0&&x+d<cols&&mat[i+cols+d]===EMPTY){mv(i,i+cols+d);return;}
+    if(x-d>=0&&x-d<cols&&mat[i+cols-d]===EMPTY){mv(i,i+cols-d);return;}
+  }
+  for(var k=0;k<2;k++){
+    var dir=k===0?d:-d,lx=x,st=0;
+    while(st<5){
+      var nx=lx+dir;
+      if(nx<0||nx>=cols)break;
+      var j=y*cols+nx;
+      if(mat[j]!==EMPTY)break;
+      lx=nx;st++;
+    }
+    if(lx!==x){mv(i,y*cols+lx);return;}
+  }
+}
+function upWater(i,x,y,gth){
+  if(y+1<rows){
+    var b=i+cols,bm=mat[b];
+    if(bm===EMPTY){if(p(gth)){mv(i,b);return;}}
+    else if((bm===STEAM||bm===SMOKE)&&p(gth)){sw(i,b);return;}
+  }
+  flowSide(i,x,y,gth);
+}
+function eat(i,j,keepAcid){
+  var nm=mat[j];
+  if(nm===STONE&&p(13)){mat[j]=EMPTY;aux[j]=0;return 1;}
+  if(nm===SAND&&p(4)){mat[j]=EMPTY;aux[j]=0;return 1;}
+  if(nm===WATER&&p(4)){mat[j]=ACID;aux[j]=aux[i]>>1;moved[j]=1;return 1;}
+  return 0;
+}
+function upAcid(i,x,y,gth){
+  if(aux[i]>0){
+    var cost=0;
+    if(y>0)cost+=eat(i,i-cols);
+    if(cost<2&&y+1<rows)cost+=eat(i,i+cols);
+    if(cost<2&&x>0)cost+=eat(i,i-1);
+    if(cost<2&&x+1<cols)cost+=eat(i,i+1);
+    if(cost){
+      var v=aux[i]-cost*6;
+      if(v<=0){mat[i]=WATER;aux[i]=0;moved[i]=1;return;}
+      aux[i]=v;
+    }
+  }
+  if(y+1<rows){
+    var b=i+cols,bm=mat[b];
+    if(bm===EMPTY){if(p(gth)){mv(i,b);return;}}
+    else if((bm===WATER||bm===STEAM||bm===SMOKE)&&p(gth)){sw(i,b);return;}
+  }
+  flowSide(i,x,y,gth);
+}
+function upFire(i,x,y){
+  var life=aux[i],wn=-1,ad=-1,wd=0,ns=[i-cols,i+cols,i-1,i+1],ok=[y>0,y+1<rows,x>0,x+1<cols],t,n;
+  for(var k=0;k<4;k++){
+    if(!ok[k])continue;
+    n=ns[k];t=mat[n];
+    if(t===WATER){wd++;if(wn<0)wn=n;}
+    else if(t===ACID&&ad<0)ad=n;
+  }
+  if(wn>=0){
+    if(wd>=3&&p(150)){
+      mat[i]=SMOKE;aux[i]=48+(rnd()&23);moved[i]=1;
+      if(p(150)){mat[wn]=STEAM;aux[wn]=100+(rnd()&55);}
+      return;
+    }
+    if(p(140)){mat[wn]=STEAM;aux[wn]=130+(rnd()&71);life-=8;}
+    life-=3*wd;
+  }
+  if(ad>=0&&p(45)){mat[ad]=SMOKE;aux[ad]=42+(rnd()&23);life-=10;}
+  life-=1;
+  if(life<=0){
+    if(p(50)){mat[i]=SMOKE;aux[i]=42+(rnd()&23);moved[i]=1;return;}
+    if(y>0&&mat[i-cols]===EMPTY&&p(22)){mat[i-cols]=FIRE;aux[i-cols]=9+(rnd()&7);moved[i-cols]=1;}
+    mat[i]=EMPTY;aux[i]=0;return;
+  }
+  aux[i]=life;
+  if(p(48)&&y>0){
+    var u=i-cols,cands=0,c1=mat[u]===EMPTY,c2=x>0&&mat[u-1]===EMPTY,c3=x+1<cols&&mat[u+1]===EMPTY;
+    cands=(c1?1:0)+(c2?1:0)+(c3?1:0);
+    if(cands){
+      var pick=(rnd()%cands)+1,c=0;
+      if(c1){c++;if(c===pick){mv(i,u);return;}}
+      if(c2){c++;if(c===pick){mv(i,u-1);return;}}
+      if(c3){c++;if(c===pick){mv(i,u+1);return;}}
+    }
+  }
+  if(p(24)){
+    var d=((noise[i]^frame)&1)?1:-1,nx=x+d;
+    if(nx>=0&&nx<cols&&mat[i+d]===EMPTY)mv(i,i+d);
+  }
+}
+function upSteam(i,x,y){
+  if(y>0&&mat[i-cols]===STONE&&p(30)){condense(i);return;}
+  if(y+1<rows&&mat[i+cols]===WATER&&p(8)){condense(i);return;}
+  if(y===0&&p(10)){condense(i);return;}
+  var life=aux[i]-1;
+  if(life<=0){condense(i);return;}
+  aux[i]=life;
+  if(y>0){
+    var u=i-cols,um=mat[u];
+    if(um===EMPTY){if(p(190)){mv(i,u);return;}}
+    else if(um===SAND&&p(70)){sw(i,u);return;}
+    var d=((noise[i]^frame)&1)?1:-1,nx=x+d;
+    if(nx>=0&&nx<cols&&mat[u+d]===EMPTY&&p(150)){mv(i,u+d);return;}
+  }
+  if(p(55)){
+    var d2=((noise[i]^frame)&1)?1:-1,nx2=x+d2;
+    if(nx2>=0&&nx2<cols&&mat[i+d2]===EMPTY)mv(i,i+d2);
+  }
+}
+function upSmoke(i,x,y){
+  var life=aux[i]-1;
+  if(life<=0){mat[i]=EMPTY;aux[i]=0;return;}
+  aux[i]=life;
+  if(y>0){
+    var u=i-cols,um=mat[u];
+    if(um===EMPTY&&p(170)){mv(i,u);return;}
+    var d=((noise[i]^frame)&1)?1:-1,nx=x+d;
+    if(nx>=0&&nx<cols&&mat[u+d]===EMPTY&&p(90)){mv(i,u+d);return;}
+    if(nx>=0&&nx<cols&&mat[i+d]===EMPTY&&p(40))mv(i,i+d);
+  }
+}
+function proc(x,y,budget,gth){
+  var i=y*cols+x,m=mat[i];
+  if(m===EMPTY||moved[i])return budget;
+  if(budget<=0)return -1;
+  budget--;
+  if(m===SAND)upSand(i,x,y,gth);
+  else if(m===WATER)upWater(i,x,y,gth);
+  else if(m===ACID)upAcid(i,x,y,gth);
+  else if(m===FIRE)upFire(i,x,y);
+  else if(m===STEAM)upSteam(i,x,y);
+  else if(m===SMOKE)upSmoke(i,x,y);
+  return budget;
+}
+function step(){
+  frame++;
+  moved.fill(0);
+  budgetHit=false;
+  var budget=MAX_UP;
+  var gth=Math.min(255,Math.round(255*gravity));
+  for(var y=rows-1;y>=0&&budget>0;y--){
+    if((frame&1)===0){for(var x=0;x<cols;x++){budget=proc(x,y,budget,gth);if(budget<0){budgetHit=true;break;}}}
+    else{for(var x2=cols-1;x2>=0;x2--){budget=proc(x2,y,budget,gth);if(budget<0){budgetHit=true;break;}}}
+  }
+  if(budget<=0)budgetHit=true;
+  if(!reduced&&idle>170){
+    if(frame%16===0&&inB(springX,springY)&&mat[springY*cols+springX]===EMPTY){
+      mat[springY*cols+springX]=WATER;aux[springY*cols+springX]=0;
+    }
+    if(frame%22===0&&inB(ventX,ventY)&&mat[ventY*cols+ventX]===EMPTY){
+      mat[ventY*cols+ventX]=STEAM;aux[ventY*cols+ventX]=spawnAux(STEAM);
+    }
+    if(frame%120===0){
+      var ex=6+rnd()%Math.max(1,cols-12);
+      put(ex,2,FIRE);put(ex+1,2,FIRE);
+    }
+  }
+}
+
+/* ---------- rendering ---------- */
+function render(){
+  pix.set(paper);
+  var count=0,i,m,arr,c;
+  for(i=0;i<N;i++){
+    m=mat[i];
+    if(!m)continue;
+    count++;
+    if(m===FIRE){arr=C[FIRE];c=arr[reduced?(noise[i]%3):((noise[i]+(frame>>2))%arr.length)];}
+    else if(m===SMOKE){var l=aux[i];arr=C[SMOKE];c=arr[l>30?0:l>18?1:l>8?2:3];}
+    else{arr=C[m];c=arr[noise[i]%arr.length];}
+    pix[i]=c;
+  }
+  particles=count;
+  octx.putImageData(img,0,0);
+  ctx.drawImage(off,0,0,canvas.width,canvas.height);
+  if(over&&mx>=0){
+    var s=canvas.width/cols;
+    ctx.strokeStyle='rgba(51,48,42,.85)';
+    ctx.lineWidth=Math.max(1,s*0.5);
+    ctx.beginPath();
+    ctx.arc((mx+0.5)*s,(my+0.5)*s,brush*s,0,6.2832);
+    ctx.stroke();
+  }
+}
+function updateStatus(){
+  statEl.textContent=(paused?'paused':'running')+' \u00b7 '+Math.round(fps)+' fps \u00b7 '+
+    particles.toLocaleString('en-US')+' particles \u00b7 field '+cols+'\u00d7'+rows+
+    (budgetHit?' \u00b7 capped':'');
+}
+
+/* ---------- main loop, hidden-tab pause ---------- */
+var raf=null;
+function tick(t){
+  raf=requestAnimationFrame(tick);
+  if(lastT){var dt=t-lastT;if(dt>0)fps+=(1000/dt-fps)*0.06;}
+  lastT=t;
+  if(!paused){
+    idle++;
+    if(N)step();
+  }else if(stepOnce){stepOnce=false;if(N)step();}
+  if(N)render();
+  if(++statTick%12===0)updateStatus();
+}
+function startLoop(){if(raf==null)raf=requestAnimationFrame(tick);}
+function stopLoop(){if(raf!=null){cancelAnimationFrame(raf);raf=null;}}
+document.addEventListener('visibilitychange',function(){if(document.hidden)stopLoop();else{lastT=0;startLoop();}});
+
+/* ---------- painting ---------- */
+var down=false,lx=-1,ly=-1,mx=-1,my=-1,over=false;
+function paintAt(cx,cy){
+  var r=brush,area=r*r;
+  for(var dy=-r;dy<=r;dy++)for(var dx=-r;dx<=r;dx++){
+    var dd=dx*dx+dy*dy;
+    if(dd>area)continue;
+    if(dd>(r-1)*(r-1)&&p(90))continue;
+    var x=cx+dx,y=cy+dy;
+    if(!inB(x,y))continue;
+    var j=y*cols+x,cur=mat[j];
+    if(material===EMPTY){mat[j]=EMPTY;aux[j]=0;continue;}
+    if((material===WATER||material===ACID||material===STEAM)&&p(60))continue;
+    if(cur===EMPTY||((cur===STEAM||cur===SMOKE)&&material!==STONE)){
+      mat[j]=material;aux[j]=spawnAux(material);
+    }
+  }
+}
+function cellFromEvent(e){
+  var r=canvas.getBoundingClientRect();
+  return [Math.floor((e.clientX-r.left)/r.width*cols),Math.floor((e.clientY-r.top)/r.height*rows)];
+}
+canvas.addEventListener('pointerdown',function(e){
+  e.preventDefault();
+  down=true;idle=0;
+  var c=cellFromEvent(e);lx=c[0];ly=c[1];
+  if(e.button===2){paintErase=true;paintAt(lx,ly);}else{paintErase=false;paintAt(lx,ly);}
+  over=true;mx=lx;my=ly;
+  try{canvas.setPointerCapture(e.pointerId);}catch(_){}
+});
+var paintErase=false;
+var drawMat=SAND;
+canvas.addEventListener('pointermove',function(e){
+  var c=cellFromEvent(e);mx=c[0];my=c[1];over=true;
+  if(down){
+    idle=0;
+    var steps=Math.max(Math.abs(c[0]-lx),Math.abs(c[1]-ly));
+    if(steps===0)paintAt(lx,ly);
+    else for(var s=0;s<=steps;s++)paintAt(Math.round(lx+(c[0]-lx)*s/steps),Math.round(ly+(c[1]-ly)*s/steps));
+    lx=c[0];ly=c[1];
+  }
+});
+canvas.addEventListener('pointerup',function(){down=false;paintErase=false;});
+canvas.addEventListener('pointercancel',function(){down=false;});
+canvas.addEventListener('pointerleave',function(){over=false;});
+canvas.addEventListener('contextmenu',function(e){e.preventDefault();});
+/* right-drag erases: swap material around during painting */
+var _paintAt=paintAt;
+paintAt=function(cx,cy){
+  if(paintErase){var keep=material;material=EMPTY;_paintAt(cx,cy);material=keep;return;}
+  _paintAt(cx,cy);
+};
+
+/* ---------- ui ---------- */
+function selUI(){
+  var bs=document.querySelectorAll('.mat');
+  for(var k=0;k<bs.length;k++)bs[k].classList.toggle('sel',+bs[k].dataset.m===material);
+  activeEl.innerHTML='drawing: '+NAMES[material]+' &middot; brush '+brush;
+}
+function setBrush(v){
+  brush=Math.max(1,Math.min(8,v|0));
+  brushR.value=brush;brushV.textContent=brush;
+  activeEl.innerHTML='drawing: '+NAMES[material]+' &middot; brush '+brush;
+}
+function setGravity(v){
+  gravity=Math.max(0,Math.min(2,+v));
+  gravR.value=gravity;
+  gravV.textContent=Math.round(gravity*100)+'%';
+}
+(function(){
+  var bs=document.querySelectorAll('.mat');
+  for(var k=0;k<bs.length;k++)bs[k].addEventListener('click',function(){material=+this.dataset.m;idle=0;selUI();});
+})();
+brushR.addEventListener('input',function(){setBrush(+this.value);});
+gravR.addEventListener('input',function(){setGravity(this.value);});
+function togglePause(){
+  paused=!paused;
+  pauseBtn.innerHTML=(paused?'resume':'pause')+' &#9251;';
+  pauseBtn.classList.toggle('on',paused);
+  updateStatus();
+}
+function clearAll(){mat.fill(0);aux.fill(0);seedScene(false);idle=0;updateStatus();}
+pauseBtn.addEventListener('click',togglePause);
+document.getElementById('stepBtn').addEventListener('click',function(){if(paused)stepOnce=true;else step();render();});
+document.getElementById('clearBtn').addEventListener('click',clearAll);
+var G_CYCLE=[1,0.45,1.6,0];
+document.addEventListener('keydown',function(e){
+  if(e.target&&e.target.tagName==='INPUT')return;
+  var k=e.key;
+  if(k===' '){e.preventDefault();togglePause();}
+  else if(k==='c'||k==='C')clearAll();
+  else if(k==='s'||k==='S')stepOnce=true;
+  else if(k==='[')setBrush(brush-1);
+  else if(k===']')setBrush(brush+1);
+  else if(k==='g'||k==='G'){var idx=0;for(var t=0;t<G_CYCLE.length;t++)if(G_CYCLE[t]===gravity)idx=t;gravity=G_CYCLE[(idx+1)%G_CYCLE.length];setGravity(gravity);}
+  else if(k>='1'&&k<='6'){material=+k;idle=0;selUI();}
+});
+new ResizeObserver(resize).observe(wrap);
+
+/* ---------- boot ---------- */
+resize();
+seedScene(false);
+setBrush(3);setGravity(1);selUI();updateStatus();
+startLoop();
+})();
+</script>
+</body>
+</html>

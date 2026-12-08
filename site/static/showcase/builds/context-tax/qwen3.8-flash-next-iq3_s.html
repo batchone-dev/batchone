@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>The Context Tax</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --paper:#FAF7F1;
+    --card:#F3EEE4;
+    --ink:#17161A;
+    --mid:#5C584F;
+    --rule:#E4DCCF;
+    --track:#EDE7DB;
+    --grid:#D8D1C4;
+    --accent:#C2410C;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--paper);color:var(--ink)}
+  body{font:400 1rem/1.6 Georgia,"Times New Roman",serif}
+  .wrap{max-width:70rem;margin:0 auto;padding:1.2rem 1.6rem 4.5rem}
+  .mono{font-family:ui-monospace,"Cascadia Mono",Menlo,Consolas,"Liberation Mono",monospace}
+
+  .kicker{margin:0 0 .35rem;font-family:ui-monospace,Menlo,Consolas,monospace;
+    font-size:.76rem;letter-spacing:.16em;text-transform:uppercase;color:var(--mid)}
+  h1{margin:0;font:700 clamp(2rem,4.2vw,2.95rem)/1.06 Georgia,serif;letter-spacing:-.015em}
+  .lede{margin:.65rem 0 .8rem;font-size:1.08rem;line-height:1.5;max-width:64ch;color:var(--ink)}
+  .lede b{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.95em;font-weight:600}
+
+  .statstrip{display:flex;flex-wrap:wrap;gap:.5rem 1.8rem;margin:.75rem 0 0;padding:.45rem 0;
+    border-top:2px solid var(--ink)}
+  .stat{min-width:8.6rem}
+  .stat .lab{display:block;font-family:ui-monospace,Menlo,Consolas,monospace;
+    font-size:.64rem;letter-spacing:.08em;text-transform:uppercase;color:var(--mid)}
+  .stat .val{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.95rem}
+  .stat .neg{color:var(--accent);font-size:.85em;margin-left:.35rem}
+
+  h2{margin:2.2rem 0 .25rem;padding-top:.8rem;border-top:1px solid var(--ink);
+    font:700 1.45rem/1.2 Georgia,serif;letter-spacing:-.01em}
+  #tax h2{margin-top:1.5rem}
+  .standfirst{margin:.4rem 0 .9rem;color:var(--mid);max-width:66ch;font-size:1rem}
+  section p{max-width:68ch}
+
+  .fig{margin:0}
+  .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .55rem;margin:0 0 .7rem}
+  .tlabel{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.7rem;
+    letter-spacing:.1em;text-transform:uppercase;color:var(--mid);margin-right:.15rem}
+  .tlabel + .tlabel, .toolbar .gap{margin-left:.9rem}
+  .toolbar button{display:inline-flex;align-items:center;gap:.45rem;background:transparent;
+    color:var(--ink);border:1px solid var(--ink);border-radius:2px;cursor:pointer;
+    font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.75rem;padding:.36rem .6rem}
+  .toolbar button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+  .toolbar button[aria-pressed="true"] .sw{border-top-color:var(--paper)}
+  .toolbar button.view[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+  .sw{display:inline-block;width:16px;height:0;border-top:3px solid var(--ink)}
+  .sw-prefill{border-top-color:var(--accent)}
+  .sw-prose{border-top-style:dashed;border-top-color:var(--mid)}
+  .toolbar button[aria-pressed="true"] .sw-prefill{border-top-color:var(--paper)}
+
+  #chart{width:100%;height:auto;display:block;border:1px solid var(--rule);background:#FDFBF6}
+  #chart text{font-family:ui-monospace,Menlo,Consolas,monospace;fill:var(--ink)}
+  #chart .axlab{fill:var(--mid)}
+  #chart .val{font-size:11.5px;font-weight:700}
+  #chart .s-prefill{stroke:var(--accent)} #chart .v-prefill{fill:var(--accent)}
+  #chart .s-code{stroke:var(--ink)}      #chart .v-code{fill:var(--ink)}
+  #chart .s-prose{stroke:var(--mid);stroke-dasharray:6 4} #chart .v-prose{fill:var(--mid)}
+  #chart .pt-code{fill:var(--ink)}
+  #chart .pt-prose{fill:#FDFBF6}
+  #chart .pt-prefill{fill:var(--accent)}
+  #chart rect.col{fill:#fff;fill-opacity:0;pointer-events:all;cursor:crosshair}
+  #chart rect.col:focus-visible{stroke:var(--accent);stroke-width:1.5;stroke-dasharray:3 3;outline:none}
+
+  .readout{margin:.7rem 0 0;padding:.55rem .75rem;border:1px solid var(--rule);background:var(--card);
+    font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;color:var(--ink)}
+
+  figcaption{margin-top:.65rem;font-size:.85rem;color:var(--mid);max-width:70ch}
+  .hint{margin:.55rem 0 0;font-size:.82rem;color:var(--mid)}
+  .keyline{margin:1rem 0 0;padding-top:.7rem;border-top:1px solid var(--rule);
+    font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;color:var(--ink)}
+  .keyline b{color:var(--accent)}
+
+  #cost{display:block;width:100%}
+
+  .takeaways{list-style:none;margin:1rem 0 0;padding:0}
+  .takeaways li{max-width:68ch;margin:0 0 .9rem;padding:0 0 .9rem;border-bottom:1px solid var(--rule)}
+  .takeaways li:last-child{border-bottom:0}
+  .takeaways strong{display:block;font-size:1.06rem;margin-bottom:.15rem}
+  .takeaways em{font-family:ui-monospace,Menlo,Consolas,monospace;font-style:normal;font-size:.94em}
+
+  table{width:100%;border-collapse:collapse;margin:1rem 0 0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.82rem}
+  caption{caption-side:bottom;text-align:left;padding-top:.5rem;color:var(--mid);font-size:.75rem}
+  th,td{padding:.42rem .6rem;border-bottom:1px solid var(--rule);text-align:right}
+  th:first-child,td:first-child{text-align:left}
+  thead th{border-top:2px solid var(--ink);border-bottom:1px solid var(--ink);font-weight:700}
+
+  footer{margin-top:3.2rem;padding-top:.8rem;border-top:1px solid var(--ink);
+    font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.75rem;color:var(--mid)}
+
+  button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  @media (prefers-reduced-motion: no-preference){
+    .toolbar button{transition:background-color .15s ease,color .15s ease}
+  }
+  @media (max-width:640px){
+    .wrap{padding:1.1rem .95rem 3rem}
+    .stat{min-width:8.2rem}
+    h2{margin-top:1.8rem}
+    table{font-size:.7rem}
+    th,td{padding:.3rem .3rem}
+    .readout{font-size:.72rem}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="masthead">
+  <p class="kicker">Field notes · local inference</p>
+  <h1>The Context Tax</h1>
+  <p class="lede">One small Q8_0 model, one Tesla V100 16 GB, four context lengths: from <b>32,768</b> to <b>260,288</b> tokens, every measure of throughput falls to about a third. One run — not a universal law.</p>
+  <div id="statstrip" class="statstrip" role="list"></div>
+</header>
+
+<main>
+
+<section id="tax" aria-labelledby="h2-tax">
+  <h2 id="h2-tax">The tax</h2>
+  <p class="standfirst">Four points, three series, both axes log-scaled. The near-straightness is the finding: every doubling of context bills about the same percentage.</p>
+
+  <figure class="fig" id="chartfig">
+    <div class="toolbar" role="group" aria-label="Chart controls">
+      <span class="tlabel">Series</span>
+      <button class="toggle" data-series="prefill" aria-pressed="true"><span class="sw sw-prefill" aria-hidden="true"></span>Prefill</button>
+      <button class="toggle" data-series="code" aria-pressed="true"><span class="sw sw-code" aria-hidden="true"></span>Code decode</button>
+      <button class="toggle" data-series="prose" aria-pressed="true"><span class="sw sw-prose" aria-hidden="true"></span>Prose decode</button>
+      <span class="tlabel gap">Context</span>
+      <button class="view" data-view="all" aria-pressed="true">All points</button>
+      <button class="view" data-view="focus" aria-pressed="false">Isolate 260K</button>
+    </div>
+    <svg id="chart" viewBox="0 0 960 430" role="img" aria-labelledby="charttitle chartdesc"></svg>
+    <p id="readout" class="readout" role="status" aria-live="polite">Hover or tab a context column for exact tokens-per-second values.</p>
+    <p class="hint">The four columns are focusable; use Tab, then arrow keys, to step between context lengths.</p>
+    <figcaption>BatchOne benchmark · one Q8_0 model · single Tesla V100 16 GB · throughput (tokens/second, log scale) against context length in tokens (log scale). Values labeled directly on the points.</figcaption>
+    <p class="keyline" id="keyline"></p>
+  </figure>
+
+  <noscript><p>This story draws its charts from the embedded dataset with JavaScript. The exact values are reproduced in full in the dataset table under “Source &amp; method”.</p></noscript>
+</section>
+
+<section id="costs" aria-labelledby="h2-costs">
+  <h2 id="h2-costs">What it costs</h2>
+  <p>Between 32,768 and 260,288 tokens: prefill falls from 8,476.9 to 2,567.4 tok/s, code decode from 175.3 to 59.4, prose decode from 175.1 to 58.8. In percentage terms the toll is remarkably even — the model does not punish long context unevenly; it punishes everything.</p>
+  <figure class="fig">
+    <canvas id="cost" role="img"></canvas>
+    <figcaption>Percentage drop in throughput between the 32,768-token and 260,288-token runs, computed from the dataset table at the end of this page.</figcaption>
+  </figure>
+  <p>The decode curves for code (175.3 → 59.4 tok/s) and prose (175.1 → 58.8 tok/s) sit on top of each other at every context length. Prompt content barely moves the needle; context length does. A 500-token answer is about 2.9 seconds of generation at the shortest context and about 8.4 seconds at the longest — before a single token arrives, the prompt itself must be re-fed.</p>
+</section>
+
+<section id="means" aria-labelledby="h2-means">
+  <h2 id="h2-means">What it means</h2>
+  <p class="standfirst">For people running local agents, four concrete readings — not laws, just what this one run says.</p>
+  <ul class="takeaways">
+    <li><strong>Treat context as a budget line, not free memory.</strong>
+      The same weights run <em>3.30×</em> slower at prefill and <em>2.95×</em> slower at decode once the window carries 260,288 tokens instead of 32,768. Every turn spent inside a bloated conversation is billed again.</li>
+    <li><strong>Trim between turns; summarizing has its own price.</strong>
+      Compaction pays a prefill round at whatever the compressed context costs. At 260,288 tokens that round alone is on the order of <em>100 seconds</em> (260,288 ÷ 2,567.4 tok/s). Rotating old turns out is usually cheaper than carrying them.</li>
+    <li><strong>Prefill is fast; decode is where agents bleed.</strong>
+      Even at its worst, prefill runs at <em>2,567.4 tok/s</em> — far faster than a model on a bad day ever generates. An agent’s wall-clock time is dominated by the <em>59–175 tok/s</em> decode band, and that band shrinks with context.</li>
+    <li><strong>The transferable part is the shape, not the numbers.</strong>
+      One Q8_0 model, one V100, one run. What carries over is the geometry: a roughly constant percentage tax per doubling of context, paid at every stage.</li>
+  </ul>
+</section>
+
+<section id="method" aria-labelledby="h2-method">
+  <h2 id="h2-method">Source &amp; method</h2>
+  <p>The dataset is a single BatchOne benchmark run: one small local model quantized Q8_0, measured on a single Tesla V100 16 GB at four context windows. Each row records prefill throughput, decode throughput on a code prompt (<em class="mono">decode_tps</em>) and decode throughput on a prose prompt (<em class="mono">prose_tps</em>), all in tokens per second. These values are illustrative of this one setup — no error bars, no cross-vendor comparison, no universal law. Every number rendered on this page, including the percentage drops, is computed from the table below.</p>
+  <table id="dataset">
+    <thead>
+      <tr>
+        <th scope="col">context_tokens</th>
+        <th scope="col">prefill_tps</th>
+        <th scope="col">decode_tps (code)</th>
+        <th scope="col">prose_tps</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+    <caption>The embedded dataset, reproduced exactly as supplied.</caption>
+  </table>
+</section>
+
+</main>
+
+<footer>Built as one self-contained HTML file: inline SVG and canvas, system fonts, no external requests.</footer>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  var DATA=[
+    {ctx:32768,  prefill:8476.9, code:175.3, prose:175.1},
+    {ctx:65536,  prefill:6409.2, code:121.0, prose:120.5},
+    {ctx:131072, prefill:4190.9, code:88.0,  prose:87.9},
+    {ctx:260288, prefill:2567.4, code:59.4,  prose:58.8}
+  ];
+  var SERIES=[
+    {key:'prefill', label:'Prefill',      unit:'tok/s'},
+    {key:'code',    label:'Code decode',  unit:'tok/s'},
+    {key:'prose',   label:'Prose decode', unit:'tok/s'}
+  ];
+  var FIRST=DATA[0], LAST=DATA[DATA.length-1];
+  var ACCENT='#C2410C', INK='#17161A', MID='#5C584F', GRID='#D8D1C4', FAINT='#C9C2B4';
+  var MONO='"Cascadia Mono",Menlo,Consolas,"Liberation Mono",monospace';
+
+  var visible={prefill:true,code:true,prose:true};
+  var mode='all';
+
+  function fmt1(v){return v.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});}
+  function fmt0(v){return v.toLocaleString('en-US');}
+  function pct(v){return (v*100).toFixed(1);}
+  function dropPct(s){return ((1-LAST[s.key]/FIRST[s.key])*100).toFixed(1);}
+  var NS='http://www.w3.org/2000/svg';
+  function el(n,a,t){var e=document.createElementNS(NS,n);if(a){for(var k in a){e.setAttribute(k,a[k]);}}if(t!=null){e.textContent=t;}return e;}
+
+  /* ---------- main line chart (inline SVG) ---------- */
+  var colEls=[];
+  function renderChart(){
+    var svg=document.getElementById('chart');
+    var wide=svg.clientWidth>=620;
+    var W=wide?960:430, H=wide?400:520;
+    var M={t:wide?40:30, r:wide?26:16, b:wide?58:50, l:wide?64:48};
+    var FS={val:wide?11.5:10.5, tick:wide?11:10, axis:wide?11.5:10.5, callout:wide?12.5:11};
+    svg.setAttribute('viewBox','0 0 '+W+' '+H);
+    while(svg.firstChild){svg.removeChild(svg.firstChild);}
+    colEls=[];
+
+    var t=el('title',{id:'charttitle'},'Line chart: throughput versus context length');
+    svg.appendChild(t);
+    var descLines=DATA.map(function(d){
+      return fmt0(d.ctx)+' tokens: prefill '+fmt1(d.prefill)+', code decode '+fmt1(d.code)+', prose decode '+fmt1(d.prose)+' tokens per second.';
+    });
+    svg.appendChild(el('desc',{id:'chartdesc'},'Four context lengths, three series, tokens per second. '+descLines.join(' ')));
+
+    var X0=Math.log2(27000), X1=Math.log2(322000);
+    var innerW=W-M.l-M.r, innerH=H-M.t-M.b;
+    function X(v){return M.l+(Math.log2(v)-X0)/(X1-X0)*innerW;}
+
+    var vis=SERIES.filter(function(s){return visible[s.key];});
+    var lo=Infinity,hi=-Infinity;
+    vis.forEach(function(s){DATA.forEach(function(d){var v=d[s.key];if(v<lo){lo=v;}if(v>hi){hi=v;}});});
+    if(!isFinite(lo)){lo=50;hi=10000;}
+    var yLo=Math.log10(lo)-0.24, yHi=Math.log10(hi)+0.13;
+    function Y(v){return M.t+(yHi-Math.log10(v))/(yHi-yLo)*innerH;}
+
+    /* grid + y ticks */
+    var ticks=[50,100,200,500,1000,2000,5000,10000].filter(function(tk){var l=Math.log10(tk);return l>=yLo&&l<=yHi;});
+    ticks.forEach(function(tk){
+      var y=Y(tk);
+      svg.appendChild(el('line',{x1:M.l,x2:W-M.r,y1:y,y2:y,stroke:GRID,'stroke-width':1}));
+      svg.appendChild(el('text',{x:M.l-8,y:y+3.5,'text-anchor':'end','font-size':FS.tick,fill:INK},
+        tk<1000?String(tk):(tk/1000)+'K'));
+    });
+    /* axis frame */
+    svg.appendChild(el('line',{x1:M.l,x2:M.l,y1:M.t-6,y2:H-M.b,stroke:INK,'stroke-width':1.4}));
+    svg.appendChild(el('line',{x1:M.l,x2:W-M.r,y1:H-M.b,y2:H-M.b,stroke:INK,'stroke-width':1.4}));
+    svg.appendChild(el('text',{x:M.l,y:M.t-16,'font-size':FS.axis,fill:MID},'tokens/second (log scale)'));
+    svg.appendChild(el('text',{x:M.l+innerW/2,y:H-12,'text-anchor':'middle','font-size':FS.axis,fill:MID},'context length in tokens (log scale)'));
+
+    /* x tick labels */
+    DATA.forEach(function(d){
+      var dim=(mode==='focus'&&d.ctx!==260288)?0.35:1;
+      svg.appendChild(el('text',{x:X(d.ctx),y:H-M.b+20,'text-anchor':'middle','font-size':FS.tick,fill:INK,opacity:dim},fmt0(d.ctx)));
+    });
+
+    /* series paths */
+    vis.forEach(function(s){
+      var pts=DATA.map(function(d){return X(d.ctx).toFixed(1)+','+Y(d[s.key]).toFixed(1);});
+      svg.appendChild(el('path',{d:'M'+pts.join(' L '),fill:'none','stroke-width':2.4,'stroke-linejoin':'round','class':'s-'+s.key}));
+    });
+
+    /* points + value labels */
+    DATA.forEach(function(d,i){
+      var dim=(mode==='focus'&&d.ctx!==260288)?0.3:1;
+      vis.forEach(function(s){
+        var x=X(d.ctx), y=Y(d[s.key]);
+        if(s.key==='prose'){
+          svg.appendChild(el('rect',{x:x-3.9,y:y-3.9,width:7.8,height:7.8,fill:'none',stroke:MID,'stroke-width':1.7,opacity:dim}));
+        }else{
+          svg.appendChild(el('circle',{cx:x,cy:y,r:wide?4.4:3.6,'class':'pt pt-'+s.key,stroke:'#FDFBF6','stroke-width':1.4,opacity:dim}));
+        }
+        var above=(s.key!=='prose');
+        var ly=above?y-10:y+16;
+        svg.appendChild(el('text',{x:x,y:ly,'text-anchor':'middle','class':'val v-'+s.key,opacity:dim,'font-size':FS.val},fmt1(d[s.key])));
+      });
+    });
+
+    /* 260K isolate annotation */
+    if(mode==='focus'){
+      var fx=X(260288);
+      svg.appendChild(el('line',{x1:fx,x2:fx,y1:M.t-2,y2:H-M.b,stroke:ACCENT,'stroke-width':1.2,'stroke-dasharray':'5 4'}));
+      var cx=fx-10;
+      svg.appendChild(el('text',{x:cx,y:M.t+4,'text-anchor':'end','font-size':FS.callout,'font-weight':700,fill:ACCENT},'260,288 tokens'));
+      svg.appendChild(el('text',{x:cx,y:M.t+22,'text-anchor':'end','font-size':FS.callout,fill:INK},'prefill −'+dropPct(SERIES[0])+'%'));
+      svg.appendChild(el('text',{x:cx,y:M.t+40,'text-anchor':'end','font-size':FS.callout,fill:INK},'code −'+dropPct(SERIES[1])+'% · prose −'+dropPct(SERIES[2])+'%'));
+    }
+
+    /* hover/focus highlight line */
+    var hl=el('line',{x1:0,x2:0,y1:M.t-2,y2:H-M.b,stroke:ACCENT,'stroke-width':1.5,opacity:0});
+    svg.appendChild(hl);
+
+    /* interactive context columns */
+    DATA.forEach(function(d,i){
+      var prev=i>0?X(DATA[i-1].ctx):null;
+      var next=i<DATA.length-1?X(DATA[i+1].ctx):null;
+      var xa=(prev==null)?M.l:(prev+X(d.ctx))/2;
+      var xb=(next==null)?W-M.r:(X(d.ctx)+next)/2;
+      var r=el('rect',{x:xa,y:M.t-2,width:Math.max(1,xb-xa),height:innerH+2,'class':'col',
+        tabindex:0,role:'button','data-i':i,
+        'aria-label':'Context '+fmt0(d.ctx)+' tokens. Prefill '+fmt1(d.prefill)+', code decode '+fmt1(d.code)+', prose decode '+fmt1(d.prose)+' tokens per second.'});
+      function show(){
+        hl.setAttribute('x1',X(d.ctx));hl.setAttribute('x2',X(d.ctx));hl.setAttribute('opacity',1);
+        setReadout(d);
+      }
+      r.addEventListener('mouseenter',show);
+      r.addEventListener('focus',show);
+      r.addEventListener('keydown',function(ev){
+        var j=null;
+        if(ev.key==='ArrowRight'||ev.key==='ArrowDown'){j=Math.min(DATA.length-1,i+1);}
+        else if(ev.key==='ArrowLeft'||ev.key==='ArrowUp'){j=Math.max(0,i-1);}
+        else if(ev.key==='Home'){j=0;}
+        else if(ev.key==='End'){j=DATA.length-1;}
+        if(j!=null){ev.preventDefault();colEls[j].focus();}
+      });
+      svg.appendChild(r);
+      colEls.push(r);
+    });
+  }
+
+  function setReadout(d){
+    var ro=document.getElementById('readout');
+    if(d===FIRST){
+      ro.textContent=fmt0(d.ctx)+' tokens — prefill '+fmt1(d.prefill)+' · code decode '+fmt1(d.code)+
+        ' · prose decode '+fmt1(d.prose)+' tok/s — baseline (shortest context).';
+    }else{
+      ro.textContent=fmt0(d.ctx)+' tokens — prefill '+fmt1(d.prefill)+' · code decode '+fmt1(d.code)+
+        ' · prose decode '+fmt1(d.prose)+' tok/s — vs 32,768: prefill −'+
+        ((1-d.prefill/FIRST.prefill)*100).toFixed(1)+'%, code −'+
+        ((1-d.code/FIRST.code)*100).toFixed(1)+'%, prose −'+
+        ((1-d.prose/FIRST.prose)*100).toFixed(1)+'%.';
+    }
+  }
+
+  /* ---------- controls ---------- */
+  function wireControls(){
+    var toggles=document.querySelectorAll('.toolbar button.toggle');
+    Array.prototype.forEach.call(toggles,function(b){
+      b.addEventListener('click',function(){
+        var k=b.getAttribute('data-series');
+        if(visible[k]){
+          var n=0;SERIES.forEach(function(s){if(visible[s.key]){n++;}});
+          if(n<=1){return;} /* never hide the last series */
+          visible[k]=false;
+        }else{
+          visible[k]=true;
+        }
+        b.setAttribute('aria-pressed',String(visible[k]));
+        renderChart();
+      });
+    });
+    var views=document.querySelectorAll('.toolbar button.view');
+    Array.prototype.forEach.call(views,function(b){
+      b.addEventListener('click',function(){
+        mode=b.getAttribute('data-view');
+        Array.prototype.forEach.call(views,function(o){
+          o.setAttribute('aria-pressed',String(o===b));
+        });
+        renderChart();
+      });
+    });
+  }
+
+  /* ---------- cost bars (canvas) ---------- */
+  function drawCost(){
+    var cv=document.getElementById('cost');
+    var cssW=cv.clientWidth;
+    if(!cssW){return;}
+    var cssH=204, dpr=Math.min(window.devicePixelRatio||1,3);
+    cv.width=Math.round(cssW*dpr);cv.height=Math.round(cssH*dpr);
+    cv.style.height=cssH+'px';
+    var g=cv.getContext('2d');
+    g.setTransform(dpr,0,0,dpr,0,0);
+    g.clearRect(0,0,cssW,cssH);
+
+    var colors={prefill:ACCENT,code:INK,prose:MID};
+    var rows=SERIES.map(function(s){
+      return {label:s.label,color:colors[s.key],
+        pct:(1-LAST[s.key]/FIRST[s.key])*100,
+        detail:fmt1(FIRST[s.key])+' → '+fmt1(LAST[s.key])+' tok/s'};
+    });
+
+    var padL=cssW<560?86:118, padR=66, top=30, rowH=50;
+    var track=cssW-padL-padR;
+    var bottom=top+(rows.length-1)*rowH+rowH*0.55;
+
+    /* grid at 0/50/100 */
+    g.lineWidth=1;
+    [0,50,100].forEach(function(v){
+      var x=padL+track*v/100;
+      g.strokeStyle=GRID;
+      g.beginPath();g.moveTo(x,top-16);g.lineTo(x,bottom);g.stroke();
+      g.fillStyle=MID;g.textAlign='center';g.font='10px '+MONO;
+      g.fillText(v+'%',x,bottom+16);
+    });
+
+    rows.forEach(function(r,i){
+      var y=top+i*rowH;
+      /* label + provenance detail */
+      g.textAlign='left';g.fillStyle=INK;g.font='13px Georgia,serif';
+      g.fillText(r.label,0,y+9);
+      g.fillStyle=MID;g.font='10px '+MONO;
+      g.fillText(r.detail,0,y+26);
+      /* track outline */
+      g.strokeStyle=GRID;g.fillStyle='#F1EBE0';
+      g.fillRect(padL,y-4,track,14);
+      g.strokeRect(padL+0.5,y-3.5,track-1,13);
+      /* bar */
+      var bw=track*r.pct/100;
+      g.fillStyle=r.color;
+      g.fillRect(padL,y-4,bw,14);
+      /* value */
+      g.fillStyle=r.color;g.font='700 12px '+MONO;g.textAlign='left';
+      g.fillText('−'+r.pct.toFixed(1)+'%',padL+bw+7,y+7);
+    });
+
+    cv.setAttribute('aria-label',
+      'Bar chart, percentage drop from 32,768 to 260,288 tokens: prefill '+
+      rows[0].pct.toFixed(1)+' percent, code decode '+rows[1].pct.toFixed(1)+
+      ' percent, prose decode '+rows[2].pct.toFixed(1)+' percent.');
+  }
+
+  /* ---------- stat strip + key line + dataset table ---------- */
+  function buildStrip(){
+    var st=document.getElementById('statstrip');
+    SERIES.forEach(function(s){
+      var d=document.createElement('div');d.className='stat';d.setAttribute('role','listitem');
+      var lab=document.createElement('span');lab.className='lab';lab.textContent=s.label;
+      var val=document.createElement('span');val.className='val';
+      val.textContent=fmt1(FIRST[s.key])+' → '+fmt1(LAST[s.key]);
+      var neg=document.createElement('span');neg.className='neg';neg.textContent='−'+dropPct(s)+'%';
+      d.appendChild(lab);d.appendChild(val);d.appendChild(neg);
+      st.appendChild(d);
+    });
+    var kl=document.getElementById('keyline');
+    kl.textContent='Read the first row against the last: '
+      +fmt0(FIRST.ctx)+' → '+fmt0(LAST.ctx)+' tokens, prefill '+fmt1(FIRST.prefill)+' → '+fmt1(LAST.prefill)+
+      ' tok/s — a '+(FIRST.prefill/LAST.prefill).toFixed(2)+'× tax.';
+    var tb=document.querySelector('#dataset tbody');
+    DATA.forEach(function(d){
+      var tr=document.createElement('tr');
+      [fmt0(d.ctx),fmt1(d.prefill),fmt1(d.code),fmt1(d.prose)].forEach(function(v){
+        var td=document.createElement('td');td.textContent=v;tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+  }
+
+  /* ---------- boot ---------- */
+  buildStrip();
+  renderChart();
+  drawCost();
+  wireControls();
+
+  var raf=null;
+  window.addEventListener('resize',function(){
+    /* small chart: redraw synchronously so layout probes stay deterministic */
+    renderChart();
+    drawCost();
+  });
+})();
+</script>
+</body>
+</html>

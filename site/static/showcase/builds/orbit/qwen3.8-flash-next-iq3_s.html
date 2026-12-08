@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>Orbital Garden</title>
+<style>
+  :root{
+    --bg0:#04060e; --ink:#c3cee9; --dim:#65739c;
+    --line:rgba(150,170,230,.16); --panel:rgba(9,12,26,.62);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;overflow:hidden;background:var(--bg0);color:var(--ink);
+    font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+  #scene{position:fixed;inset:0;display:block;touch-action:none;cursor:crosshair}
+  #scene.dragging{cursor:grabbing}
+  .hud{position:fixed;z-index:5;pointer-events:none;user-select:none}
+  #brand{top:18px;left:22px}
+  #brand h1{margin:0;font-size:14px;font-weight:600;letter-spacing:.34em;text-transform:uppercase;color:#e3e9ff;text-shadow:0 0 18px rgba(140,170,255,.35)}
+  #brand p{margin:5px 0 0;font-size:10.5px;color:var(--dim);letter-spacing:.1em}
+  #bar{bottom:18px;left:50%;transform:translateX(-50%);display:flex;gap:6px;align-items:center;
+    padding:7px 9px;border:1px solid var(--line);border-radius:11px;background:var(--panel);
+    backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);pointer-events:auto;flex-wrap:wrap;justify-content:center}
+  .chip{font:inherit;font-size:11px;letter-spacing:.06em;color:var(--ink);background:rgba(140,160,220,.07);
+    border:1px solid var(--line);border-radius:7px;padding:5px 10px;cursor:pointer;transition:background .15s,color .15s}
+  .chip:hover{background:rgba(150,175,255,.16)}
+  .chip.on{background:rgba(255,196,120,.16);border-color:rgba(255,200,130,.4);color:#ffe4bd}
+  .sep{width:1px;height:18px;background:var(--line);margin:0 3px}
+  #zoomtag{font-size:11px;color:var(--dim);min-width:52px;text-align:center}
+  #hint{right:22px;top:18px;text-align:right;font-size:10.5px;color:var(--dim);letter-spacing:.05em;line-height:1.7;
+    background:rgba(6,9,20,.55);border:1px solid rgba(150,170,230,.1);border-radius:9px;padding:7px 11px}
+  #hint b{color:#9fb0d8;font-weight:600}
+  @media (max-width:920px){#hint{font-size:9.5px;right:12px;top:12px;padding:5px 8px}}
+  @media (max-width:720px){#hint{display:none}}
+  #help{inset:0;display:none;align-items:center;justify-content:center;background:rgba(4,6,14,.72);pointer-events:auto}
+  #help.show{display:flex}
+  #help .card{max-width:520px;border:1px solid var(--line);border-radius:12px;background:rgba(10,13,28,.92);
+    padding:22px 26px;font-size:12px;line-height:1.9}
+  #help h2{margin:0 0 8px;font-size:12px;letter-spacing:.3em;text-transform:uppercase;color:#e3e9ff}
+  #help kbd{display:inline-block;min-width:20px;text-align:center;border:1px solid var(--line);border-radius:4px;
+    padding:0 5px;background:rgba(150,170,230,.08);color:#cdd8f5}
+  #help .close{margin-top:12px;color:var(--dim)}
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="Orbital Garden simulation"></canvas>
+
+<div class="hud" id="brand">
+  <h1>Orbital Garden</h1>
+  <p id="stat">seed 0x00000000 &middot; t=0.0</p>
+</div>
+
+<div class="hud" id="bar">
+  <button class="chip" data-act="pause" title="Space">pause</button>
+  <button class="chip" data-act="speed" data-s="0.5">&frac12;</button>
+  <button class="chip on" data-act="speed" data-s="1">1&times;</button>
+  <button class="chip" data-act="speed" data-s="2">2&times;</button>
+  <button class="chip" data-act="speed" data-s="4">4&times;</button>
+  <button class="chip" data-act="speed" data-s="8">8&times;</button>
+  <div class="sep"></div>
+  <button class="chip on" data-act="trails">trails</button>
+  <button class="chip on" data-act="labels">labels</button>
+  <div class="sep"></div>
+  <span id="zoomtag">&times;1.0</span>
+  <button class="chip" data-act="fit" title="C">fit</button>
+  <button class="chip" data-act="reset" title="R">reset</button>
+  <button class="chip" data-act="help" title="?">?</button>
+</div>
+
+<div class="hud" id="hint">
+  drag <b>pan</b> &middot; wheel <b>zoom</b> &middot; click <b>add mass</b> &middot; click body <b>focus</b><br>
+  <b>space</b> pause &middot; <b>[ ]</b> speed &middot; <b>T</b> trails &middot; <b>L</b> labels &middot; <b>R</b> reset &middot; <b>?</b> help
+</div>
+
+<div class="hud" id="help">
+  <div class="card">
+    <h2>Orbital Garden &mdash; keys</h2>
+    <div>
+      <kbd>space</kbd> pause / resume &nbsp; <kbd>[</kbd> <kbd>]</kbd> time speed (pause &rarr; 8&times;)<br>
+      <kbd>T</kbd> trails &nbsp; <kbd>L</kbd> labels &nbsp; <kbd>F</kbd> clear focus &nbsp; <kbd>C</kbd> fit view<br>
+      <kbd>R</kbd> reset to same seed &nbsp; <kbd>+ -</kbd> zoom &nbsp; <kbd>&larr;&uarr;&darr;&rarr;</kbd> pan<br>
+      <kbd>?</kbd> this panel
+    </div>
+    <div class="close">click empty space to plant a small mass &middot; click a body to follow it</div>
+  </div>
+</div>
+
+<script>
+'use strict';
+(function(){
+window.__ogErrors=window.__ogErrors||[];
+window.addEventListener('error',e=>{window.__ogErrors.push(String(e.message)+' @'+(e.lineno||0)+':'+(e.colno||0));});
+window.addEventListener('unhandledrejection',e=>{window.__ogErrors.push('unhandled: '+String(e.reason));});
+
+/* ---------------- seed & prng (reproducible) ---------------- */
+const SEED = 0x2E51A17;
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+let rng = mulberry32(SEED);
+const rnd=(a,b)=>a+(b-a)*rng();
+const rint=(a,b)=>Math.floor(rnd(a,b+1));
+const pick=arr=>arr[Math.floor(rng()*arr.length)];
+
+/* ---------------- constants ---------------- */
+const G=1, H=0.008, MAX_STEPS=64, SIM_UNITS_PER_SEC=3;
+const MAX_TRAIL=760, TRAIL_EVERY=2, MAX_BODIES=42, MAX_ADDED=14;
+const N_ASTEROIDS=420;
+const SPEEDS=[0,0.5,1,2,4,8];
+const RM = window.matchMedia('(prefers-reduced-motion: reduce)');
+let reduced = RM.matches;
+
+/* ---------------- canvas ---------------- */
+const canvas=document.getElementById('scene');
+const ctx=canvas.getContext('2d');
+let dpr=1, W=0, Hgt=0;               // css px size
+let gc,gctx,b1,b1x,b2,b2x;           // glow + bloom chain
+function makeCanvases(){
+  gc=gc||document.createElement('canvas'); gctx=gc.getContext('2d');
+  b1=b1||document.createElement('canvas'); b1x=b1.getContext('2d');
+  b2=b2||document.createElement('canvas'); b2x=b2.getContext('2d');
+}
+let bgGrad=null, vignette=null, grainPattern=null;
+function makeGrain(){
+  const n=document.createElement('canvas'); n.width=n.height=140;
+  const c=n.getContext('2d'), im=c.createImageData(140,140), d=im.data;
+  for(let i=0;i<d.length;i+=4){const v=Math.random()*255|0; d[i]=d[i+1]=d[i+2]=v; d[i+3]=14;}
+  c.putImageData(im,0,0);
+  grainPattern=ctx.createPattern(n,'repeat');
+}
+function resize(){
+  dpr=Math.min(2,window.devicePixelRatio||1);
+  W=window.innerWidth; Hgt=window.innerHeight;
+  canvas.width=Math.round(W*dpr); canvas.height=Math.round(Hgt*dpr);
+  canvas.style.width=W+'px'; canvas.style.height=Hgt+'px';
+  makeCanvases();
+  gc.width=Math.max(2,(W*0.5)|0); gc.height=Math.max(2,(Hgt*0.5)|0);
+  b1.width=Math.max(2,(gc.width*0.25)|0); b1.height=Math.max(2,(gc.height*0.25)|0);
+  b2.width=Math.max(2,(gc.width*0.09)|0); b2.height=Math.max(2,(gc.height*0.09)|0);
+  bgGrad=ctx.createLinearGradient(0,0,0,Hgt);
+  bgGrad.addColorStop(0,'#050813'); bgGrad.addColorStop(.55,'#070b1d'); bgGrad.addColorStop(1,'#04060e');
+  vignette=ctx.createRadialGradient(W/2,Hgt/2,Math.min(W,Hgt)*.38,W/2,Hgt/2,Math.hypot(W,Hgt)*.62);
+  vignette.addColorStop(0,'rgba(0,0,0,0)'); vignette.addColorStop(1,'rgba(2,3,10,.62)');
+  baseZoom=Math.min(W,Hgt)/34;
+  if(!userZoomed){ S.cam.zoom=baseZoom; }
+  else S.cam.zoom=Math.min(S.cam.zoom,baseZoom*16);
+}
+
+/* ---------------- world ---------------- */
+const STAR_M=1, STAR_R=0.9;
+const PLANET_DEFS=[
+  {name:'Yarrow', r:2.35, m:7e-4,  rad:0.058, c:[152,160,180]},
+  {name:'Sage',   r:3.42, m:1.2e-3,rad:0.075, c:[126,150,146], moons:1},
+  {name:'Fern',   r:4.72, m:1.7e-3,rad:0.09,  c:[164,146,158], moons:1},
+  {name:'Moss',   r:6.18, m:9e-4,  rad:0.062, c:[184,170,140]},
+  {name:'Ivy',    r:10.4, m:3.4e-3,rad:0.15,  c:[170,150,128], moons:2},
+  {name:'Rue',    r:13.2, m:2.3e-3,rad:0.125, c:[136,152,178]}
+];
+const S={
+  bodies:[], star:null,
+  ax:new Float32Array(N_ASTEROIDS), ay:new Float32Array(N_ASTEROIDS),
+  astX:new Float32Array(N_ASTEROIDS), astY:new Float32Array(N_ASTEROIDS),
+  astVX:new Float32Array(N_ASTEROIDS), astVY:new Float32Array(N_ASTEROIDS),
+  astT:new Float32Array(N_ASTEROIDS), attractors:[],
+  cam:{x:0,y:0,zoom:28},
+  simT:0, simAcc:0, speed:1, speedIdx:2,
+  showTrails:!reduced, showLabels:true,
+  focused:null, addedN:0, cometN:0, nextComet:14,
+  flashes:[], frame:0
+};
+let baseZoom=28, userZoomed=false;
+
+function addBody(o){
+  const b={kind:o.kind,name:o.name,m:o.m,x:o.x,y:o.y,vx:o.vx,vy:o.vy,
+    rad:o.rad,c:o.c,parent:o.parent||null,r0:o.r0||0,
+    tx:[],ty:[],alive:true,born:o.kind!=='planet'&&o.kind!=='star'};
+  S.bodies.push(b); return b;
+}
+function mkComet(){
+  if(S.bodies.length>=MAX_BODIES) return;
+  const th=rnd(0,Math.PI*2), r0=rnd(22,30), q=rnd(2.5,5.5), a=(r0+q)/2, e=1-q/a;
+  const x=Math.cos(th)*r0, y=Math.sin(th)*r0;
+  const v=Math.sqrt(G*STAR_M*(2/r0-1/a));
+  const h=Math.sqrt(G*STAR_M*a*(1-e*e));
+  let vt=h/r0; let vr2=v*v-vt*vt; const vr=-Math.sqrt(Math.max(0,vr2)); // inward
+  const ux=x/r0, uy=y/r0;
+  S.cometN++;
+  addBody({kind:'comet',name:'Comet '+['I','II','III','IV','V','VI'][(S.cometN-1)%6],
+    m:2e-6,x,y,vx:ux*vr-uy*vt,vy:uy*vr+ux*vt,rad:0.045,c:[168,205,235],r0});
+}
+function respawnAsteroid(i){
+  let r=rnd(7.0,8.8);
+  if(r>7.60&&r<7.80) r=rnd(7.80,8.20);        // Kirkwood-style gaps
+  if(r>8.08&&r<8.32) r=rnd(7.0,7.60);
+  const th=rnd(0,Math.PI*2);
+  const v=Math.sqrt(G*STAR_M/r)*(1+rnd(-.02,.02));
+  S.astX[i]=Math.cos(th)*r; S.astY[i]=Math.sin(th)*r;
+  S.astVX[i]=-Math.sin(th)*v; S.astVY[i]=Math.cos(th)*v;
+  S.astT[i]=rnd(.5,1);
+}
+function resetWorld(){
+  rng=mulberry32(SEED);
+  S.bodies.length=0; S.focused=null; S.flashes.length=0;
+  S.simT=0; S.simAcc=0; S.addedN=0; S.cometN=0; S.nextComet=14; S.frame=0;
+  S.star=addBody({kind:'star',name:'Hearth',m:STAR_M,x:0,y:0,vx:0,vy:0,rad:STAR_R,c:[255,196,130]});
+  for(const p of PLANET_DEFS){
+    const a=p.r, e=rnd(0,0.03), th0=rnd(0,Math.PI*2);
+    const rr=a*(1-e*e)/(1+e*Math.cos(th0));
+    const v=Math.sqrt(G*STAR_M*(2/rr-1/a));
+    const h=Math.sqrt(G*STAR_M*a*(1-e*e));
+    const ux=Math.cos(th0), uy=Math.sin(th0);
+    const vt=h/rr, vr=Math.sqrt(Math.max(0,v*v-vt*vt))*(e*Math.sin(th0)>0?1:-1);
+    const par=addBody({kind:'planet',name:p.name,m:p.m,x:ux*rr,y:uy*rr,
+      vx:ux*vr-uy*vt, vy:uy*vr+ux*vt, rad:p.rad, c:p.c, r0:rr});
+    if(p.moons) for(let i=0;i<p.moons;i++){
+      const d=rnd(0.3,0.5), an=rnd(0,Math.PI*2);
+      const mv=Math.sqrt(G*p.m/d);
+      addBody({kind:'moon',name:p.name+' \u00b7 '+'bcd'[i],m:8e-5,
+        x:par.x+Math.cos(an)*d, y:par.y+Math.sin(an)*d,
+        vx:par.vx-Math.sin(an)*mv, vy:par.vy+Math.cos(an)*mv,
+        rad:0.028, c:[172,176,188], parent:par, r0:d});
+    }
+  }
+  for(let i=0;i<N_ASTEROIDS;i++) respawnAsteroid(i);
+  // deterministic field stars
+  S.field=[]; const fr=mulberry32(SEED^0x51ed2701);
+  for(let i=0;i<300;i++) S.field.push({x:fr()*3200,y:fr()*3200,b:fr()});
+  S.cam.x=0; S.cam.y=0; S.cam.zoom=baseZoom; userZoomed=false;
+  updateAttractors();
+  updateChips(); setStat();
+}
+function updateAttractors(){
+  S.attractors=S.bodies.filter(b=>b.alive&&b.m>5e-4&&b.kind!=='comet');
+}
+
+/* ---------------- simulation (fixed step, semi-implicit Euler) ---------------- */
+function step(h){
+  const B=S.bodies, n=B.length, eps2=0.0006;
+  for(let i=0;i<n;i++){B[i].axx=0;B[i].ayy=0;}
+  for(let i=0;i<n;i++){
+    const a=B[i];
+    for(let j=i+1;j<n;j++){
+      const b=B[j];
+      const dx=b.x-a.x, dy=b.y-a.y;
+      const r2=dx*dx+dy*dy+eps2, inv=1/(r2*Math.sqrt(r2));
+      const f=G*inv;
+      a.axx+=f*b.m*dx; a.ayy+=f*b.m*dy;
+      b.axx-=f*a.m*dx; b.ayy-=f*a.m*dy;
+    }
+    a.vx+=a.axx*h; a.vy+=a.ayy*h; a.x+=a.vx*h; a.y+=a.vy*h;
+  }
+  // asteroids: massless test particles
+  const A=S.attractors, na=A.length;
+  for(let i=0;i<N_ASTEROIDS;i++){
+    let ax=0, ay=0;
+    const x=S.astX[i], y=S.astY[i];
+    for(let k=0;k<na;k++){
+      const b=A[k], dx=b.x-x, dy=b.y-y;
+      const r2=dx*dx+dy*dy+0.002, inv=1/(r2*Math.sqrt(r2));
+      ax+=G*b.m*dx*inv; ay+=G*b.m*dy*inv;
+    }
+    const nvx=S.astVX[i]+ax*h, nvy=S.astVY[i]+ay*h;
+    S.astVX[i]=nvx; S.astVY[i]=nvy;
+    S.astX[i]+=nvx*h; S.astY[i]+=nvy*h;
+    const d2=x*x+y*y;
+    if(d2<STAR_R*STAR_R){ respawnAsteroid(i); }
+    else{
+      for(let k=1;k<na;k++){
+        const b=A[k], dx=S.astX[i]-b.x, dy=S.astY[i]-b.y;
+        if(dx*dx+dy*dy<(b.rad+0.03)*(b.rad+0.03)){ respawnAsteroid(i); break; }
+      }
+    }
+  }
+  // comets come and go
+  if(S.simT>=S.nextComet){
+    const cnt=S.bodies.filter(b=>b.alive&&b.kind==='comet').length;
+    if(cnt<3) mkComet();
+    S.nextComet=S.simT+rnd(12,30);
+  }
+  // absorption / escape cull
+  for(const b of B){
+    if(!b.alive||b.kind==='star') continue;
+    const ds=Math.hypot(b.x-S.star.x,b.y-S.star.y);
+    if(ds<STAR_R+b.rad){ b.alive=false; flash(b.x,b.y,[255,180,120]); }
+    else if(ds>70){ b.alive=false; }
+    else if(b.parent){
+      const dp=Math.hypot(b.x-b.parent.x,b.y-b.parent.y);
+      if(dp<b.parent.rad+b.rad+0.02&&b.kind==='moon'){ b.alive=false; flash(b.x,b.y,b.c); }
+    }
+  }
+  if(B.some(b=>!b.alive)){
+    S.bodies=S.bodies.filter(b=>b.alive);
+    if(S.focused&&!S.focused.alive) S.focused=null;
+    updateAttractors();
+  }
+  S.simT+=h;
+}
+function flash(x,y,c){ S.flashes.push({x,y,age:0,c}); if(S.flashes.length>12) S.flashes.shift(); }
+
+/* ---------------- transform helpers ---------------- */
+const sx=w=>(w-S.cam.x)*S.cam.zoom+W/2;
+const sy=w=>(w-S.cam.y)*S.cam.zoom+Hgt/2;
+const lod=()=>S.cam.zoom/baseZoom;
+
+/* ---------------- rendering ---------------- */
+function drawOrbitLine(b,alpha){
+  const px=b.parent?b.parent.x:S.star.x, py=b.parent?b.parent.y:S.star.y;
+  const r=b.r0*S.cam.zoom;
+  if(r<8) return;
+  ctx.beginPath(); ctx.arc(sx(px),sy(py),r,0,Math.PI*2);
+  ctx.strokeStyle='rgba(150,172,230,'+alpha+')'; ctx.lineWidth=1; ctx.stroke();
+}
+function render(){
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  // background
+  ctx.fillStyle=bgGrad; ctx.fillRect(0,0,W,Hgt);
+  // distant field stars, slight parallax
+  const par=0.04*S.cam.zoom;
+  ctx.fillStyle='#93a4cf';
+  for(const f of S.field){
+    const X=((f.x-S.cam.x*par)%3200+3200)%3200, Y=((f.y-S.cam.y*par)%3200+3200)%3200;
+    if(X<W&&Y<Hgt){ ctx.globalAlpha=0.10+f.b*0.30; ctx.fillRect(X,Y,1,1); }
+  }
+  ctx.globalAlpha=1;
+
+  // fine orbit lines (planets + moons + added masses)
+  const L=lod();
+  for(const b of S.bodies){
+    if(b.kind==='planet') drawOrbitLine(b,0.10);
+    else if(b.kind==='moon'&&L>1.7) drawOrbitLine(b,0.12);
+    else if(b.born&&b.alive) drawOrbitLine(b,0.08);
+  }
+
+  // asteroid belt
+  ctx.beginPath();
+  const asz=Math.max(0.8,1.1*Math.min(1.6,L));
+  for(let i=0;i<N_ASTEROIDS;i++){
+    const x=sx(S.astX[i]), y=sy(S.astY[i]);
+    if(x<-4||x>W+4||y<-4||y>Hgt+4) continue;
+    ctx.rect(x,y,asz,asz);
+  }
+  ctx.fillStyle='rgba(150,160,190,.5)'; ctx.fill();
+
+  // trails (long exposure, additive)
+  if(S.showTrails){
+    ctx.globalCompositeOperation='lighter';
+    ctx.lineCap='round';
+    for(const b of S.bodies){
+      const t=b.tx.length; if(t<3) continue;
+      const c=b.c, base=b.kind==='comet'?0.5:(b.kind==='moon'?0.26:0.48);
+      const chunks=8, per=Math.ceil(t/chunks);
+      ctx.beginPath();
+      for(let k=0;k<chunks;k++){
+        const i0=k*per, i1=Math.min(t-1,(k+1)*per);
+        if(i1<=i0) continue;
+        ctx.beginPath();
+        ctx.moveTo(sx(b.tx[i0]),sy(b.ty[i0]));
+        for(let i=i0+1;i<=i1;i++) ctx.lineTo(sx(b.tx[i]),sy(b.ty[i]));
+        const a=base*(0.26+0.74*Math.pow((k+1)/chunks,1.5));
+        ctx.strokeStyle='rgba('+c[0]+','+c[1]+','+c[2]+','+a.toFixed(3)+')';
+        ctx.lineWidth=Math.max(0.8,(b.kind==='planet'?1.6:(b.kind==='comet'?1.3:1.0))*Math.min(1.5,0.7+L*0.5));
+        ctx.stroke();
+      }
+    }
+    ctx.globalCompositeOperation='source-over';
+  }
+
+  // comet tails
+  for(const b of S.bodies){
+    if(b.kind!=='comet') continue;
+    const dx=b.x-S.star.x, dy=b.y-S.star.y, d=Math.hypot(dx,dy);
+    if(d>15) continue;
+    const strength=(15-d)/15;
+    const ang=Math.atan2(dy,dx), X=sx(b.x), Y=sy(b.y);
+    tail(X,Y,ang, (10+52*strength)*Math.min(1.6,L), 0.30, strength*0.28, [150,190,255]);  // ion
+    tail(X,Y,ang+0.22, (7+34*strength)*Math.min(1.6,L), 0.55, strength*0.30, [235,200,160]); // dust
+  }
+  // bodies
+  for(const b of S.bodies){
+    const X=sx(b.x), Y=sy(b.y), r=Math.max(b.kind==='star'?6:2.2, b.rad*S.cam.zoom);
+    if(b.kind!=='star'&&(X<-40||X>W+40||Y<-40||Y>Hgt+40)) continue;
+    if(b.kind==='star'){
+      const fl=reduced?1:(1+0.02*Math.sin(S.simT*5.1)+0.013*Math.sin(S.simT*11.7));
+      const rr=r*fl;
+      const halo=Math.min(rr*2.6, rr+82); // cap corona so deep zoom never swallows inner orbits
+      let g=ctx.createRadialGradient(X,Y,0,X,Y,halo);
+      g.addColorStop(0,'rgba(255,238,214,.9)'); g.addColorStop(.28,'rgba(255,178,104,.42)');
+      g.addColorStop(1,'rgba(255,150,70,0)');
+      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(X,Y,halo,0,Math.PI*2); ctx.fill();
+      g=ctx.createRadialGradient(X,Y,0,X,Y,rr);
+      g.addColorStop(0,'#fff6e6'); g.addColorStop(.7,'#ffd9a0'); g.addColorStop(1,'#ffab5e');
+      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(X,Y,rr,0,Math.PI*2); ctx.fill();
+      continue;
+    }
+    ctx.fillStyle='rgb('+b.c[0]+','+b.c[1]+','+b.c[2]+')';
+    ctx.beginPath(); ctx.arc(X,Y,r,0,Math.PI*2); ctx.fill();
+    if(r>3){ // night-side shading toward away from star
+      const ang=Math.atan2(Y-sy(S.star.y),X-sx(S.star.x));
+      const g=ctx.createRadialGradient(X-Math.cos(ang)*r*0.7,Y-Math.sin(ang)*r*0.7,r*0.25,X,Y,r*1.15);
+      g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(4,6,16,.78)');
+      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(X,Y,r,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle='rgba(215,228,255,.28)'; ctx.lineWidth=.75;
+      ctx.beginPath(); ctx.arc(X,Y,r,0,Math.PI*2); ctx.stroke();
+    }
+    if(b.kind==='comet'){ ctx.fillStyle='rgba(220,240,255,.95)'; ctx.beginPath(); ctx.arc(X,Y,Math.max(1.6,r*0.8),0,Math.PI*2); ctx.fill(); }
+  }
+
+  // absorption flashes
+  for(const f of S.flashes){
+    f.age+=1/60; const a=Math.max(0,1-f.age*1.6);
+    if(a<=0) continue;
+    ctx.strokeStyle='rgba('+f.c[0]+','+f.c[1]+','+f.c[2]+','+(a*0.8).toFixed(3)+')';
+    ctx.lineWidth=1; ctx.beginPath();
+    ctx.arc(sx(f.x),sy(f.y),8+f.age*60,0,Math.PI*2); ctx.stroke();
+  }
+  S.flashes=S.flashes.filter(f=>f.age<0.65);
+
+  // glow layer (with chromatic aberration) + bloom chain
+  gctx.setTransform(1,0,0,1,0,0);
+  gctx.clearRect(0,0,gc.width,gc.height);
+  const hs=0.5; // gc scale
+  const diag=Math.hypot(W,Hgt);
+  for(const b of S.bodies){
+    const X=sx(b.x)*hs, Y=sy(b.y)*hs;
+    if(X<-80||X>gc.width+80||Y<-80||Y>gc.height+80) continue;
+    const isStar=b.kind==='star';
+    const r0=(isStar? Math.min(90,Math.max(18,b.rad*S.cam.zoom*1.7)) : Math.min(46,Math.max(6,Math.max(2.2,b.rad*S.cam.zoom)*4.2)));
+    const bright=isStar?1:(b.kind==='comet'?0.75:0.55);
+    const ca=reduced?0:(0.8+1.5*Math.min(1.4,L))*Math.min(1,Math.hypot(X*2/gc.width-1,Y*2/gc.height-1))*2.0;
+    const c=b.c;
+    for(let pass=0;pass<3;pass++){
+      const off=(pass-1)*ca; // radial chromatic offset, strongest toward frame edges
+      const kx=(X-gc.width/2)/(gc.width/2||1), ky=(Y-gc.height/2)/(gc.height/2||1);
+      const px2=X+kx*off, py2=Y+ky*off;
+      const cr=pass===0?255:0, cg=pass===1?255:0, cb=pass===2?255:0;
+      const g=gctx.createRadialGradient(px2,py2,0,px2,py2,r0*hs);
+      g.addColorStop(0,'rgba('+Math.round(c[0]/255*cr)+','+Math.round(c[1]/255*cg)+','+Math.round(c[2]/255*cb)+','+(0.5*bright)+')');
+      g.addColorStop(1,'rgba(0,0,0,0)');
+      gctx.globalCompositeOperation='lighter';
+      gctx.fillStyle=g; gctx.beginPath(); gctx.arc(px2,py2,r0*hs,0,Math.PI*2); gctx.fill();
+    }
+  }
+  gctx.globalCompositeOperation='source-over';
+  b1x.clearRect(0,0,b1.width,b1.height); b1x.drawImage(gc,0,0,b1.width,b1.height);
+  b2x.clearRect(0,0,b2.width,b2.height); b2x.drawImage(b1,0,0,b2.width,b2.height);
+  ctx.globalCompositeOperation='lighter';
+  ctx.drawImage(gc,0,0,W,Hgt);
+  ctx.globalAlpha=0.8; ctx.drawImage(b1,0,0,W,Hgt);
+  ctx.globalAlpha=0.6; ctx.drawImage(b2,0,0,W,Hgt);
+  ctx.globalAlpha=1; ctx.globalCompositeOperation='source-over';
+
+  // labels
+  if(S.showLabels){
+    ctx.font='10px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
+    ctx.shadowColor='rgba(3,5,12,.9)'; ctx.shadowBlur=4;
+    for(const b of S.bodies){
+      if(b.kind==='moon'&&L<2.2&&S.focused!==b) continue;
+      const X=sx(b.x), Y=sy(b.y);
+      const r=Math.max(2.2,b.rad*S.cam.zoom);
+      ctx.fillStyle='rgba(196,208,240,.78)';
+      if(b.kind==='star'){ // place below the corona so bloom never eats the text
+        ctx.textAlign='center';
+        ctx.fillText(b.name, X, Y+Math.max(6,b.rad*S.cam.zoom)*3.0+26);
+        ctx.textAlign='left';
+      } else ctx.fillText(b.name,X+r+6,Y+3);
+    }
+    ctx.shadowBlur=0;
+  }
+
+  // focus ring
+  if(S.focused&&S.focused.alive){
+    const X=sx(S.focused.x), Y=sy(S.focused.y), r=Math.max(9,S.focused.rad*S.cam.zoom+7);
+    ctx.strokeStyle='rgba(255,214,150,.5)'; ctx.lineWidth=1;
+    ctx.setLineDash([3,5]); ctx.beginPath(); ctx.arc(X,Y,r,0,Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(X-r-4,Y); ctx.lineTo(X-r+2,Y); ctx.moveTo(X+r-2,Y); ctx.lineTo(X+r+4,Y);
+    ctx.moveTo(X,Y-r-4); ctx.lineTo(X,Y-r+2); ctx.moveTo(X,Y+r-2); ctx.lineTo(X,Y+r+4);
+    ctx.stroke();
+  }
+
+  // scale bar (sense of scale)
+  const want=140/S.cam.zoom;
+  const nice=[0.25,0.5,1,2,5,10,20].find(v=>v>=want)||20;
+  const px=nice*S.cam.zoom;
+  const barY=Hgt-96;
+  ctx.strokeStyle='rgba(150,166,210,.42)'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(24,barY); ctx.lineTo(24+px,barY);
+  ctx.moveTo(24,barY-4); ctx.lineTo(24,barY+4); ctx.moveTo(24+px,barY-4); ctx.lineTo(24+px,barY+4);
+  ctx.stroke();
+  ctx.fillStyle='rgba(158,172,214,.55)'; ctx.font='9.5px ui-monospace,monospace';
+  ctx.fillText(nice+' u',24,barY-9);
+
+  // grain + vignette
+  if(grainPattern){ ctx.globalAlpha=0.5; ctx.fillStyle=grainPattern; ctx.fillRect(0,0,W,Hgt); ctx.globalAlpha=1; }
+  ctx.fillStyle=vignette; ctx.fillRect(0,0,W,Hgt);
+}
+function tail(X,Y,ang,len,wid,alpha,col){
+  ctx.save(); ctx.translate(X,Y); ctx.rotate(ang);
+  const g=ctx.createRadialGradient(len*0.35,0,0,len*0.35,0,len*0.65);
+  g.addColorStop(0,'rgba('+col[0]+','+col[1]+','+col[2]+','+alpha+')');
+  g.addColorStop(1,'rgba('+col[0]+','+col[1]+','+col[2]+',0)');
+  ctx.globalCompositeOperation='lighter';
+  ctx.fillStyle=g; ctx.scale(1,wid);
+  ctx.beginPath(); ctx.arc(len*0.35,0,len*0.65,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+/* ---------------- main loop ---------------- */
+let last=null, running=true;
+function frame(now){
+  if(!running) return;
+  requestAnimationFrame(frame);
+  if(last==null){last=now;return;}
+  const dt=Math.min(0.05,(now-last)/1000); last=now;
+
+  if(S.speed>0){
+    S.simAcc=Math.min(S.simAcc+dt*SIM_UNITS_PER_SEC*S.speed,0.5);
+    let steps=0;
+    while(S.simAcc>=H&&steps<MAX_STEPS){ step(H); S.simAcc-=H; steps++; }
+    if(steps>=MAX_STEPS) S.simAcc=0;
+    S.stepped=steps>0;
+  } else S.stepped=false;
+
+  // focus follow
+  if(S.focused&&S.focused.alive){
+    const k=Math.min(1,dt*6);
+    S.cam.x+=(S.focused.x-S.cam.x)*k; S.cam.y+=(S.focused.y-S.cam.y)*k;
+  }
+  // trail sampling
+  S.frame++;
+  if(S.stepped&&S.showTrails&&S.frame%TRAIL_EVERY===0){
+    for(const b of S.bodies){
+      b.tx.push(b.x); b.ty.push(b.y);
+      if(b.tx.length>MAX_TRAIL){b.tx.splice(0,b.tx.length-MAX_TRAIL);b.ty.splice(0,b.ty.length-MAX_TRAIL);}
+    }
+  }
+  render();
+  setStat();
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){ running=false; }
+  else if(!running){ running=true; last=null; S.simAcc=0; requestAnimationFrame(frame); }
+});
+
+/* ---------------- input: pan / zoom / click ---------------- */
+let drag=null;
+canvas.addEventListener('pointerdown',e=>{
+  canvas.setPointerCapture(e.pointerId);
+  drag={x:e.clientX,y:e.clientY,moved:0};
+  canvas.classList.add('dragging');
+});
+canvas.addEventListener('pointermove',e=>{
+  if(!drag) return;
+  const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+  drag.x=e.clientX; drag.y=e.clientY;
+  drag.moved+=Math.abs(dx)+Math.abs(dy);
+  if(drag.moved>5){ S.cam.x-=dx/S.cam.zoom; S.cam.y-=dy/S.cam.zoom; S.focused=null; }
+});
+canvas.addEventListener('pointerup',e=>{
+  canvas.classList.remove('dragging');
+  if(drag&&drag.moved<=5) click(e.clientX,e.clientY);
+  drag=null;
+});
+canvas.addEventListener('wheel',e=>{
+  e.preventDefault();
+  zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*0.0012));
+},{passive:false});
+function zoomAt(px,py,f){
+  const wx=S.cam.x+(px-W/2)/S.cam.zoom, wy=S.cam.y+(py-Hgt/2)/S.cam.zoom;
+  S.cam.zoom=Math.min(baseZoom*16,Math.max(baseZoom*0.15,S.cam.zoom*f));
+  userZoomed=true;
+  S.cam.x=wx-(px-W/2)/S.cam.zoom; S.cam.y=wy-(py-Hgt/2)/S.cam.zoom;
+  setZoomTag();
+}
+function hitBody(px,py){
+  for(let i=S.bodies.length-1;i>=0;i--){
+    const b=S.bodies[i], X=sx(b.x), Y=sy(b.y);
+    const r=Math.max(b.kind==='star'?8:3,b.rad*S.cam.zoom)+6;
+    if((X-px)*(X-px)+(Y-py)*(Y-py)<=r*r) return b;
+  }
+  return null;
+}
+function click(px,py){
+  const b=hitBody(px,py);
+  if(b){ S.focused=b; return; }
+  // plant a small mass on a near-circular orbit about the nearest dominant body
+  const wx=S.cam.x+(px-W/2)/S.cam.zoom, wy=S.cam.y+(py-Hgt/2)/S.cam.zoom;
+  let par=S.star, dBest=1e9;
+  for(const q of S.bodies){
+    if(q.kind==='comet'||q.kind==='moon') continue;
+    const d=Math.hypot(q.x-wx,q.y-wy);
+    if(d<dBest){dBest=d;par=q;}
+  }
+  if(dBest<par.rad*1.4||dBest<0.15) return;
+  const added=S.bodies.filter(q=>q.name.startsWith('Sprout'));
+  if(added.length>=MAX_ADDED){ const old=added[0]; old.alive=false; }
+  const v=Math.sqrt(G*par.m/dBest);
+  const ux=(wx-par.x)/dBest, uy=(wy-par.y)/dBest;
+  S.addedN++;
+  addBody({kind:'added',name:'Sprout '+S.addedN,m:8e-5,x:wx,y:wy,
+    vx:par.vx-uy*v, vy:par.vy+ux*v, rad:0.035, c:[190,180,160], parent:par, r0:dBest});
+  updateAttractors();
+}
+
+/* ---------------- keyboard ---------------- */
+window.addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey) return;
+  const k=e.key;
+  if(k===' '){e.preventDefault(); togglePause();}
+  else if(k==='t'||k==='T') toggleTrails();
+  else if(k==='l'||k==='L') toggleLabels();
+  else if(k==='r'||k==='R'){resetWorld();}
+  else if(k==='f'||k==='F'){S.focused=null;}
+  else if(k==='c'||k==='C'){S.cam.x=0;S.cam.y=0;S.cam.zoom=baseZoom;userZoomed=false;setZoomTag();}
+  else if(k==='['){cycleSpeed(-1);}
+  else if(k===']'){cycleSpeed(1);}
+  else if(k==='+'||k==='='){zoomAt(W/2,Hgt/2,1.25);}
+  else if(k==='-'||k==='_'){zoomAt(W/2,Hgt/2,0.8);}
+  else if(k==='?'){document.getElementById('help').classList.toggle('show');}
+  else if(k==='Escape'){document.getElementById('help').classList.remove('show');S.focused=null;}
+  else if(k==='ArrowLeft'){S.cam.x-=20/S.cam.zoom;}
+  else if(k==='ArrowRight'){S.cam.x+=20/S.cam.zoom;}
+  else if(k==='ArrowUp'){S.cam.y-=20/S.cam.zoom;}
+  else if(k==='ArrowDown'){S.cam.y+=20/S.cam.zoom;}
+});
+
+/* ---------------- ui ---------------- */
+const statEl=document.getElementById('stat'), zoomEl=document.getElementById('zoomtag');
+function setStat(){
+  statEl.textContent='seed 0x'+SEED.toString(16).toUpperCase()+' \u00b7 t='+S.simT.toFixed(1)+
+    ' \u00b7 bodies='+S.bodies.length+' \u00b7 \u00d7'+S.speed;
+}
+function setZoomTag(){ zoomEl.textContent='\u00d7'+(S.cam.zoom/baseZoom).toFixed(1); }
+function updateChips(){
+  document.querySelectorAll('.chip').forEach(ch=>{
+    const a=ch.dataset.act;
+    if(a==='speed') ch.classList.toggle('on',+ch.dataset.s===S.speed);
+    if(a==='pause') ch.classList.toggle('on',S.speed===0);
+    if(a==='trails') ch.classList.toggle('on',S.showTrails);
+    if(a==='labels') ch.classList.toggle('on',S.showLabels);
+  });
+  setZoomTag();
+}
+function togglePause(){
+  if(S.speed===0){ S.speed=S.speedResume||1; }
+  else { S.speedResume=S.speed; S.speed=0; }
+  updateChips();
+}
+function cycleSpeed(d){
+  let i=SPEEDS.indexOf(S.speed); if(i<0)i=2;
+  i=Math.max(0,Math.min(SPEEDS.length-1,i+d));
+  S.speed=SPEEDS[i]; updateChips();
+}
+function toggleTrails(){ S.showTrails=!S.showTrails; if(!S.showTrails) for(const b of S.bodies){b.tx.length=0;b.ty.length=0;} updateChips(); }
+function toggleLabels(){ S.showLabels=!S.showLabels; updateChips(); }
+document.getElementById('bar').addEventListener('click',e=>{
+  const b=e.target.closest('.chip'); if(!b) return;
+  const a=b.dataset.act;
+  if(a==='speed'){S.speed=+b.dataset.s;}
+  else if(a==='pause') togglePause();
+  else if(a==='trails') toggleTrails();
+  else if(a==='labels') toggleLabels();
+  else if(a==='reset') resetWorld();
+  else if(a==='fit'){S.cam.x=0;S.cam.y=0;S.cam.zoom=baseZoom;userZoomed=false;}
+  else if(a==='help') document.getElementById('help').classList.toggle('show');
+  updateChips();
+});
+document.getElementById('help').addEventListener('click',e=>{
+  if(e.target.id==='help') e.target.classList.remove('show');
+});
+RM.addEventListener&&RM.addEventListener('change',ev=>{reduced=ev.matches;});
+
+/* ---------------- boot ---------------- */
+makeCanvases(); makeGrain();
+window.addEventListener('resize',resize);
+resize();
+resetWorld();
+requestAnimationFrame(frame);
+
+/* tiny debug surface for automated checks (no external use) */
+window.__og={S,resetWorld,step,render,mulberry32,
+  errors:window.__ogErrors};
+})();
+</script>
+</body>
+</html>

@@ -17,6 +17,10 @@
 - reasoning: max, timeout 6 ч, parallel 1
 - P1 занял ~1 ч 04 мин; P2 Lighthouse завершён, дальше Sand.
 
+## Полный прогон
+
+Все 7 промптов завершились с `exit 0`: fluid, lighthouse, sand, orbit, clock, fourier, context-tax. Результаты лежат в `showcase-runs/results/qwen3.8-flash-next-iq3_s/`; в драфт Showcase добавлена модель `Qwen3.8-Flash-Next IQ3_S`, 7/7. На прод не выкладывал.
+
 ## Пауза
 
 2026-12-08 ночью прогон остановлен по просьбе Pavel: P1 Fluid и P2 Lighthouse сохранены, Sand прерван. Оставшиеся 5 промптов — завтра. Модель на X99 после остановки теста можно гасить.

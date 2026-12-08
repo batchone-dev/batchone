@@ -329,6 +329,18 @@ models:
       orbit: "/showcase/builds/orbit/qwen4-35b-a3b-gsq-iq3s.html"
       clock: "/showcase/builds/clock/qwen4-35b-a3b-gsq-iq3s.html"
 
+  - id: qwen3.8-flash-next-iq3_s
+    label: "Qwen3.8-Flash-Next IQ3_S"
+    detail: "Strata · IQ3_S · 7/7"
+    results:
+      fluid: "/showcase/builds/fluid/qwen3.8-flash-next-iq3_s.html"
+      lighthouse: "/showcase/builds/lighthouse/qwen3.8-flash-next-iq3_s.html"
+      sand: "/showcase/builds/sand/qwen3.8-flash-next-iq3_s.html"
+      orbit: "/showcase/builds/orbit/qwen3.8-flash-next-iq3_s.html"
+      clock: "/showcase/builds/clock/qwen3.8-flash-next-iq3_s.html"
+      fourier: "/showcase/builds/fourier/qwen3.8-flash-next-iq3_s.html"
+      context-tax: "/showcase/builds/context-tax/qwen3.8-flash-next-iq3_s.html"
+
   - id: deepseek-v4.1-flash-1017
     label: "DeepSeek V4.1 Flash"
     detail: "Ollama Cloud · 1017"
