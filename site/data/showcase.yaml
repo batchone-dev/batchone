@@ -342,7 +342,7 @@ models:
       context-tax: "/showcase/builds/context-tax/qwen3.8-flash-next-iq3_s.html"
 
   - id: qwen3.8-flash-openrouter
-    label: "Qwen3.8-Flash OpenRouter"
+    label: "Qwen3.8-Flash"
     detail: "Alibaba Cloud Int. · 5/7 · Lighthouse partial"
     results:
       fluid: "/showcase/builds/fluid/qwen3.8-flash-openrouter.html"
