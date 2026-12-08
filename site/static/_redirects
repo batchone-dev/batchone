@@ -6,3 +6,9 @@
 /tags/windows/                   /tags/       301
 /tags/cooling/                   /tags/       301
 /ru/guides/vram-math-without-magic/  /ru/guides/  301
+
+/tags/benchmarks/                  /tags/                 301
+/tags/llama.cpp/                  /tags/                 301
+/guides/vram-math-without-magic/  /guides/              301
+/hardware/the-lab/                /hardware/x99-stand/  301
+/ru/tests/test-log-001-benchmark-harness/  /ru/tests/    301

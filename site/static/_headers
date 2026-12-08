@@ -1,0 +1,5 @@
+# Feeds are for readers, not search results.
+/index.xml
+  X-Robots-Tag: noindex
+/ru/index.xml
+  X-Robots-Tag: noindex
