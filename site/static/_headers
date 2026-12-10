@@ -3,3 +3,13 @@
   X-Robots-Tag: noindex
 /ru/index.xml
   X-Robots-Tag: noindex
+
+# Generated demo assets are iframes, not standalone search pages.
+/showcase/builds/*
+  X-Robots-Tag: noindex
+
+# Tag archives are thin duplicates of the tagged pages.
+/tags/
+  X-Robots-Tag: noindex
+/ru/tags/
+  X-Robots-Tag: noindex
