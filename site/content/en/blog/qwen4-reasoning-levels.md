@@ -39,7 +39,7 @@ The medians are almost identical, but the spread is huge. Clock at xhigh took **
 
 **Orbital Garden.** Low is sparse but tidy. High adds extra lines, labels and “orbits” that are not in the mechanics. Xhigh is cleaner and more consistent.
 
-**Clockwork Orrery.** Low is a simplified clock. High breaks the mechanics: planets end up where they should not be and the mechanism does not hold together. Xhigh is the only version where planets, pendulum and body read as one system.
+**Clockwork Orrery.** Low is a simplified clock. High breaks the mechanics: planets end up where they should not be and the mechanism does not hold together. Xhigh is the only version where planets, pendulum and body read as one system; it even added glass in the window with a highlight.
 
 ## Conclusion
 
