@@ -51,6 +51,8 @@ For runs like this, do not trust the default high; set **xhigh** explicitly and 
 
 {{< figure src="/img/uploads/reasoning-sweep-fluid.jpg" alt="Fluid Ink: low, high, xhigh" caption="Fluid Ink. Left to right: low, high, xhigh." >}}
 
+{{< figure src="/img/uploads/reasoning-sweep-fluid-xhigh.jpg" alt="Fluid Ink at xhigh, close-up" caption="Fluid Ink, xhigh. A live-scene capture: the pointer sets the direction of the flow, blue and gold ink." >}}
+
 {{< figure src="/img/uploads/reasoning-sweep-lighthouse.jpg" alt="Lighthouse: low, high, xhigh" caption="Lighthouse. Left to right: low, high, xhigh." >}}
 
 {{< figure src="/img/uploads/reasoning-sweep-sand.jpg" alt="Alchemy Sandbox: low, high, xhigh" caption="Alchemy Sandbox. Left to right: low, high, xhigh." >}}

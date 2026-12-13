@@ -51,6 +51,8 @@ draft: true
 
 {{< figure src="/img/uploads/reasoning-sweep-fluid.jpg" alt="Fluid Ink: low, high, xhigh" caption="Fluid Ink. Слева направо: low, high, xhigh." >}}
 
+{{< figure src="/img/uploads/reasoning-sweep-fluid-xhigh.jpg" alt="Fluid Ink на xhigh крупным планом" caption="Fluid Ink, xhigh. Кадр из живой сцены: курсор задаёт направление движения жидкости, синий и золотой потоки." >}}
+
 {{< figure src="/img/uploads/reasoning-sweep-lighthouse.jpg" alt="Lighthouse: low, high, xhigh" caption="Lighthouse. Слева направо: low, high, xhigh." >}}
 
 {{< figure src="/img/uploads/reasoning-sweep-sand.jpg" alt="Alchemy Sandbox: low, high, xhigh" caption="Alchemy Sandbox. Слева направо: low, high, xhigh." >}}
