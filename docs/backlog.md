@@ -13,7 +13,7 @@
 ## Скоро (P1)
 
 - [x] **Reasoning sweep Qwen4 (5×low/high/xhigh):** данные инференса добавлены на HF (`reasoning_sweep`, engine 0.1.77).
-- [ ] **Заметка про новую сборку Strata и reasoning sweep:** после оценки Pavel, сначала draft.
+- [x] **Заметка про новую сборку Strata и reasoning sweep:** draft RU/EN `qwen4-reasoning-levels` со сравнением low/high/xhigh и скриншотами.
 - [x] **EN-версии** MiniMax H3 и тестовой таблицы — опубликованы.
 - [ ] **`www.batchone.dev`** + редирект на корень.
 - [x] **Schema.org `Article`** для статей (JSON-LD).
