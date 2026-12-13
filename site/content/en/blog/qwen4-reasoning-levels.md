@@ -3,7 +3,7 @@ title: "Qwen4 at xhigh: why the default high is not enough"
 date: 2026-12-13
 description: "Five visual prompts at low, high and xhigh: time, tokens and the coarse errors high made in the agent loop."
 tags: ["qwen4", "reasoning", "showcase", "quantization", "strata"]
-draft: true
+draft: false
 ---
 
 Qwen4-35B-A3B ships with **high** as the default reasoning level. For ordinary tasks that is reasonable, but in an agent loop with visual scenes high was the weakest of the three levels. Not because it thinks too little, but because it thinks a lot in the wrong direction: it loses cause-and-effect links, draws extra lines and breaks the mechanics of the scene.
