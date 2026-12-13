@@ -37,8 +37,6 @@ The medians are almost identical, but the spread is huge. Clock at xhigh took **
 
 **Lighthouse.** Low simplifies the scene into a decorative lighthouse. High tries to add complexity but makes coarse geometry and label errors. Xhigh gives the cleanest, most readable scene.
 
-**Alchemy Sandbox.** The difference is the most obvious here: low and high produce an almost empty canvas or an interface without a working simulation. Xhigh is the only level that assembled a real sandbox with materials and rules.
-
 **Orbital Garden.** Low is sparse but tidy. High adds extra lines, labels and “orbits” that are not in the mechanics. Xhigh is cleaner and more consistent.
 
 **Clockwork Orrery.** Low is a simplified clock. High breaks the mechanics: planets end up where they should not be and the mechanism does not hold together. Xhigh is the only version where planets, pendulum and body read as one system.
@@ -55,7 +53,7 @@ For runs like this, do not trust the default high; set **xhigh** explicitly and 
 
 {{< figure src="/img/uploads/reasoning-sweep-lighthouse.jpg" alt="Lighthouse: low, high, xhigh" caption="Lighthouse. Left to right: low, high, xhigh." >}}
 
-{{< figure src="/img/uploads/reasoning-sweep-sand.jpg" alt="Alchemy Sandbox: low, high, xhigh" caption="Alchemy Sandbox. High is almost empty; xhigh builds a working sandbox." >}}
+{{< figure src="/img/uploads/reasoning-sweep-sand.jpg" alt="Alchemy Sandbox: low, high, xhigh" caption="Alchemy Sandbox. Left to right: low, high, xhigh." >}}
 
 {{< figure src="/img/uploads/reasoning-sweep-orbit.jpg" alt="Orbital Garden: low, high, xhigh" caption="Orbital Garden. High adds extra lines and labels." >}}
 

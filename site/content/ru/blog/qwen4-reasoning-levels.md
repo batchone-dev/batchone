@@ -37,8 +37,6 @@ draft: true
 
 **Lighthouse.** Low упрощает сцену до декоративного маяка. High пытается усложнить, но получает грубые ошибки в геометрии и подписях. Xhigh даёт самую чистую и читаемую сцену.
 
-**Alchemy Sandbox.** Здесь разница самая наглядная: low и high выдают почти пустой canvas или интерфейс без работающей симуляции. Xhigh — единственный уровень, который собрал полноценную песочницу с материалами и правилами.
-
 **Orbital Garden.** Low — разреженная, но аккуратная сцена. High добавляет лишние линии, подписи и «орбиты», которых нет в механике. Xhigh выглядит чище и последовательнее.
 
 **Clockwork Orrery.** Low — упрощённые часы. High ломает механику: планеты оказываются не там, где должны быть, а логика механизма не сходится. Xhigh — единственный вариант, где планеты, маятник и корпус читаются как одна система.
@@ -55,7 +53,7 @@ draft: true
 
 {{< figure src="/img/uploads/reasoning-sweep-lighthouse.jpg" alt="Lighthouse: low, high, xhigh" caption="Lighthouse. Слева направо: low, high, xhigh." >}}
 
-{{< figure src="/img/uploads/reasoning-sweep-sand.jpg" alt="Alchemy Sandbox: low, high, xhigh" caption="Alchemy Sandbox. У high почти пустая сцена; xhigh собирает работающую песочницу." >}}
+{{< figure src="/img/uploads/reasoning-sweep-sand.jpg" alt="Alchemy Sandbox: low, high, xhigh" caption="Alchemy Sandbox. Слева направо: low, high, xhigh." >}}
 
 {{< figure src="/img/uploads/reasoning-sweep-orbit.jpg" alt="Orbital Garden: low, high, xhigh" caption="Orbital Garden. На high появляются лишние линии и подписи." >}}
 
