@@ -60,3 +60,13 @@ draft: true
 {{< figure src="/img/uploads/reasoning-sweep-orbit.jpg" alt="Orbital Garden: low, high, xhigh" caption="Orbital Garden. На high появляются лишние линии и подписи." >}}
 
 {{< figure src="/img/uploads/reasoning-sweep-clock.jpg" alt="Clockwork Orrery: low, high, xhigh" caption="Clockwork Orrery. На high планеты и механика расходятся; xhigh держит сцену вместе." >}}
+
+### Открыть результаты вживую
+
+| Промпт | low | high | xhigh |
+|---|---|---|---|
+| Fluid Ink | [low](/reasoning-sweep/low/P1.html) | [high](/reasoning-sweep/high/P1.html) | [xhigh](/reasoning-sweep/xhigh/P1.html) |
+| Lighthouse | [low](/reasoning-sweep/low/P2.html) | [high](/reasoning-sweep/high/P2.html) | [xhigh](/reasoning-sweep/xhigh/P2.html) |
+| Alchemy Sandbox | [low](/reasoning-sweep/low/P3.html) | [high](/reasoning-sweep/high/P3.html) | [xhigh](/reasoning-sweep/xhigh/P3.html) |
+| Orbital Garden | [low](/reasoning-sweep/low/P4.html) | [high](/reasoning-sweep/high/P4.html) | [xhigh](/reasoning-sweep/xhigh/P4.html) |
+| Clockwork Orrery | [low](/reasoning-sweep/low/P5.html) | [high](/reasoning-sweep/high/P5.html) | [xhigh](/reasoning-sweep/xhigh/P5.html) |

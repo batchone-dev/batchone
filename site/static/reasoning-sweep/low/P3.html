@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<title>Alchemy Sandbox</title>
+<style>
+:root{
+  --paper:#eee1c4;
+  --card:#f6eed9;
+  --ink:#33291c;
+  --faint:#b9a77f;
+  --line:#6d5c3d;
+  --serif:Georgia,'Times New Roman',serif;
+  --mono:ui-monospace,'Cascadia Mono','Lucida Console','Courier New',monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);font-family:var(--serif)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.plate{padding:10px 16px}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;border-bottom:3px double var(--ink)}
+h1{margin:0;font-size:19px;font-weight:600;letter-spacing:.30em}
+.sub{margin:3px 0 0;font-size:11px;font-style:italic;letter-spacing:.06em;opacity:.72}
+.head-r{font-family:var(--mono);font-size:9.5px;letter-spacing:.20em;text-align:right;line-height:1.6;opacity:.8}
+#stage{flex:1;min-height:0;display:flex}
+#wrap{flex:1;min-width:0;position:relative;display:flex;align-items:center;justify-content:center;padding:10px}
+#board{display:block;background:var(--card);border:1px solid var(--line);box-shadow:0 0 0 3px var(--paper),0 0 0 4px var(--faint);touch-action:none;cursor:crosshair}
+.rule-card{position:absolute;top:20px;right:20px;width:272px;max-width:calc(100% - 32px);background:#f9f2df;border:3px double var(--ink);box-shadow:4px 4px 0 rgba(51,41,28,.14);padding:12px 14px;font-size:12px;display:none;z-index:5}
+.rule-card.open{display:block}
+.rule-card h2{margin:0 0 8px;font-size:11.5px;letter-spacing:.26em}
+.rule-card h3{margin:12px 0 4px;font-size:10.5px;letter-spacing:.22em}
+.rx{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:10px}
+.rx td{padding:3.5px 0;border-bottom:1px dotted var(--faint);vertical-align:top;letter-spacing:.04em}
+.rx .note{opacity:.62;text-align:right}
+.keys{list-style:none;margin:4px 0 0;padding:0;font-family:var(--mono);font-size:10px}
+.keys li{padding:2.5px 0;border-bottom:1px dotted var(--faint)}
+.keys b{letter-spacing:.10em}
+.fine{margin:10px 0 0;font-size:11px;font-style:italic;opacity:.72;line-height:1.45}
+.x{position:absolute;top:2px;right:6px;border:0;background:none;color:var(--ink);font-size:16px;cursor:pointer;line-height:1;padding:4px}
+.controls{display:flex;flex-wrap:wrap;align-items:center;border-top:3px double var(--ink);padding-top:8px;padding-bottom:8px}
+.group{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:2px 16px;border-left:1px solid var(--faint)}
+.group:first-child{border-left:0;padding-left:0}
+.glabel{font-family:var(--mono);font-size:9px;letter-spacing:.24em;opacity:.66;white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:var(--ink);background:transparent;border:1px solid var(--ink);padding:4px 8px;cursor:pointer}
+.chip .sw{width:10px;height:10px;border:1px solid var(--ink);display:inline-block;flex:none}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.chip[aria-pressed="true"] .sw{border-color:var(--paper)}
+.ctl{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;color:var(--ink);background:transparent;border:1px solid var(--ink);padding:5px 10px;cursor:pointer;white-space:nowrap}
+.ctl:hover,.chip:hover{background:rgba(51,41,28,.07)}
+.ctl:active,.chip:active{transform:translate(1px,1px)}
+.val{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;white-space:nowrap}
+#brushv{min-width:38px}
+#gravv{min-width:44px}
+input[type=range]{accent-color:var(--ink);width:110px;margin:0}
+.readout .val{opacity:.8}
+noscript p{font-family:var(--mono);padding:12px}
+@media (max-width:720px){
+  h1{font-size:15px;letter-spacing:.22em}
+  .rule-card{top:12px;right:12px}
+}
+</style>
+</head>
+<body>
+<header class="plate head">
+  <div>
+    <h1>ALCHEMY SANDBOX</h1>
+    <p class="sub">A falling-sand bench &mdash; six materials, one rulebook, warm paper.</p>
+  </div>
+  <div class="head-r">FIELD KIT &#8470; 3<br>PLATE I &middot; REV C</div>
+</header>
+
+<main id="stage">
+  <div id="wrap">
+    <canvas id="board" width="80" height="60" aria-label="Alchemy sandbox bench. Draw materials with the pointer."></canvas>
+    <aside id="rules" class="rule-card open" aria-label="Rule card">
+      <button id="rules-close" class="x" type="button" aria-label="Close rule card">&times;</button>
+      <h2>RULES OF THE BENCH</h2>
+      <table class="rx">
+        <tr><td>WATER + FIRE</td><td>STEAM</td><td class="note">quenched</td></tr>
+        <tr><td>FIRE + WATER</td><td>STEAM</td><td class="note">boiled</td></tr>
+        <tr><td>ACID + STONE</td><td>&mdash;</td><td class="note">eaten away</td></tr>
+        <tr><td>STEAM, of age</td><td>WATER</td><td class="note">condenses</td></tr>
+        <tr><td>SAND, falling</td><td>sinks</td><td class="note">through liquids</td></tr>
+      </table>
+      <h3>WORKING THE BENCH</h3>
+      <ul class="keys">
+        <li><b>DRAW</b> pointer or touch</li>
+        <li><b>1&ndash;6</b> pick a material</li>
+        <li><b>[ ]</b> brush size</li>
+        <li><b>SPACE</b> pause &middot; <b>S</b> step one frame</li>
+        <li><b>C</b> clear &middot; <b>R</b> this card</li>
+      </ul>
+      <p class="fine">Gravity is a bench control, not a law. Left alone, the bench stays warm: embers, wisps and ripples arrive on their own.</p>
+    </aside>
+  </div>
+</main>
+
+<footer class="plate controls">
+  <div class="group" role="group" aria-label="Materials">
+    <span class="glabel">MATERIALS</span>
+    <button class="chip" type="button" data-m="1" aria-pressed="true"><span class="sw" style="background:#d29a3f"></span>SAND</button>
+    <button class="chip" type="button" data-m="2" aria-pressed="false"><span class="sw" style="background:#3e7ca6"></span>WATER</button>
+    <button class="chip" type="button" data-m="3" aria-pressed="false"><span class="sw" style="background:#8d8676"></span>STONE</button>
+    <button class="chip" type="button" data-m="4" aria-pressed="false"><span class="sw" style="background:#d9542f"></span>FIRE</button>
+    <button class="chip" type="button" data-m="5" aria-pressed="false"><span class="sw" style="background:#74a04a"></span>ACID</button>
+    <button class="chip" type="button" data-m="6" aria-pressed="false"><span class="sw" style="background:#d6dbd2"></span>STEAM</button>
+  </div>
+  <div class="group">
+    <label class="glabel" for="brush">BRUSH</label>
+    <input type="range" id="brush" min="1" max="16" value="4" step="1">
+    <span class="val" id="brushv">4 px</span>
+  </div>
+  <div class="group">
+    <label class="glabel" for="grav">GRAVITY</label>
+    <input type="range" id="grav" min="0" max="200" value="100" step="5">
+    <span class="val" id="gravv">&times;1.00</span>
+  </div>
+  <div class="group" role="group" aria-label="Bench controls">
+    <span class="glabel">BENCH</span>
+    <button class="ctl" type="button" id="btn-pause" aria-pressed="false">&#10074;&#10074; PAUSE</button>
+    <button class="ctl" type="button" id="btn-step">STEP</button>
+    <button class="ctl" type="button" id="btn-clear">CLEAR</button>
+    <button class="ctl" type="button" id="btn-rules" aria-expanded="true">RULES</button>
+  </div>
+  <div class="group readout">
+    <span class="glabel">READOUT</span>
+    <span class="val" id="stat">SPECIMENS 0 &middot; RUNNING &middot; -- FPS</span>
+  </div>
+</footer>
+<noscript><p>Alchemy Sandbox needs JavaScript to run its bench.</p></noscript>
+
+<script>
+'use strict';
+/* ============ Alchemy Sandbox — falling-sand cellular automaton ============
+   Grid: Uint8Array material ids + life timers + per-frame move flags.
+   Scan order: bottom-to-top, alternating row direction, move budget per frame.
+============================================================================ */
+var EMPTY=0,SAND=1,WATER=2,STONE=3,FIRE=4,ACID=5,STEAM=6;
+var MAXCELLS=220000, MAX_MOVES=40000;
+var NEIX=Int8Array.of(1,-1,0,0), NEIY=Int8Array.of(0,0,1,-1);
+
+/* flat mineral palette — two shades per material (static per-cell noise),
+   discrete life buckets for fire/steam. No gradients anywhere. */
+var PAL={
+  air:[[246,238,217],[242,233,210]],
+  sand:[[210,154,63],[197,140,50]],
+  water:[[62,124,166],[52,109,148]],
+  stone:[[141,134,118],[129,122,107]],
+  fire:[[242,181,58],[231,133,46],[216,84,47],[183,58,36]],
+  fireB:[[233,164,47],[220,119,39],[202,73,39],[168,50,31]],
+  acid:[[116,160,74],[103,145,62]],
+  steam:[[214,219,210],[203,209,199]],
+  steamOld:[[198,204,196],[186,193,184]]
+};
+
+var canvas=document.getElementById('board');
+var ctx=canvas.getContext('2d',{alpha:false});
+var wrap=document.getElementById('wrap');
+var rulesEl=document.getElementById('rules');
+var chips=Array.prototype.slice.call(document.querySelectorAll('.chip'));
+var brushIn=document.getElementById('brush');
+var brushV=document.getElementById('brushv');
+var gravIn=document.getElementById('grav');
+var gravV=document.getElementById('gravv');
+var btnPause=document.getElementById('btn-pause');
+var btnStep=document.getElementById('btn-step');
+var btnClear=document.getElementById('btn-clear');
+var btnRules=document.getElementById('btn-rules');
+var statEl=document.getElementById('stat');
+
+var W=0,H=0,N=0,S=2;
+var mat=null,life=null,moved=null,shade=null;
+var off=null,offctx=null,img=null;
+var seeded=false;
+var sel=SAND,brush=4,grav=1;
+var paused=false,reduced=false;
+var frame=0,BUDGET=0,lastCount=0;
+var lastInput=performance.now(),nextAmb=0;
+var lastT=performance.now(),fpsEma=0,lastHud=0;
+var drawing=false,lastCell=null,rafId=null;
+
+function spawnLife(m){return m===FIRE?50+((Math.random()*80)|0):m===STEAM?240+((Math.random()*320)|0):0;}
+function steamLife(){return 240+((Math.random()*320)|0);}
+function setCell(i,m){mat[i]=m;life[i]=spawnLife(m);}
+function inB(x,y){return x>=0&&x<W&&y>=0&&y<H;}
+
+/* ---------- responsive grid (typed arrays, integer cell scale) ---------- */
+function fit(){
+  var availW=Math.max(80,wrap.clientWidth-10),availH=Math.max(80,wrap.clientHeight-10);
+  var s=2;
+  while(s<6&&Math.floor(availW/s)*Math.floor(availH/s)>MAXCELLS)s++;
+  var nW=Math.max(40,Math.floor(availW/s)),nH=Math.max(40,Math.floor(availH/s));
+  if(nW===W&&nH===H)return;
+  var oW=W,oH=H,oMat=mat,oLife=life;
+  W=nW;H=nH;N=W*H;
+  mat=new Uint8Array(N);life=new Uint8Array(N);moved=new Uint8Array(N);shade=new Uint8Array(N);
+  for(var i=0;i<N;i++)shade[i]=(Math.random()*256)|0;
+  if(oMat){
+    var cy=Math.min(oH,H),cx2=Math.min(oW,W);
+    for(var y=0;y<cy;y++){
+      var r=y*W,orow=y*oW;
+      for(var x=0;x<cx2;x++){mat[r+x]=oMat[orow+x];life[r+x]=oLife[orow+x];}
+    }
+  }
+  S=s;
+  var dpr=Math.min(window.devicePixelRatio||1,2);
+  canvas.width=Math.round(W*s*dpr);canvas.height=Math.round(H*s*dpr);
+  canvas.style.width=(W*s)+'px';canvas.style.height=(H*s)+'px';
+  off=document.createElement('canvas');off.width=W;off.height=H;
+  offctx=off.getContext('2d');
+  img=offctx.createImageData(W,H);
+  if(!seeded&&W>80&&H>60){seed();seeded=true;}
+}
+
+/* ---------- starter scene: basin, dune, acid shelf, wisps ---------- */
+function wispAt(cx,cy){
+  var r=1+((Math.random()*2)|0);
+  for(var dy=-r;dy<=r;dy++)for(var dx=-r;dx<=r;dx++){
+    if(dx*dx+dy*dy>r*r+1)continue;
+    var x=cx+dx,y=cy+dy;
+    if(inB(x,y)){var i=y*W+x;if(mat[i]===EMPTY)setCell(i,STEAM);}
+  }
+}
+function seed(){
+  var floorY=H-2;
+  var bx0=(W*0.16)|0,bx1=(W*0.42)|0,wallT=3,wallH=12,y,x;
+  for(y=floorY-wallH;y<=floorY;y++){
+    for(var t=0;t<wallT;t++){setCell(y*W+bx0+t,STONE);setCell(y*W+bx1+t,STONE);}
+  }
+  for(y=floorY-8;y<=floorY;y++)for(x=bx0+wallT;x<bx1;x++)setCell(y*W+x,WATER);
+  var cx=(W*0.72)|0,ph=14;
+  for(x=cx-ph;x<=cx+ph;x++){
+    var h=ph-Math.abs(x-cx);
+    for(y=floorY-h;y<=floorY;y++)if(y>=0)setCell(y*W+x,SAND);
+  }
+  var sy=(H*0.30)|0,sx0=(W*0.06)|0,sx1=sx0+((W*0.16)|0);
+  for(x=sx0;x<=sx1;x++){setCell(sy*W+x,STONE);if(sy+1<H)setCell((sy+1)*W+x,STONE);}
+  for(var k=0;k<10;k++){
+    x=sx0+2+((Math.random()*Math.max(1,sx1-sx0-4))|0);
+    if(sy-1>=0)setCell((sy-1)*W+x,ACID);
+    if(sy-2>=0)setCell((sy-2)*W+x,ACID);
+  }
+  for(k=0;k<3;k++)wispAt(((bx0+bx1)/2+(Math.random()*20-10))|0,floorY-wallH-6-((Math.random()*10)|0));
+}
+
+/* ---------- simulation ---------- */
+function moveSwap(i,ni){
+  mat[ni]=mat[i];life[ni]=life[i];
+  mat[i]=0;life[i]=0;
+  moved[ni]=1;moved[i]=1;
+  BUDGET--;
+}
+function sandTry(ci,x,y){
+  if(BUDGET<=0||y+1>=H)return -1;
+  var b=ci+W,mb=mat[b];
+  if(mb===EMPTY||mb===STEAM){moveSwap(ci,b);return b;}
+  if((mb===WATER||mb===ACID)&&Math.random()<0.75){moveSwap(ci,b);return b;}
+  var d0=Math.random()<0.5?-1:1;
+  for(var t=0;t<2;t++){
+    var d=t===0?d0:-d0,nx=x+d;
+    if(nx<0||nx>=W)continue;
+    var j=b+d,mj=mat[j];
+    if(mj===EMPTY||mj===STEAM||((mj===WATER||mj===ACID)&&Math.random()<0.4)){moveSwap(ci,j);return j;}
+  }
+  return -1;
+}
+function sandStep(i,x,y){
+  if(grav<=0)return;
+  var steps=grav>1?(Math.random()<(grav-1)?2:1):1;
+  var ci=i;
+  for(var s=0;s<steps;s++){
+    var nx=sandTry(ci,x,y);
+    if(nx<0)break;
+    ci=nx;y=(nx/W)|0;x=ci-y*W;
+  }
+}
+function liquidMove(i,x,y){
+  if(BUDGET<=0)return;
+  var p=grav>=1?1:grav;
+  if(Math.random()>=p)return;
+  if(y+1<H){
+    var b=i+W,mb=mat[b];
+    if(mb===EMPTY||mb===STEAM){moveSwap(i,b);return;}
+    var d0=Math.random()<0.5?-1:1;
+    for(var t=0;t<2;t++){
+      var d=t===0?d0:-d0,nx=x+d;
+      if(nx<0||nx>=W)continue;
+      var j=b+d,mj=mat[j];
+      if(mj===EMPTY||mj===STEAM){moveSwap(i,j);return;}
+    }
+  }
+  if(Math.random()<0.9){
+    var d1=Math.random()<0.5?-1:1;
+    for(var t2=0;t2<2;t2++){
+      var d2=t2===0?d1:-d1,nx2=x+d2;
+      if(nx2<0||nx2>=W)continue;
+      var j2=y*W+nx2;
+      if(mat[j2]===EMPTY){moveSwap(i,j2);return;}
+    }
+  }
+}
+function waterStep(i,x,y){
+  for(var t=0;t<4;t++){
+    var nx=x+NEIX[t],ny=y+NEIY[t];
+    if(!inB(nx,ny))continue;
+    var j=ny*W+nx;
+    if(mat[j]===FIRE){ /* water quenches fire; a splash may boil off */
+      if(Math.random()<0.25){mat[i]=STEAM;life[i]=steamLife();moved[i]=1;}
+      mat[j]=EMPTY;life[j]=0;moved[j]=1;
+      return;
+    }
+  }
+  liquidMove(i,x,y);
+}
+function acidStep(i,x,y){
+  for(var t=0;t<4;t++){
+    var nx=x+NEIX[t],ny=y+NEIY[t];
+    if(!inB(nx,ny))continue;
+    var j=ny*W+nx;
+    if(mat[j]===STONE&&Math.random()<0.045){ /* acid eats stone, slowly */
+      mat[j]=EMPTY;life[j]=0;moved[j]=1;
+      if(Math.random()<0.45){mat[i]=EMPTY;life[i]=0;moved[i]=1;}
+      return;
+    }
+  }
+  liquidMove(i,x,y);
+}
+function fireStep(i,x,y){
+  for(var t=0;t<4;t++){
+    var nx=x+NEIX[t],ny=y+NEIY[t];
+    if(!inB(nx,ny))continue;
+    var j=ny*W+nx;
+    if(mat[j]===WATER){ /* fire boils water, then dies out */
+      if(Math.random()<0.55){mat[j]=STEAM;life[j]=steamLife();moved[j]=1;}
+      mat[i]=EMPTY;life[i]=0;moved[i]=1;
+      return;
+    }
+  }
+  var l=life[i]-1;
+  if(l<=0){mat[i]=EMPTY;life[i]=0;moved[i]=1;return;}
+  life[i]=l;
+  if(BUDGET>0&&Math.random()<0.4){
+    if(y>0&&Math.random()<0.65){
+      var u=i-W;
+      if(mat[u]===EMPTY){moveSwap(i,u);return;}
+      var d0=Math.random()<0.5?-1:1;
+      for(var t2=0;t2<2;t2++){
+        var d=t2===0?d0:-d0,nx2=x+d;
+        if(nx2<0||nx2>=W)continue;
+        var j2=u+d;
+        if(mat[j2]===EMPTY){moveSwap(i,j2);return;}
+      }
+    }else if(x>0&&mat[i-1]===EMPTY&&Math.random()<0.5){moveSwap(i,i-1);return;}
+    else if(x<W-1&&mat[i+1]===EMPTY&&Math.random()<0.5){moveSwap(i,i+1);return;}
+  }
+}
+function steamStep(i,x,y){
+  var l=life[i]-1;
+  if(l<=0||(y<3&&Math.random()<0.03)){mat[i]=WATER;life[i]=0;moved[i]=1;return;} /* condense */
+  life[i]=l;
+  if(BUDGET<=0||Math.random()>=0.85)return;
+  if(y>0){
+    var u=i-W;
+    if(mat[u]===EMPTY){moveSwap(i,u);return;}
+    var d0=Math.random()<0.5?-1:1;
+    for(var t=0;t<2;t++){
+      var d=t===0?d0:-d0,nx=x+d;
+      if(nx<0||nx>=W)continue;
+      var j=u+d;
+      if(mat[j]===EMPTY){moveSwap(i,j);return;}
+    }
+  }
+  if(Math.random()<0.5){
+    var d1=Math.random()<0.5?-1:1;
+    for(var t2=0;t2<2;t2++){
+      var d2=t2===0?d1:-d1,nx2=x+d;
+      if(nx2<0||nx2>=W)continue;
+      var j2=y*W+nx2;
+      if(mat[j2]===EMPTY){moveSwap(i,j2);return;}
+    }
+  }
+}
+function simStep(){
+  frame++;BUDGET=MAX_MOVES;moved.fill(0);
+  for(var y=H-1;y>=0;y--){
+    var rev=((y+frame)&1)===1;
+    for(var k=0;k<W;k++){
+      var x=rev?W-1-k:k,i=y*W+x;
+      if(moved[i])continue;
+      var m=mat[i];
+      if(m===EMPTY)continue;
+      if(m===SAND)sandStep(i,x,y);
+      else if(m===WATER)waterStep(i,x,y);
+      else if(m===ACID)acidStep(i,x,y);
+      else if(m===FIRE)fireStep(i,x,y);
+      else if(m===STEAM)steamStep(i,x,y);
+      if(BUDGET<=0)return; /* per-frame particle-update cap */
+    }
+  }
+}
+
+/* ---------- idle life: sparks, wisps (smoke), ripples (waves) ---------- */
+function ambientSpark(){
+  var x=(Math.random()*W)|0,y=(H*0.35+Math.random()*H*0.6)|0,n=1+((Math.random()*3)|0);
+  for(var k=0;k<n;k++){
+    var xx=x+((Math.random()*5)|0)-2,yy=y+((Math.random()*5)|0)-2;
+    if(inB(xx,yy)){var i=yy*W+xx;if(mat[i]===EMPTY)setCell(i,FIRE);}
+  }
+}
+function ambientWisp(){wispAt((Math.random()*W)|0,(H*0.55+Math.random()*H*0.4)|0);}
+function ambientWave(){
+  var dir=Math.random()<0.5?-1:1;
+  for(var t=0;t<40;t++){
+    var x=(Math.random()*W)|0;
+    for(var y=0;y<H;y++){
+      var i=y*W+x,m=mat[i];
+      if(m===EMPTY)continue;
+      if(m===WATER){
+        if(y>0&&mat[i-W]===EMPTY){
+          var nx=x+dir;
+          if(inB(nx,y)){
+            var j=y*W+nx;
+            if(mat[j]===EMPTY&&!moved[j]){mat[j]=WATER;mat[i]=EMPTY;moved[j]=1;moved[i]=1;}
+          }
+        }
+        return;
+      }
+      return; /* anything else blocks the column */
+    }
+  }
+}
+function ambient(now){
+  if(reduced||paused)return;
+  if(now-lastInput<5000||now<nextAmb)return;
+  nextAmb=now+500+Math.random()*1300;
+  if(lastCount>W*H*0.4)return;
+  var r=Math.random();
+  if(r<0.4)ambientSpark();
+  else if(r<0.75)ambientWisp();
+  else ambientWave();
+}
+
+/* ---------- render: 1 px per cell offscreen, nearest-neighbour upscale ---------- */
+function render(){
+  var d=img.data,p=0,c=0;
+  for(var i=0;i<N;i++){
+    var m=mat[i];
+    if(m!==EMPTY)c++;
+    var v=shade[i]&1,col;
+    if(m===EMPTY)col=PAL.air[v];
+    else if(m===FIRE){
+      if(reduced)col=v?PAL.fire[1]:PAL.fireB[1];
+      else{var l=life[i],b=l>75?0:l>40?1:l>15?2:3;col=(v?PAL.fire:PAL.fireB)[b];}
+    }
+    else if(m===STEAM)col=(life[i]>180?PAL.steam:PAL.steamOld)[v];
+    else if(m===SAND)col=PAL.sand[v];
+    else if(m===WATER)col=PAL.water[v];
+    else if(m===STONE)col=PAL.stone[v];
+    else col=PAL.acid[v];
+    d[p]=col[0];d[p+1]=col[1];d[p+2]=col[2];d[p+3]=255;p+=4;
+  }
+  lastCount=c;
+  offctx.putImageData(img,0,0);
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(off,0,0,canvas.width,canvas.height);
+}
+function updateHud(){
+  var fps=fpsEma>0?Math.min(999,Math.round(1000/fpsEma)):0;
+  statEl.textContent='SPECIMENS '+lastCount.toLocaleString('en-US')+' · '+(paused?'PAUSED':'RUNNING')+' · '+fps+' FPS';
+}
+
+/* ---------- main loop; paused while the tab is hidden ---------- */
+function tick(t){
+  rafId=requestAnimationFrame(tick);
+  var dt=t-lastT;lastT=t;
+  if(dt>0&&dt<1000)fpsEma=fpsEma?fpsEma*0.92+dt*0.08:dt;
+  if(!paused){simStep();ambient(t);}
+  render();
+  if(t-lastHud>250){lastHud=t;updateHud();}
+}
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden){
+    if(rafId){cancelAnimationFrame(rafId);rafId=null;}
+  }else if(!rafId){
+    lastT=performance.now();
+    rafId=requestAnimationFrame(tick);
+  }
+});
+
+/* ---------- pointer drawing ---------- */
+function eventCell(e){
+  var r=canvas.getBoundingClientRect();
+  return {x:Math.floor((e.clientX-r.left)/r.width*W),y:Math.floor((e.clientY-r.top)/r.height*H)};
+}
+function drawBrush(cx,cy){
+  var r=brush;
+  for(var dy=-r;dy<=r;dy++)for(var dx=-r;dx<=r;dx++){
+    if(dx*dx+dy*dy>r*r)continue;
+    var x=cx+dx,y=cy+dy;
+    if(!inB(x,y))continue;
+    if(sel===FIRE&&Math.random()<0.35)continue; /* sparse, sparkly fire */
+    setCell(y*W+x,sel);
+  }
+}
+function stampEvent(e){
+  var c=eventCell(e);
+  if(lastCell){
+    var dx=c.x-lastCell.x,dy=c.y-lastCell.y;
+    var steps=Math.max(Math.abs(dx),Math.abs(dy),1);
+    if(steps>240){dx*=240/steps;dy*=240/steps;}
+    var n=Math.min(steps,240);
+    for(var s=1;s<=n;s++)drawBrush(Math.round(lastCell.x+dx*s/n),Math.round(lastCell.y+dy*s/n));
+  }else drawBrush(c.x,c.y);
+  lastCell=c;
+}
+canvas.addEventListener('pointerdown',function(e){
+  e.preventDefault();
+  try{canvas.setPointerCapture(e.pointerId);}catch(_){/* older browsers */}
+  drawing=true;lastCell=null;lastInput=performance.now();stampEvent(e);
+});
+canvas.addEventListener('pointermove',function(e){
+  if(!drawing)return;
+  lastInput=performance.now();stampEvent(e);
+});
+function endDraw(){drawing=false;lastCell=null;}
+canvas.addEventListener('pointerup',endDraw);
+canvas.addEventListener('pointercancel',endDraw);
+canvas.addEventListener('contextmenu',function(e){e.preventDefault();});
+
+/* ---------- controls ---------- */
+function selectMat(m){
+  sel=m;
+  chips.forEach(function(ch){ch.setAttribute('aria-pressed',+ch.dataset.m===m?'true':'false');});
+}
+chips.forEach(function(ch){
+  ch.addEventListener('click',function(){selectMat(+ch.dataset.m);lastInput=performance.now();});
+});
+function setBrush(v){brush=Math.max(1,Math.min(16,v));brushIn.value=brush;brushV.textContent=brush+' px';}
+brushIn.addEventListener('input',function(){setBrush(+brushIn.value);lastInput=performance.now();});
+function setGrav(v){grav=v;gravV.textContent='×'+v.toFixed(2);}
+gravIn.addEventListener('input',function(){setGrav(+gravIn.value/100);lastInput=performance.now();});
+function setPaused(p){
+  paused=p;
+  btnPause.textContent=p?'▶ RUN':'❚❚ PAUSE';
+  btnPause.setAttribute('aria-pressed',p?'true':'false');
+}
+btnPause.addEventListener('click',function(){setPaused(!paused);lastInput=performance.now();});
+btnStep.addEventListener('click',function(){if(!paused)setPaused(true);simStep();lastInput=performance.now();});
+btnClear.addEventListener('click',function(){clearAll();lastInput=performance.now();});
+function clearAll(){
+  if(mat){mat.fill(0);life.fill(0);}
+  nextAmb=performance.now()+4000;
+}
+function toggleRules(force){
+  var open=typeof force==='boolean'?force:!rulesEl.classList.contains('open');
+  rulesEl.classList.toggle('open',open);
+  btnRules.setAttribute('aria-expanded',open?'true':'false');
+}
+btnRules.addEventListener('click',function(){toggleRules();lastInput=performance.now();});
+document.getElementById('rules-close').addEventListener('click',function(){toggleRules(false);});
+
+/* ---------- keyboard: space pause · s step · c clear · [ ] brush · 1–6 · r rules ---------- */
+var MATKEYS={'1':SAND,'2':WATER,'3':STONE,'4':FIRE,'5':ACID,'6':STEAM};
+window.addEventListener('keydown',function(e){
+  if(e.metaKey||e.ctrlKey||e.altKey)return;
+  if(e.code==='Space'||e.key===' '){
+    e.preventDefault();
+    if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+    setPaused(!paused);lastInput=performance.now();return;
+  }
+  var tag=e.target&&e.target.tagName;
+  if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT')return;
+  var k=e.key.toLowerCase();
+  if(MATKEYS[k]!==undefined)selectMat(MATKEYS[k]);
+  else if(k==='c')clearAll();
+  else if(k==='r')toggleRules();
+  else if(k==='s'){if(!paused)setPaused(true);simStep();}
+  else if(k==='['||k==='-')setBrush(brush-1);
+  else if(k===']'||k==='+'||k==='=')setBrush(brush+1);
+  else return;
+  lastInput=performance.now();
+});
+
+/* ---------- reduced motion: no ambient life, no flicker ---------- */
+var rmq=window.matchMedia('(prefers-reduced-motion: reduce)');
+function syncRM(){reduced=rmq.matches;}
+if(rmq.addEventListener)rmq.addEventListener('change',syncRM);
+syncRM();
+
+/* ---------- boot ---------- */
+fit();
+selectMat(SAND);
+setBrush(4);
+setGrav(1);
+setPaused(false);
+lastT=performance.now();
+rafId=requestAnimationFrame(tick);
+var roPending=false;
+new ResizeObserver(function(){
+  if(!roPending){roPending=true;requestAnimationFrame(function(){roPending=false;fit();});}
+}).observe(wrap);
+window.addEventListener('resize',function(){lastInput=performance.now();});
+</script>
+</body>
+</html>

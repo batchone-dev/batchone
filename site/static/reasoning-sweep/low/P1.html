@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>Fluid Ink — real-time Navier–Stokes</title>
+<style>
+  :root{
+    --warm:#f08a44;
+    --cool:#4fc3cc;
+    --ink:#05060a;
+    --line:rgba(222,232,255,.13);
+    --txt:#b7bdc8;
+    --dim:#666e7c;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;overflow:hidden;overscroll-behavior:none;
+    background:var(--ink);color:var(--txt);
+    font:11px/1.5 ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;
+    -webkit-font-smoothing:antialiased;
+  }
+  #c{
+    position:fixed;inset:0;display:block;width:100%;height:100%;
+    touch-action:none;cursor:crosshair;
+  }
+  .vignette{
+    position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(120% 92% at 50% 44%, rgba(0,0,0,0) 52%, rgba(0,0,0,.44) 100%);
+  }
+  .brand{position:fixed;top:20px;left:22px;pointer-events:none;user-select:none}
+  .brand h1{
+    margin:0;font-size:15px;font-weight:600;letter-spacing:.36em;color:#e9ecf2;
+  }
+  .brand .rule{
+    width:72px;height:1px;margin:9px 0 8px;
+    background:linear-gradient(90deg,var(--warm),rgba(0,0,0,0));
+  }
+  .brand p{
+    margin:0;font-size:9px;letter-spacing:.24em;text-transform:uppercase;color:var(--dim);
+  }
+  .panel{
+    position:fixed;top:16px;right:16px;width:238px;
+    padding:13px 14px 12px;border:1px solid var(--line);border-radius:3px;
+    background:rgba(7,9,14,.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  }
+  .panel h2{
+    margin:0 0 10px;display:flex;justify-content:space-between;
+    font-size:9px;font-weight:500;letter-spacing:.3em;color:var(--dim);
+  }
+  .ctl{display:grid;grid-template-columns:66px 1fr 36px;align-items:center;gap:8px;margin:9px 0}
+  .ctl span{font-size:9px;letter-spacing:.14em;color:var(--dim)}
+  .ctl output{font-size:10px;text-align:right;font-variant-numeric:tabular-nums}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;width:100%;height:18px;
+    background:transparent;cursor:pointer;margin:0;
+  }
+  input[type=range]::-webkit-slider-runnable-track{height:2px;background:rgba(222,232,255,.18)}
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;width:9px;height:9px;border-radius:50%;
+    background:var(--warm);margin-top:-3.5px;border:none;
+  }
+  input[type=range]::-moz-range-track{height:2px;background:rgba(222,232,255,.18)}
+  input[type=range]::-moz-range-thumb{width:9px;height:9px;border-radius:50%;background:var(--warm);border:none}
+  input[type=range]:focus-visible{outline:1px solid var(--cool);outline-offset:4px}
+  .btns{display:flex;gap:8px;margin:13px 0 11px}
+  .btns button{
+    flex:1;padding:7px 0;border:1px solid var(--line);border-radius:2px;
+    background:transparent;color:var(--txt);cursor:pointer;
+    font:inherit;font-size:9px;letter-spacing:.24em;
+    transition:border-color .15s,color .15s;
+  }
+  .btns button:hover{border-color:var(--warm);color:#fff}
+  .btns button:focus-visible{outline:1px solid var(--cool);outline-offset:2px}
+  .btns button[aria-pressed="true"]{border-color:var(--cool);color:var(--cool)}
+  .readout{
+    margin:0;padding-top:10px;border-top:1px solid var(--line);
+    display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;
+  }
+  .readout div{display:flex;justify-content:space-between;align-items:baseline}
+  .readout dt{font-size:8.5px;letter-spacing:.16em;color:var(--dim)}
+  .readout dd{margin:0;font-size:9.5px;font-variant-numeric:tabular-nums}
+  .legend{
+    position:fixed;left:22px;bottom:16px;pointer-events:none;user-select:none;
+    font-size:9px;letter-spacing:.2em;color:var(--dim);
+  }
+  .legend b{color:var(--txt);font-weight:600}
+  .status{
+    position:fixed;right:22px;bottom:16px;pointer-events:none;user-select:none;
+    font-size:9px;letter-spacing:.26em;color:var(--dim);
+  }
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  @media (max-width:640px){
+    .panel{width:206px;padding:11px 12px 10px}
+    .brand h1{font-size:13px;letter-spacing:.28em}
+    .legend{letter-spacing:.12em}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{transition:none!important}
+  }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Fluid ink simulation. Drag to inject dye and velocity."></canvas>
+<div class="vignette" aria-hidden="true"></div>
+
+<header class="brand" aria-hidden="true">
+  <h1>FLUID&nbsp;INK</h1>
+  <div class="rule"></div>
+  <p>Real-time Navier&ndash;Stokes &middot; vorticity confinement &middot; advected dye</p>
+</header>
+
+<aside class="panel" aria-label="Simulation controls">
+  <h2><span>CONTROL</span><span>NS-01</span></h2>
+  <label class="ctl"><span>VISCOSITY</span><input id="sVisc" type="range" min="0" max="1" step="0.01" value="0.25"><output id="oVisc">0.25</output></label>
+  <label class="ctl"><span>VORTICITY</span><input id="sVort" type="range" min="0" max="3" step="0.05" value="1.00"><output id="oVort">1.00</output></label>
+  <label class="ctl"><span>BLOOM</span><input id="sBloom" type="range" min="0" max="1" step="0.01" value="0.65"><output id="oBloom">0.65</output></label>
+  <label class="ctl"><span>BRUSH</span><input id="sBrush" type="range" min="2" max="20" step="0.5" value="7"><output id="oBrush">7.0</output></label>
+  <div class="btns">
+    <button id="btnPause" type="button" aria-pressed="false">PAUSE</button>
+    <button id="btnReset" type="button">RESET</button>
+  </div>
+  <dl class="readout">
+    <div><dt>GRID</dt><dd id="roGrid">&mdash;</dd></div>
+    <div><dt>SOLVER</dt><dd>GS&nbsp;&times;14</dd></div>
+    <div><dt>FPS</dt><dd id="roFps">&mdash;</dd></div>
+    <div><dt>DPR</dt><dd id="roDpr">&mdash;</dd></div>
+  </dl>
+</aside>
+
+<footer class="legend" aria-hidden="true"><b>SPACE</b> PAUSE&nbsp;&nbsp;&middot;&nbsp;&nbsp;<b>C</b> CLEAR&nbsp;&nbsp;&middot;&nbsp;&nbsp;<b>R</b> PALETTE&nbsp;&nbsp;&middot;&nbsp;&nbsp;<b>DRAG</b> INJECT</footer>
+<div class="status" id="state" aria-hidden="true">RUNNING</div>
+<div class="sr" id="srStatus" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* ============================ configuration ============================
+   Fixed simulation budget: every iteration count below is constant, the
+   grid size is derived once from the viewport aspect and all fields are
+   flat Float32Array typed arrays. No allocations inside the frame loop.
+   ==================================================================== */
+const CFG = {
+  dprCap: 2,          // hard requirement: keep device pixel ratio at 2
+  simLong: 192,       // simulation cells along the long side
+  dyeScale: 2,        // dye texture = 2x the sim grid (offscreen buffer)
+  pressureIters: 14,  // Gauss-Seidel projection iterations
+  diffuseIters: 2,    // viscous diffusion iterations
+  vmax: 80,           // velocity clamp, cells/frame
+  dyeFade: 0.9975,    // per-frame dye dissipation (subtle trails)
+  velFade: 0.999,     // per-frame velocity dissipation
+  tone: 1.9,          // soft tone-map exposure (1 - exp(-tone*v))
+  forceGain: 2.4,     // pointer px-velocity -> cells/frame gain
+  forceMax: 30
+};
+
+/* ================================ dom ================================= */
+const canvas   = document.getElementById('c');
+const ctx      = canvas.getContext('2d', { alpha:false });
+const sVisc    = document.getElementById('sVisc');
+const sVort    = document.getElementById('sVort');
+const sBloom   = document.getElementById('sBloom');
+const sBrush   = document.getElementById('sBrush');
+const oVisc    = document.getElementById('oVisc');
+const oVort    = document.getElementById('oVort');
+const oBloom   = document.getElementById('oBloom');
+const oBrush   = document.getElementById('oBrush');
+const btnPause = document.getElementById('btnPause');
+const btnReset = document.getElementById('btnReset');
+const roGrid   = document.getElementById('roGrid');
+const roFps    = document.getElementById('roFps');
+const roDpr    = document.getElementById('roDpr');
+const stateEl  = document.getElementById('state');
+const srStatus = document.getElementById('srStatus');
+const rootStyle = document.documentElement.style;
+
+const params = { visc:0.25, vort:1.0, bloom:0.65, brush:7 };
+
+/* ============================ film grain tile ========================== */
+const grain = document.createElement('canvas');
+grain.width = grain.height = 140;
+{
+  const g = grain.getContext('2d');
+  const id = g.createImageData(140, 140);
+  const d = id.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (Math.random() * 255) | 0;
+    d[i] = n; d[i+1] = n; d[i+2] = n;
+    d[i+3] = Math.random() < 0.55 ? (10 + Math.random() * 26) | 0 : 0;
+  }
+  g.putImageData(id, 0, 0);
+}
+const grainPat = ctx.createPattern(grain, 'repeat');
+
+const FILTER_OK = (() => {
+  try {
+    const t = document.createElement('canvas').getContext('2d');
+    t.filter = 'blur(1px)';
+    return t.filter === 'blur(1px)';
+  } catch (e) { return false; }
+})();
+
+/* ============================== tone LUT =============================== */
+const TONE = new Uint8Array(2048);
+for (let i = 0; i < 2048; i++) {
+  const v = i / 256;
+  TONE[i] = 255 * (1 - Math.exp(-CFG.tone * v));
+}
+
+/* ============================ palette ================================== */
+const pal = { warm:[1,0.5,0.25], cool:[0.25,0.7,0.75] };
+
+function hsl(h, s, l) {
+  h = (((h % 360) + 360) % 360) / 360;
+  const a = s * Math.min(l, 1 - l);
+  const f = n => {
+    const k = (n + h * 12) % 12;
+    return l - a * Math.max(-1, Math.min(k - 3, Math.min(9 - k, 1)));
+  };
+  return [f(0), f(8), f(4)];
+}
+function rgbStr(c) {
+  return 'rgb(' + Math.round(c[0]*255) + ',' + Math.round(c[1]*255) + ',' + Math.round(c[2]*255) + ')';
+}
+function reseedPalette() {
+  pal.warm = hsl(14 + Math.random() * 30, 0.85, 0.56);   // ember / amber
+  pal.cool = hsl(172 + Math.random() * 36, 0.55, 0.50);  // teal / cyan
+  rootStyle.setProperty('--warm', rgbStr(pal.warm));
+  rootStyle.setProperty('--cool', rgbStr(pal.cool));
+  announce('Palette reseeded');
+}
+function paletteColor(nx) {
+  // pointer position shifts the warm<->cool balance of every injection
+  let m = 0.1 + 0.8 * nx + (Math.random() - 0.5) * 0.3;
+  m = m < 0 ? 0 : m > 1 ? 1 : m;
+  return [
+    pal.warm[0] + (pal.cool[0] - pal.warm[0]) * m,
+    pal.warm[1] + (pal.cool[1] - pal.warm[1]) * m,
+    pal.warm[2] + (pal.cool[2] - pal.warm[2]) * m
+  ];
+}
+
+/* ========================= simulation fields =========================== */
+let W = 0, H = 0, S = 0;   // grid cells + stride (W+2, H+2 with border)
+let u, v, u0, v0, p, div, curl, fu, fv;
+let dr, dg, db, dr0, dg0, db0;
+
+function buildSim(cssW, cssH) {
+  const aspect = cssW / cssH;
+  let w, h;
+  if (aspect >= 1) { w = CFG.simLong; h = Math.max(48, Math.round(CFG.simLong / aspect)); }
+  else             { h = CFG.simLong; w = Math.max(48, Math.round(CFG.simLong * aspect)); }
+  W = w; H = h; S = W + 2;
+  const n = (W + 2) * (H + 2);
+  u = new Float32Array(n);  v  = new Float32Array(n);
+  u0 = new Float32Array(n); v0 = new Float32Array(n);
+  p = new Float32Array(n);  div = new Float32Array(n);
+  curl = new Float32Array(n);
+  fu = new Float32Array(n); fv = new Float32Array(n);
+  dr = new Float32Array(n); dg = new Float32Array(n); db = new Float32Array(n);
+  dr0 = new Float32Array(n); dg0 = new Float32Array(n); db0 = new Float32Array(n);
+}
+
+function setBnd(x, b) {
+  const rb = (H + 1) * S;
+  for (let i = 1; i <= W; i++) {
+    x[i]        = b === 2 ? -x[i + S]     : x[i + S];
+    x[rb + i]   = b === 2 ? -x[rb + i - S] : x[rb + i - S];
+  }
+  for (let j = 1; j <= H; j++) {
+    const r = j * S;
+    x[r]        = b === 1 ? -x[r + 1] : x[r + 1];
+    x[r + W + 1] = b === 1 ? -x[r + W] : x[r + W];
+  }
+  x[0] = 0.5 * (x[1] + x[S]);
+  x[W + 1] = 0.5 * (x[W] + x[S + W + 1]);
+  x[rb] = 0.5 * (x[rb + 1] + x[S]);
+  x[rb + W + 1] = 0.5 * (x[rb + W] + x[S + W + 1]);
+}
+
+function sampleF(a, x, y) {
+  if (x < 0.5) x = 0.5; else if (x > W + 0.5) x = W + 0.5;
+  if (y < 0.5) y = 0.5; else if (y > H + 0.5) y = H + 0.5;
+  const i0 = x | 0, j0 = y | 0;
+  const fx = x - i0, fy = y - j0;
+  const r0 = j0 * S, r1 = r0 + S;
+  const t0 = a[i0 + r0] + (a[i0 + 1 + r0] - a[i0 + r0]) * fx;
+  const t1 = a[i0 + r1] + (a[i0 + 1 + r1] - a[i0 + r1]) * fx;
+  return t0 + (t1 - t0) * fy;
+}
+
+function vorticityStep(eps) {
+  for (let j = 1; j <= H; j++) {
+    const r = j * S;
+    for (let i = 1; i <= W; i++) {
+      const k = i + r;
+      curl[k] = 0.5 * ((v[k + 1] - v[k - 1]) - (u[k + S] - u[k - S]));
+    }
+  }
+  if (eps <= 0) return;
+  const f = eps * 0.55;
+  for (let j = 2; j < H; j++) {
+    const r = j * S;
+    for (let i = 2; i < W; i++) {
+      const k = i + r;
+      const dx = Math.abs(curl[k + 1]) - Math.abs(curl[k - 1]);
+      const dy = Math.abs(curl[k + S]) - Math.abs(curl[k - S]);
+      const inv = 1 / (Math.sqrt(dx * dx + dy * dy) + 1e-5);
+      const w = curl[k];
+      u[k] += f * dy * inv * w;
+      v[k] -= f * dx * inv * w;
+    }
+  }
+}
+
+function clampVel() {
+  const M = CFG.vmax;
+  for (let i = 0; i < u.length; i++) {
+    if (u[i] > M) u[i] = M; else if (u[i] < -M) u[i] = -M;
+    if (v[i] > M) v[i] = M; else if (v[i] < -M) v[i] = -M;
+  }
+}
+
+function copyEdges(s, d) {
+  const rb = (H + 1) * S;
+  for (let i = 1; i <= W; i++) { d[i] = s[i]; d[rb + i] = s[rb + i]; }
+  for (let j = 1; j <= H; j++) {
+    const r = j * S;
+    d[r] = s[r]; d[r + W + 1] = s[r + W + 1];
+  }
+}
+
+function diffuse(a, scratch, alpha) {
+  let src = a, dst = scratch;
+  for (let it = 0; it < CFG.diffuseIters; it++) {
+    for (let j = 1; j <= H; j++) {
+      const r = j * S;
+      for (let i = 1; i <= W; i++) {
+        const k = i + r;
+        dst[k] = src[k] + alpha * (src[k - 1] + src[k + 1] + src[k - S] + src[k + S] - 4 * src[k]);
+      }
+    }
+    copyEdges(src, dst);
+    const t = src; src = dst; dst = t;
+  }
+  if (src !== a) a.set(src);
+}
+
+function advectVelocity() {
+  u0.set(u); v0.set(v);
+  const fade = CFG.velFade;
+  for (let j = 1; j <= H; j++) {
+    const r = j * S;
+    for (let i = 1; i <= W; i++) {
+      const k = i + r;
+      const x = i - u0[k], y = j - v0[k];
+      u[k] = sampleF(u0, x, y) * fade;
+      v[k] = sampleF(v0, x, y) * fade;
+    }
+  }
+  setBnd(u, 1); setBnd(v, 2);
+}
+
+function project() {
+  for (let j = 1; j <= H; j++) {
+    const r = j * S;
+    for (let i = 1; i <= W; i++) {
+      const k = i + r;
+      div[k] = -0.5 * (u[k + 1] - u[k - 1] + v[k + S] - v[k - S]);
+      p[k] = 0;
+    }
+  }
+  setBnd(div, 0); setBnd(p, 0);
+  for (let it = 0; it < CFG.pressureIters; it++) {
+    for (let j = 1; j <= H; j++) {
+      const r = j * S;
+      for (let i = 1; i <= W; i++) {
+        const k = i + r;
+        p[k] = (div[k] + p[k - 1] + p[k + 1] + p[k - S] + p[k + S]) * 0.25;
+      }
+    }
+    setBnd(p, 0);
+  }
+  for (let j = 1; j <= H; j++) {
+    const r = j * S;
+    for (let i = 1; i <= W; i++) {
+      const k = i + r;
+      u[k] -= 0.5 * (p[k + 1] - p[k - 1]);
+      v[k] -= 0.5 * (p[k + S] - p[k - S]);
+    }
+  }
+  setBnd(u, 1); setBnd(v, 2);
+}
+
+function advectDye() {
+  u0.set(u); v0.set(v);
+  dr0.set(dr); dg0.set(dg); db0.set(db);
+  const fade = CFG.dyeFade;
+  for (let j = 1; j <= H; j++) {
+    const r = j * S;
+    for (let i = 1; i <= W; i++) {
+      const k = i + r;
+      const x = i - u0[k], y = j - v0[k];
+      dr[k] = sampleF(dr0, x, y) * fade;
+      dg[k] = sampleF(dg0, x, y) * fade;
+      db[k] = sampleF(db0, x, y) * fade;
+    }
+  }
+}
+
+function step() {
+  vorticityStep(params.vort);
+  clampVel();
+  if (params.visc > 0) {
+    const a = params.visc * 0.2;
+    diffuse(u, fu, a);
+    diffuse(v, fv, a);
+  }
+  advectVelocity();
+  project();
+  advectDye();
+}
+
+/* ============================== splats ================================= */
+function splat(gx, gy, fx, fy, amount, radius, col) {
+  const r2 = radius * radius;
+  const i0 = Math.max(1, Math.floor(gx - radius)), i1 = Math.min(W, Math.ceil(gx + radius));
+  const j0 = Math.max(1, Math.floor(gy - radius)), j1 = Math.min(H, Math.ceil(gy + radius));
+  for (let j = j0; j <= j1; j++) {
+    const r = j * S;
+    const dy = j - gy;
+    for (let i = i0; i <= i1; i++) {
+      const dx = i - gx;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > r2) continue;
+      const w = Math.exp(-3 * d2 / r2);
+      const k = i + r;
+      u[k] += fx * w;
+      v[k] += fy * w;
+      dr[k] += col[0] * amount * w;
+      dg[k] += col[1] * amount * w;
+      db[k] += col[2] * amount * w;
+    }
+  }
+}
+
+function clearFields() {
+  u.fill(0); v.fill(0); u0.fill(0); v0.fill(0);
+  p.fill(0); div.fill(0); curl.fill(0); fu.fill(0); fv.fill(0);
+  dr.fill(0); dg.fill(0); db.fill(0);
+  dr0.fill(0); dg0.fill(0); db0.fill(0);
+}
+
+function seed() {
+  clearFields();
+  for (let k = 0; k < 5; k++) {
+    const gx = (0.15 + 0.7 * Math.random()) * W;
+    const gy = (0.15 + 0.7 * Math.random()) * H;
+    const a = Math.random() * Math.PI * 2;
+    const s = 6 + Math.random() * 8;
+    splat(gx, gy, Math.cos(a) * s, Math.sin(a) * s,
+          1.5 + Math.random() * 0.9, 8 + Math.random() * 8,
+          paletteColor(0.15 + 0.7 * Math.random()));
+  }
+}
+
+function autoDrop() {
+  const gx = (0.12 + 0.76 * Math.random()) * W;
+  const gy = (0.12 + 0.76 * Math.random()) * H;
+  const a = Math.random() * Math.PI * 2;
+  const s = 5 + Math.random() * 7;
+  splat(gx, gy, Math.cos(a) * s, Math.sin(a) * s,
+        0.55 + Math.random() * 0.4, 8 + Math.random() * 8,
+        paletteColor(Math.random()));
+}
+
+/* ======================= high-resolution rendering =====================
+   Dye lives on the sim grid but is written every frame into an offscreen
+   buffer at 2x grid resolution with bilinear interpolation and a soft
+   tone curve, then upscaled to the full device-resolution canvas with
+   smoothing, plus a downsampled soft bloom pass and fine grain.
+   ==================================================================== */
+let DW = 0, DH = 0;
+let dyeCanvas, dyeCtx, dyeImg;
+let bloomA, bloomB;
+
+function buildBuffers() {
+  DW = W * CFG.dyeScale;
+  DH = H * CFG.dyeScale;
+  dyeCanvas = document.createElement('canvas');
+  dyeCanvas.width = DW; dyeCanvas.height = DH;
+  dyeCtx = dyeCanvas.getContext('2d');
+  dyeImg = dyeCtx.createImageData(DW, DH);
+
+  const bw = Math.max(16, DW >> 2), bh = Math.max(16, DH >> 2);
+  bloomA = { canvas: document.createElement('canvas'), ctx: null };
+  bloomB = { canvas: document.createElement('canvas'), ctx: null };
+  bloomA.canvas.width = bw; bloomA.canvas.height = bh;
+  bloomB.canvas.width = bw; bloomB.canvas.height = bh;
+  bloomA.ctx = bloomA.canvas.getContext('2d');
+  bloomB.ctx = bloomB.canvas.getContext('2d');
+  bloomA.ctx.imageSmoothingEnabled = true;
+  bloomB.ctx.imageSmoothingEnabled = true;
+}
+
+function buildDyeTexture() {
+  const d = dyeImg.data;
+  const sx = (W + 1) / DW, sy = (H + 1) / DH; // screen -> grid, bounds at edges
+  let o = 0;
+  for (let py = 0; py < DH; py++) {
+    let gy = (py + 0.5) * sy;
+    if (gy < 0.5) gy = 0.5;
+    const j0 = gy | 0, fy = gy - j0;
+    const r0 = j0 * S, r1 = r0 + S;
+    for (let px = 0; px < DW; px++) {
+      let gx = (px + 0.5) * sx;
+      if (gx < 0.5) gx = 0.5;
+      const i0 = gx | 0, fx = gx - i0;
+      const k0 = i0 + r0, k1 = i0 + r1;
+      const ifx = 1 - fx;
+      const R = (dr[k0] + (dr[k0 + 1] - dr[k0]) * fx) * ifx +
+                (dr[k1] + (dr[k1 + 1] - dr[k1]) * fx) * fy;
+      const G = (dg[k0] + (dg[k0 + 1] - dg[k0]) * fx) * ifx +
+                (dg[k1] + (dg[k1 + 1] - dg[k1]) * fx) * fy;
+      const B = (db[k0] + (db[k0 + 1] - db[k0]) * fx) * ifx +
+                (db[k1] + (db[k1 + 1] - db[k1]) * fx) * fy;
+      let ir = (R * 256) | 0; d[o++] = ir < 0 ? 0 : ir > 2047 ? 2047 : ir;
+      let ig = (G * 256) | 0; d[o++] = ig < 0 ? 0 : ig > 2047 ? 2047 : ig;
+      let ib = (B * 256) | 0; d[o++] = ib < 0 ? 0 : ib > 2047 ? 2047 : ib;
+      d[o++] = 255;
+    }
+  }
+}
+
+function render() {
+  buildDyeTexture();
+  dyeCtx.putImageData(dyeImg, 0, 0);
+
+  const mw = canvas.width, mh = canvas.height;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#05060a';
+  ctx.fillRect(0, 0, mw, mh);
+  ctx.drawImage(dyeCanvas, 0, 0, mw, mh);
+
+  const b = params.bloom;
+  if (b > 0.01) {
+    bloomA.ctx.globalCompositeOperation = 'source-over';
+    bloomA.ctx.drawImage(dyeCanvas, 0, 0, bloomA.canvas.width, bloomA.canvas.height);
+    let src = bloomA.canvas;
+    if (FILTER_OK) {
+      bloomB.ctx.filter = 'blur(2px)';
+      bloomB.ctx.drawImage(bloomA.canvas, 0, 0);
+      bloomB.ctx.filter = 'none';
+      src = bloomB.canvas;
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = Math.min(1, b * 0.75);
+    ctx.drawImage(src, 0, 0, mw, mh);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
+
+  // fine grain, re-offset each frame
+  ctx.save();
+  ctx.globalCompositeOperation = 'overlay';
+  ctx.globalAlpha = 0.42;
+  const ox = (Math.random() * 140) | 0, oy = (Math.random() * 140) | 0;
+  ctx.translate(-ox, -oy);
+  ctx.fillStyle = grainPat;
+  ctx.fillRect(0, 0, mw + 140, mh + 140);
+  ctx.restore();
+}
+
+/* ========================= viewport / resize =========================== */
+let viewW = 1, viewH = 1, DPR = 1;
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  if (w < 2 || h < 2) return;
+  viewW = w; viewH = h;
+  DPR = Math.min(window.devicePixelRatio || 1, CFG.dprCap);
+  canvas.width = Math.round(w * DPR);
+  canvas.height = Math.round(h * DPR);
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  ctx.imageSmoothingEnabled = true;   // canvas resize resets ctx state
+  buildSim(w, h);
+  buildBuffers();
+  seed();
+  roGrid.textContent = W + '×' + H;
+  roDpr.textContent = DPR.toFixed(2);
+  render();
+}
+
+let resizeTimer = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(resize, 150);
+});
+
+/* ============================ pointer input ============================ */
+let ptrGX = 0, ptrGY = 0, ptrHas = false, ptrDown = false, ptrNX = 0.5;
+
+function handlePointer(e, down) {
+  const gx = (e.clientX / viewW) * (W + 1);
+  const gy = (e.clientY / viewH) * (H + 1);
+  ptrNX = Math.min(1, Math.max(0, e.clientX / viewW));
+  const col = paletteColor(ptrNX);
+  if (ptrHas) {
+    let fx = (gx - ptrGX) * CFG.forceGain;
+    let fy = (gy - ptrGY) * CFG.forceGain;
+    const m = Math.sqrt(fx * fx + fy * fy);
+    if (m > CFG.forceMax) { fx *= CFG.forceMax / m; fy *= CFG.forceMax / m; }
+    if (down) {
+      splat(gx, gy, fx, fy, 2.0, params.brush, col);
+    } else {
+      // hover: the scene reacts even before the first drag
+      splat(gx, gy, fx * 0.4, fy * 0.4, 0.2, params.brush * 0.75, col);
+    }
+  } else if (down) {
+    splat(gx, gy, 0, 0, 1.5, params.brush, col);
+  }
+  ptrGX = gx; ptrGY = gy; ptrHas = true;
+}
+
+canvas.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointers */ }
+  ptrDown = true;
+  handlePointer(e, true);
+});
+canvas.addEventListener('pointermove', e => { handlePointer(e, ptrDown); });
+function endPointer() { ptrDown = false; }
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('pointerleave', () => { ptrHas = false; });
+
+/* ============================== keyboard =============================== */
+window.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (e.code === 'Space') {
+    if (e.target && e.target.tagName === 'BUTTON') return; // let the button act
+    e.preventDefault();
+    togglePause();
+  } else if (e.code === 'KeyC') {
+    clearAll();
+  } else if (e.code === 'KeyR') {
+    reseedPalette();
+  }
+});
+
+/* ============================== controls =============================== */
+function announce(msg) { srStatus.textContent = msg; }
+
+function setPausedUI() {
+  btnPause.textContent = running ? 'PAUSE' : 'RESUME';
+  btnPause.setAttribute('aria-pressed', String(!running));
+  stateEl.textContent = running ? 'RUNNING' : 'PAUSED';
+}
+
+function togglePause() {
+  running = !running;
+  if (running) { last = performance.now(); if (!raf) raf = requestAnimationFrame(loop); }
+  setPausedUI();
+  announce(running ? 'Simulation running' : 'Simulation paused');
+}
+
+function clearAll() {
+  clearFields();
+  if (!running) render();
+  announce('Field cleared');
+}
+
+function resetAll() {
+  seed();
+  if (!running) render();
+  announce('Field reseeded');
+}
+
+btnPause.addEventListener('click', togglePause);
+btnReset.addEventListener('click', resetAll);
+
+function bindSlider(el, out, fmt, set) {
+  const apply = () => { const x = parseFloat(el.value); set(x); out.textContent = fmt(x); };
+  el.addEventListener('input', apply);
+  apply();
+}
+bindSlider(sVisc,  oVisc,  x => x.toFixed(2), x => { params.visc = x; });
+bindSlider(sVort,  oVort,  x => x.toFixed(2), x => { params.vort = x; });
+bindSlider(sBloom, oBloom, x => x.toFixed(2), x => { params.bloom = x; });
+bindSlider(sBrush, oBrush, x => x.toFixed(1), x => { params.brush = x; });
+
+/* ============================ frame loop =============================== */
+let raf = 0, running = true, last = 0, fps = 60, uiT = 0;
+let dropT = 0, dropNext = 2.5;
+
+const mqReduced = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+const reduced = !!(mqReduced && mqReduced.matches);
+
+function loop(now) {
+  raf = requestAnimationFrame(loop);
+  let dt = (now - last) / 1000;
+  last = now;
+  if (!(dt > 0)) dt = 0.016;
+  if (dt > 0.1) dt = 0.1;
+  if (!running) return;                 // paused: frame stays frozen
+  fps += (1 / dt - fps) * 0.06;
+  step();
+  if (!reduced) {
+    dropT += dt;
+    if (dropT >= dropNext) { dropT = 0; dropNext = 3.5 + Math.random() * 4; autoDrop(); }
+  }
+  render();
+  uiT += dt;
+  if (uiT > 0.25) { uiT = 0; roFps.textContent = String(Math.round(fps)); }
+}
+
+/* pause the simulation while the document is hidden */
+let wasRunning = false;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    wasRunning = running;
+    running = false;
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+  } else {
+    if (wasRunning) {
+      running = true;
+      last = performance.now();
+      if (!raf) raf = requestAnimationFrame(loop);
+      setPausedUI();
+    }
+  }
+});
+
+/* ================================ boot ================================= */
+reseedPalette();
+resize();
+if (reduced) { running = false; setPausedUI(); announce('Reduced motion: simulation starts paused'); }
+last = performance.now();
+raf = requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>

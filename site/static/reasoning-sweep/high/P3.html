@@ -1,0 +1,919 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<title>Alchemy Sandbox — field card</title>
+<style>
+  :root{
+    --paper:#f4ecd9;
+    --plate:#ece0c8;
+    --card:#faf5e6;
+    --ink:#2e2a20;
+    --ink2:#6b6353;
+    --line:#a89d86;
+    --rust:#a4502e;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; }
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:Georgia,'Times New Roman',Times,serif;
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+  }
+  header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:16px;
+    flex-wrap:wrap;
+    padding:10px 18px 9px;
+    border-bottom:1px solid var(--ink);
+    box-shadow:0 3px 0 -2px var(--line);
+    background:var(--paper);
+  }
+  h1{
+    margin:0;
+    font-size:19px;
+    font-weight:normal;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+  }
+  .sub{
+    margin:2px 0 0;
+    font-size:11px;
+    font-style:italic;
+    color:var(--ink2);
+    letter-spacing:.03em;
+  }
+  .transport{ display:flex; gap:8px; flex-wrap:wrap; }
+  button{
+    font:inherit;
+    font-size:12px;
+    color:var(--ink);
+    background:var(--card);
+    border:1px solid var(--ink);
+    padding:4px 10px;
+    cursor:pointer;
+    box-shadow:2px 2px 0 rgba(46,42,32,.28);
+  }
+  button:hover{ background:#fffaf0; }
+  button:active{ transform:translate(1px,1px); box-shadow:none; }
+  button:focus-visible{ outline:2px solid var(--rust); outline-offset:1px; }
+  kbd{
+    font-family:ui-monospace,Consolas,Menlo,monospace;
+    font-size:9px;
+    border:1px solid var(--line);
+    padding:0 3px;
+    margin-left:5px;
+    background:var(--paper);
+    color:var(--ink2);
+  }
+  main{ flex:1; display:flex; min-height:0; }
+  aside.palette{
+    width:206px;
+    flex:none;
+    padding:12px 14px;
+    border-right:1px solid var(--ink);
+    display:flex;
+    flex-direction:column;
+    gap:14px;
+    overflow-y:auto;
+    background:var(--paper);
+  }
+  .lbl{
+    margin:0 0 6px;
+    font-size:10px;
+    font-weight:normal;
+    text-transform:uppercase;
+    letter-spacing:.16em;
+    color:var(--ink2);
+    border-bottom:1px dotted var(--line);
+    padding-bottom:3px;
+  }
+  .mats{ display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .mat{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    padding:5px 6px;
+    font-size:12px;
+    text-align:left;
+  }
+  .mat .sw{ width:12px; height:12px; flex:none; border:1px solid var(--ink); }
+  .mat[aria-pressed="true"]{ background:var(--ink); color:var(--paper); }
+  .mat[aria-pressed="true"] kbd{ background:transparent; color:var(--paper); border-color:var(--paper); }
+  .mat[aria-pressed="true"] .sw{ border-color:var(--paper); }
+  input[type=range]{ width:100%; accent-color:var(--rust); }
+  .val{
+    font-family:ui-monospace,Consolas,Menlo,monospace;
+    font-size:11px;
+    color:var(--ink2);
+    margin-top:2px;
+  }
+  .status{ margin-top:auto; }
+  .stat{
+    font-family:ui-monospace,Consolas,Menlo,monospace;
+    font-size:11px;
+    line-height:1.5;
+  }
+  .hint{ font-size:10px; color:var(--ink2); line-height:1.7; margin:8px 0 0; }
+  .plate{
+    flex:1;
+    min-width:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:12px;
+    background:var(--paper);
+    overflow:hidden;
+  }
+  canvas{
+    image-rendering:pixelated;
+    image-rendering:crisp-edges;
+    border:1px solid var(--line);
+    background:var(--plate);
+    touch-action:none;
+    cursor:crosshair;
+    display:block;
+  }
+  .overlay{
+    position:fixed;
+    inset:0;
+    background:rgba(46,42,32,.4);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:20px;
+    z-index:10;
+  }
+  .overlay[hidden]{ display:none; }
+  .rules-card{
+    background:var(--card);
+    border:1px solid var(--ink);
+    box-shadow:5px 5px 0 rgba(46,42,32,.3);
+    max-width:560px;
+    width:100%;
+    max-height:90vh;
+    overflow-y:auto;
+    padding:20px 26px;
+  }
+  .rules-card h2{
+    margin:0 0 12px;
+    font-size:15px;
+    font-weight:normal;
+    text-transform:uppercase;
+    letter-spacing:.1em;
+    border-bottom:1px solid var(--ink);
+    padding-bottom:8px;
+  }
+  .rules-card ul{ margin:0; padding:0; list-style:none; }
+  .rules-card li{
+    padding:7px 0;
+    border-bottom:1px dotted var(--line);
+    font-size:13px;
+    line-height:1.5;
+    display:flex;
+    gap:9px;
+    align-items:baseline;
+  }
+  .rules-card li .chip{
+    width:10px;
+    height:10px;
+    flex:none;
+    border:1px solid var(--ink);
+    transform:translateY(1px);
+  }
+  .rules-card .fine{
+    font-size:11px;
+    font-style:italic;
+    color:var(--ink2);
+    line-height:1.6;
+  }
+  .rules-card button{ margin-top:10px; }
+  @media (max-width:760px){
+    main{ flex-direction:column; }
+    aside.palette{
+      width:auto;
+      flex-direction:row;
+      flex-wrap:wrap;
+      gap:10px 18px;
+      border-right:none;
+      border-bottom:1px solid var(--ink);
+      align-items:flex-end;
+    }
+    aside.palette section{ flex:1; min-width:132px; }
+    .status{ margin-top:0; }
+  }
+  @media (prefers-reduced-motion: reduce){
+    *{ transition:none !important; animation:none !important; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Alchemy Sandbox</h1>
+    <p class="sub">Field card № 7 — six reagents, falling-sand reactions</p>
+  </div>
+  <nav class="transport" aria-label="Simulation controls">
+    <button id="btnPause" aria-pressed="false">Pause<kbd>space</kbd></button>
+    <button id="btnStep">Step<kbd>N</kbd></button>
+    <button id="btnClear">Clear<kbd>X</kbd></button>
+    <button id="btnRules" aria-expanded="false">Rule card<kbd>R</kbd></button>
+  </nav>
+</header>
+
+<main>
+  <aside class="palette" aria-label="Materials and tools">
+    <section>
+      <h2 class="lbl">Reagents</h2>
+      <div class="mats" id="mats">
+        <button class="mat" data-m="1" aria-pressed="true"><span class="sw" style="background:#c79a4b"></span>Sand<kbd>1</kbd></button>
+        <button class="mat" data-m="2" aria-pressed="false"><span class="sw" style="background:#3e7ca6"></span>Water<kbd>2</kbd></button>
+        <button class="mat" data-m="3" aria-pressed="false"><span class="sw" style="background:#8b8577"></span>Stone<kbd>3</kbd></button>
+        <button class="mat" data-m="4" aria-pressed="false"><span class="sw" style="background:#f28c28"></span>Fire<kbd>4</kbd></button>
+        <button class="mat" data-m="5" aria-pressed="false"><span class="sw" style="background:#7d9c3b"></span>Acid<kbd>5</kbd></button>
+        <button class="mat" data-m="6" aria-pressed="false"><span class="sw" style="background:#dfe4e1"></span>Steam<kbd>6</kbd></button>
+      </div>
+    </section>
+    <section>
+      <h2 class="lbl">Brush</h2>
+      <input type="range" id="brushR" min="1" max="24" value="6" aria-label="Brush size in cells">
+      <div class="val" id="brushV">6 cells</div>
+    </section>
+    <section>
+      <h2 class="lbl">Gravity</h2>
+      <input type="range" id="gravR" min="0" max="100" value="75" aria-label="Gravity strength percent">
+      <div class="val" id="gravV">75 %</div>
+    </section>
+    <section class="status">
+      <h2 class="lbl">Specimen log</h2>
+      <div class="stat" id="stat">—</div>
+      <p class="hint">
+        space pause · N step · X clear<br>
+        [ ] brush size · 1–6 reagent · R rules<br>
+        draw with the pointer on the plate
+      </p>
+    </section>
+  </aside>
+
+  <div class="plate" id="plate">
+    <canvas id="cv" width="8" height="8" aria-label="Falling-sand simulation plate"></canvas>
+  </div>
+</main>
+
+<div class="overlay" id="overlay" hidden>
+  <section class="rules-card" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+    <h2 id="rulesTitle">Rule card — reactions of the six reagents</h2>
+    <ul>
+      <li><span class="chip" style="background:#3e7ca6"></span><span><b>Water + fire</b> — water quenches fire; the contact pair raises steam.</span></li>
+      <li><span class="chip" style="background:#f28c28"></span><span><b>Fire + water</b> — fire boils water into steam before it dies out.</span></li>
+      <li><span class="chip" style="background:#dfe4e1"></span><span><b>Steam</b> — rises, cools, and condenses back into water droplets.</span></li>
+      <li><span class="chip" style="background:#7d9c3b"></span><span><b>Acid</b> — dissolves stone and sand slowly, and is spent in the act.</span></li>
+      <li><span class="chip" style="background:#c79a4b"></span><span><b>Sand</b> — falls, piles at its angle of rest, sinks through water, smothers fire.</span></li>
+      <li><span class="chip" style="background:#8b8577"></span><span><b>Stone</b> — inert shelf and vessel; the stage everything happens on.</span></li>
+    </ul>
+    <p class="fine">
+      Smoke and sparks rise and fade, so the plate never sits dead still.
+      Set gravity to 0&nbsp;% for a zero-g bench — powders hang in the air.
+      Under reduced-motion settings the ambient drift and water shimmer are disabled.
+    </p>
+    <button id="btnClose">Close<kbd>esc</kbd></button>
+  </section>
+</div>
+
+<noscript><p style="padding:16px;font-style:italic">This field card needs JavaScript to run its reactions.</p></noscript>
+
+<script>
+'use strict';
+/* Alchemy Sandbox — falling-sand cellular automaton.
+   The grid lives in typed arrays (one byte per cell). One simulation step
+   per animation frame, hard-capped at MAX_UPDATES cell updates per frame.
+   The loop pauses while the tab is hidden; ambient drift, water shimmer and
+   fire flicker are disabled under prefers-reduced-motion. */
+
+var EMPTY=0, SAND=1, WATER=2, STONE=3, FIRE=4, ACID=5, STEAM=6, SMOKE=7, SPARK=8;
+
+var MAXCELLS = 210000;    // grid size ceiling (memory + scan budget)
+var MAX_UPDATES = 90000;  // hard cap on cell updates per frame
+
+function R(){ return Math.random(); }
+function irnd(n){ return (Math.random()*n)|0; }
+function rgb(r,g,b){ return (255<<24) | (b<<16) | (g<<8) | r; }
+
+var PAPER = rgb(236,224,200);
+var COL = {
+  sand:  [rgb(199,154,75), rgb(210,168,85), rgb(189,145,67)],
+  water: [rgb(62,124,166), rgb(70,137,179), rgb(53,113,155)],
+  glint: rgb(126,171,201),
+  stone: [rgb(139,133,119), rgb(150,144,127), rgb(124,118,106)],
+  fire:  [rgb(255,209,102), rgb(247,183,51), rgb(242,140,40), rgb(232,111,42), rgb(217,79,36), rgb(185,58,31)],
+  acid:  [rgb(125,156,59), rgb(137,169,68), rgb(111,140,51)],
+  steam: [rgb(223,228,225), rgb(207,215,211), rgb(194,203,199)],
+  smoke: [rgb(163,154,140), rgb(179,170,156), rgb(195,188,174)],
+  spark: [rgb(255,209,102), rgb(255,171,64), rgb(255,140,66)]
+};
+
+var cv = document.getElementById('cv');
+var ctx = cv.getContext('2d', { alpha:false });
+var plateEl = document.getElementById('plate');
+var statEl = document.getElementById('stat');
+var btnPause = document.getElementById('btnPause');
+var btnStep = document.getElementById('btnStep');
+var btnClear = document.getElementById('btnClear');
+var btnRules = document.getElementById('btnRules');
+var btnClose = document.getElementById('btnClose');
+var overlay = document.getElementById('overlay');
+var brushR = document.getElementById('brushR');
+var brushV = document.getElementById('brushV');
+var gravR = document.getElementById('gravR');
+var gravV = document.getElementById('gravV');
+var matBtns = Array.prototype.slice.call(document.querySelectorAll('.mat'));
+
+var cols=0, rows=0, N=0;
+var mat=null, life=null, tint=null, stampArr=null;
+var img=null, img32=null;
+var frame=0, stampVal=0;
+var paused=false, hiddenTab=false;
+var brush=6, gravity=0.75;
+var currentMat=SAND;
+var reduced=false;
+try{ reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){}
+var seeded=false;
+
+function allocGrid(c, r){
+  cols=c; rows=r; N=c*r;
+  mat=new Uint8Array(N);
+  life=new Uint8Array(N);
+  tint=new Uint8Array(N);
+  stampArr=new Uint8Array(N);
+  cv.width=cols*2;
+  cv.height=rows*2;
+  cv.style.width=(cols*2)+'px';
+  cv.style.height=(rows*2)+'px';
+  img=ctx.createImageData(cols*2, rows*2);
+  img32=new Uint32Array(img.data.buffer);
+}
+
+function fit(){
+  var pad=26; // plate padding + canvas border
+  var availW=Math.max(48, plateEl.clientWidth-pad);
+  var availH=Math.max(48, plateEl.clientHeight-pad);
+  var c=Math.max(24, Math.floor(availW/2));
+  var r=Math.max(24, Math.floor(availH/2));
+  if(c*r>MAXCELLS){
+    r=Math.max(24, Math.floor(MAXCELLS/c));
+    c=Math.max(24, Math.floor(Math.sqrt(MAXCELLS)));
+    if(c*r>MAXCELLS){
+      c=Math.floor(Math.sqrt(MAXCELLS));
+      r=Math.floor(MAXCELLS/c);
+    }
+  }
+  if(mat && c===cols && r===rows) return;
+  var oc=cols, orow=rows, om=mat, ol=life, ot=tint;
+  allocGrid(c, r);
+  if(seeded && om){
+    var cw=Math.min(oc,c), rh=Math.min(orow,r);
+    for(var y=0;y<rh;y++){
+      var src=y*oc, dst=y*c;
+      for(var x=0;x<cw;x++){
+        mat[dst+x]=om[src+x];
+        life[dst+x]=ol[src+x];
+        tint[dst+x]=ot[src+x];
+      }
+    }
+  }
+  if(!seeded){ seeded=true; seedScene(); }
+}
+
+function setRaw(x, y, m, lf){
+  if(x<0||y<0||x>=cols||y>=rows) return;
+  var i=y*cols+x;
+  mat[i]=m;
+  life[i]=lf||0;
+  tint[i]=irnd(3);
+  stampArr[i]=stampVal;
+}
+
+function bowl(cx, depth, fillDepth, liquid){
+  var w=9, yy, y, x;
+  for(yy=0; yy<=depth; yy++){
+    y=rows-3-yy;
+    if(y<0) break;
+    setRaw(cx-w-1, y, STONE);
+    setRaw(cx-w,   y, STONE);
+    setRaw(cx+w,   y, STONE);
+    setRaw(cx+w+1, y, STONE);
+  }
+  for(y=rows-3; y>rows-3-fillDepth; y--){
+    for(x=cx-w+1; x<cx+w; x++) setRaw(x, y, liquid);
+  }
+}
+
+function seedScene(){
+  var x, y, yy;
+  // stone floor
+  for(x=0;x<cols;x++){ setRaw(x, rows-1, STONE); setRaw(x, rows-2, STONE); }
+  // water basin, left
+  bowl(Math.floor(cols*0.22), 8, 5, WATER);
+  // sand cone, right
+  var cx2=Math.floor(cols*0.78), hgt=11;
+  for(yy=0; yy<hgt; yy++){
+    y=rows-3-yy;
+    var hw=Math.max(1, Math.round(12*(1-yy/hgt)));
+    for(x=cx2-hw; x<=cx2+hw; x++) setRaw(x, y, SAND);
+  }
+  // central pillar with embers on top
+  var px=Math.floor(cols*0.5);
+  for(y=rows-3; y>=rows-12; y--){ setRaw(px, y, STONE); setRaw(px+1, y, STONE); }
+  setRaw(px,   rows-13, FIRE, 90);
+  setRaw(px+1, rows-13, FIRE, 65);
+  setRaw(px,   rows-14, FIRE, 50);
+  // acid shelf, dripping toward the floor
+  var sx=Math.floor(cols*0.63);
+  for(x=sx; x<sx+6; x++) setRaw(x, rows-20, STONE);
+  for(y=rows-27; y<rows-20; y++)
+    for(x=sx+1; x<sx+5; x++) setRaw(x, y, ACID);
+  // a few scattered rocks
+  for(var k=0;k<3;k++){
+    var rx=2+irnd(Math.max(1, cols-4));
+    setRaw(rx, rows-3, STONE);
+    if(R()<0.6) setRaw(rx+1, rows-3, STONE);
+  }
+}
+
+function swapCells(a, b){
+  var m=mat[a]; mat[a]=mat[b]; mat[b]=m;
+  var l=life[a]; life[a]=life[b]; life[b]=l;
+  var t=tint[a]; tint[a]=tint[b]; tint[b]=t;
+  stampArr[a]=stampVal;
+  stampArr[b]=stampVal;
+}
+
+function setCell(i, m, lf){
+  mat[i]=m;
+  life[i]=lf!==undefined ? lf : 0;
+  tint[i]=irnd(3);
+  stampArr[i]=stampVal;
+}
+
+/* --- material behaviours --- */
+
+function updSand(i, x, y){
+  var g=gravity, b, bm, j, d;
+  if(y<rows-1){
+    b=i+cols; bm=mat[b];
+    if(bm===EMPTY||bm===STEAM||bm===SMOKE){
+      if(R()<g){ swapCells(i,b); return; }
+    } else if(bm===WATER||bm===ACID){
+      if(R()<0.3+0.55*g){ swapCells(i,b); return; }
+    } else if(bm===FIRE){
+      if(R()<0.3){ mat[b]=SMOKE; life[b]=30+irnd(40); }
+      return;
+    }
+  }
+  // diagonal slip (angle of rest)
+  d = R()<0.5 ? 1 : -1;
+  if(y<rows-1){
+    if(x+d>=0 && x+d<cols){
+      j=i+cols+d;
+      if(mat[j]===EMPTY||mat[j]===STEAM||mat[j]===SMOKE){
+        if(R()<g*0.9){ swapCells(i,j); return; }
+      }
+    }
+    if(x-d>=0 && x-d<cols){
+      j=i+cols-d;
+      if(mat[j]===EMPTY||mat[j]===STEAM||mat[j]===SMOKE){
+        if(R()<g*0.9){ swapCells(i,j); return; }
+      }
+    }
+  }
+}
+
+function boilFromFire(i, f){
+  if(R()<0.6){ mat[i]=STEAM; life[i]=70+irnd(70); tint[i]=irnd(3); }
+  mat[f]=SMOKE; life[f]=25+irnd(30);
+}
+
+function updWater(i, x, y){
+  if(y>0 && mat[i-cols]===FIRE){ boilFromFire(i, i-cols); return; }
+  if(y<rows-1 && mat[i+cols]===FIRE){ boilFromFire(i, i+cols); return; }
+  var b, bm, d;
+  if(y<rows-1){
+    b=i+cols; bm=mat[b];
+    if(bm===EMPTY){
+      if(R()<0.2+0.8*gravity){ swapCells(i,b); return; }
+    } else if(bm===STEAM||bm===SMOKE){
+      if(R()<0.35){ swapCells(i,b); return; }
+    }
+  }
+  d = R()<0.5 ? 1 : -1;
+  if(x+d>=0 && x+d<cols && mat[i+d]===EMPTY){ swapCells(i, i+d); return; }
+  if(x-d>=0 && x-d<cols && mat[i-d]===EMPTY){ swapCells(i, i-d); return; }
+}
+
+function updFire(i, x, y){
+  if(life[i]<=1){
+    if(R()<0.5){ mat[i]=SMOKE; life[i]=35+irnd(45); }
+    else mat[i]=EMPTY;
+    return;
+  }
+  life[i]--;
+  // water contact: quenched, and the water may flash to steam
+  var nb=-1;
+  if(y>0 && mat[i-cols]===WATER) nb=i-cols;
+  else if(y<rows-1 && mat[i+cols]===WATER) nb=i+cols;
+  else if(x>0 && mat[i-1]===WATER) nb=i-1;
+  else if(x<cols-1 && mat[i+1]===WATER) nb=i+1;
+  if(nb>=0){
+    mat[i]=SMOKE; life[i]=25+irnd(30);
+    if(R()<0.55){ mat[nb]=STEAM; life[nb]=70+irnd(70); tint[nb]=irnd(3); }
+    return;
+  }
+  // lick upward
+  if(R()<0.55){
+    var d = R()<0.5 ? 1 : -1;
+    if(y>0){
+      if(mat[i-cols]===EMPTY){ swapCells(i, i-cols); return; }
+      if(x+d>=0 && x+d<cols && mat[i-cols+d]===EMPTY){ swapCells(i, i-cols+d); return; }
+      if(x-d>=0 && x-d<cols && mat[i-cols-d]===EMPTY){ swapCells(i, i-cols-d); return; }
+    }
+  }
+  // emit a spark
+  if(R()<0.02){
+    var c=irnd(5), nx=x, ny=y-1;
+    if(c===0){ nx=x-1; ny=y; }
+    else if(c===1){ nx=x+1; ny=y; }
+    else if(c===2){ nx=x-1; ny=y-1; }
+    else if(c===3){ nx=x+1; ny=y-1; }
+    if(nx>=0 && nx<cols && ny>=0 && mat[ny*cols+nx]===EMPTY){
+      var j=ny*cols+nx;
+      mat[j]=SPARK; life[j]=8+irnd(16); tint[j]=irnd(3); stampArr[j]=stampVal;
+    }
+  }
+}
+
+function updAcid(i, x, y){
+  var b, bm, d;
+  if(y<rows-1){
+    b=i+cols; bm=mat[b];
+    if(bm===EMPTY){
+      if(R()<0.2+0.8*gravity){ swapCells(i,b); return; }
+    }
+  }
+  d = R()<0.5 ? 1 : -1;
+  if(x+d>=0 && x+d<cols && mat[i+d]===EMPTY){ swapCells(i, i+d); return; }
+  if(x-d>=0 && x-d<cols && mat[i-d]===EMPTY){ swapCells(i, i-d); return; }
+  // slow dissolution: sample one neighbour per frame
+  if(R()<0.9){
+    var c=irnd(4), nx=x, ny=y;
+    if(c===0) ny=y-1;
+    else if(c===1) ny=y+1;
+    else if(c===2) nx=x-1;
+    else nx=x+1;
+    if(nx>=0 && nx<cols && ny>=0 && ny<rows){
+      var j=ny*cols+nx, jm=mat[j];
+      if(jm===STONE || jm===SAND){
+        if(R()<0.03){
+          mat[j]=EMPTY;
+          if(R()<0.3) mat[i]=EMPTY; // the acid is spent in the act
+        }
+      }
+    }
+  }
+}
+
+function updSteam(i, x, y){
+  if(life[i]<=1){
+    mat[i] = R()<0.65 ? WATER : EMPTY;
+    tint[i]=irnd(3);
+    return;
+  }
+  life[i]--;
+  if(R()<0.75){
+    var d = R()<0.5 ? 1 : -1;
+    if(y>0){
+      if(mat[i-cols]===EMPTY){ swapCells(i, i-cols); return; }
+      if(mat[i-cols]===WATER && R()<0.4){ swapCells(i, i-cols); return; }
+      if(x+d>=0 && x+d<cols && mat[i-cols+d]===EMPTY){ swapCells(i, i-cols+d); return; }
+      if(x-d>=0 && x-d<cols && mat[i-cols-d]===EMPTY){ swapCells(i, i-cols-d); return; }
+    }
+    if(x+d>=0 && x+d<cols && mat[i+d]===EMPTY){ swapCells(i, i+d); return; }
+    if(x-d>=0 && x-d<cols && mat[i-d]===EMPTY){ swapCells(i, i-d); return; }
+  }
+}
+
+function updSmoke(i, x, y){
+  if(life[i]<=1){ mat[i]=EMPTY; return; }
+  life[i]--;
+  if(R()<0.4){
+    var drift = ((frame>>3)&1) ? 1 : -1;
+    var d = R()<0.5 ? drift : -drift;
+    if(y>0 && mat[i-cols]===EMPTY){ swapCells(i, i-cols); return; }
+    if(y>0 && x+d>=0 && x+d<cols && mat[i-cols+d]===EMPTY){ swapCells(i, i-cols+d); return; }
+    if(x+d>=0 && x+d<cols && mat[i+d]===EMPTY){ swapCells(i, i+d); return; }
+  }
+}
+
+function updSpark(i, x, y){
+  if(life[i]<=1){
+    if(R()<0.15){ mat[i]=SMOKE; life[i]=20+irnd(20); }
+    else mat[i]=EMPTY;
+    return;
+  }
+  life[i]--;
+  if(R()<0.85){
+    var c=irnd(3), nx=x, ny=y-1;
+    if(c===1) nx=x+(R()<0.5?-1:1);
+    else if(c===2){ nx=x+(R()<0.5?-1:1); ny=y; }
+    if(nx>=0 && nx<cols && ny>=0 && mat[ny*cols+nx]===EMPTY){
+      swapCells(i, ny*cols+nx);
+    }
+  }
+}
+
+function step(){
+  frame++;
+  stampVal^=1;
+  var budget=MAX_UPDATES;
+  outer:
+  for(var y=rows-1; y>=0; y--){
+    var ltr=((y+frame)&1)===0;
+    var rowBase=y*cols;
+    for(var k=0; k<cols; k++){
+      var x = ltr ? k : cols-1-k;
+      var i = rowBase+x;
+      var m = mat[i];
+      if(m===EMPTY) continue;
+      if(stampArr[i]===stampVal) continue;
+      stampArr[i]=stampVal;
+      if(--budget<=0) break outer;
+      switch(m){
+        case SAND:  updSand(i,x,y);  break;
+        case WATER: updWater(i,x,y); break;
+        case FIRE:  updFire(i,x,y);  break;
+        case ACID:  updAcid(i,x,y);  break;
+        case STEAM: updSteam(i,x,y); break;
+        case SMOKE: updSmoke(i,x,y); break;
+        case SPARK: updSpark(i,x,y); break;
+        default: break; // STONE is inert
+      }
+    }
+  }
+}
+
+/* ambient life: heat-shimmer smoke, drifting embers, the odd steam wisp */
+function vent(m, lf){
+  var band=Math.min(46, Math.max(6, rows-6));
+  for(var t=0; t<10; t++){
+    var x=irnd(cols), y=rows-3-irnd(band);
+    var i=y*cols+x;
+    if(mat[i]===EMPTY){
+      mat[i]=m; life[i]=lf; tint[i]=irnd(3); stampArr[i]=stampVal;
+      return;
+    }
+  }
+}
+
+function tickAmbient(){
+  if(reduced) return;
+  var f=frame;
+  if((f%13)===0 && R()<0.5)  vent(SMOKE, 45+irnd(50));
+  if((f%47)===0 && R()<0.6)  vent(SPARK, 45+irnd(45));
+  if((f%101)===0 && R()<0.45) vent(STEAM, 80+irnd(60));
+}
+
+function render(){
+  var W=cols*2, t32=img32, count=0;
+  var shimmer=!reduced;
+  for(var y=0; y<rows; y++){
+    var rowBase=y*cols, pixRow=y*2*W;
+    for(var x=0; x<cols; x++){
+      var i=rowBase+x, m=mat[i], c;
+      switch(m){
+        case EMPTY:
+          c=PAPER;
+          break;
+        case SAND:
+          c=COL.sand[tint[i]];
+          break;
+        case WATER:
+          c=COL.water[tint[i]];
+          if(shimmer && (y===0 || mat[i-cols]!==WATER) && ((x+(frame>>1))%12)===0) c=COL.glint;
+          break;
+        case STONE:
+          c=COL.stone[tint[i]];
+          break;
+        case FIRE:
+          var l=life[i];
+          var tn = l>70?0 : l>55?1 : l>40?2 : l>28?3 : l>16?4 : 5;
+          if(((x+y+(frame>>1))&1) && tn<5) tn++;
+          c=COL.fire[tn];
+          break;
+        case ACID:
+          c=COL.acid[tint[i]];
+          break;
+        case STEAM:
+          var ls=life[i];
+          c=COL.steam[ls>95?0 : ls>50?1 : 2];
+          break;
+        case SMOKE:
+          var lm=life[i];
+          c=COL.smoke[lm>55?0 : lm>25?1 : 2];
+          break;
+        case SPARK:
+          c=COL.spark[(x+y+(frame>>1))%3];
+          break;
+        default:
+          c=PAPER;
+      }
+      if(m!==EMPTY) count++;
+      var p=pixRow+x*2;
+      t32[p]=c; t32[p+1]=c; t32[p+W]=c; t32[p+W+1]=c;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return count;
+}
+
+/* --- main loop --- */
+var fpsFrames=0, fpsLast=performance.now(), fpsVal=60, lastStat=0, lastCount=0;
+
+function loop(){
+  requestAnimationFrame(loop);
+  if(hiddenTab || document.hidden) return; // pause while hidden
+  if(!paused){ tickAmbient(); step(); }
+  lastCount=render();
+  fpsFrames++;
+  var now=performance.now();
+  if(now-fpsLast>=500){
+    fpsVal=Math.round(fpsFrames*1000/(now-fpsLast));
+    fpsFrames=0; fpsLast=now;
+  }
+  if(now-lastStat>250){
+    lastStat=now;
+    statEl.textContent='specimens '+lastCount+' · '+fpsVal+' fps · grid '+cols+'×'+rows+' · cell 2 px';
+  }
+}
+
+/* --- pointer drawing --- */
+var drawing=false, lastX=0, lastY=0, hasLast=false;
+
+function cellFromEvent(e){
+  var rect=cv.getBoundingClientRect();
+  var x=Math.floor((e.clientX-rect.left)*(cols/rect.width));
+  var y=Math.floor((e.clientY-rect.top)*(rows/rect.height));
+  return [x, y];
+}
+
+function paintAt(cx, cy){
+  var r=brush;
+  for(var dy=-r; dy<=r; dy++){
+    var yy=cy+dy;
+    if(yy<0||yy>=rows) continue;
+    for(var dx=-r; dx<=r; dx++){
+      var xx=cx+dx;
+      if(xx<0||xx>=cols) continue;
+      if(dx*dx+dy*dy>r*r) continue;
+      var i=yy*cols+xx;
+      if(currentMat===FIRE) setCell(i, FIRE, 45+irnd(50));
+      else if(currentMat===STEAM) setCell(i, STEAM, 70+irnd(70));
+      else setCell(i, currentMat);
+    }
+  }
+}
+
+function paintLine(x0, y0, x1, y1){
+  var steps=Math.max(Math.abs(x1-x0), Math.abs(y1-y0), 1);
+  for(var s=0; s<=steps; s++){
+    var t = steps ? s/steps : 0;
+    paintAt(Math.round(x0+(x1-x0)*t), Math.round(y0+(y1-y0)*t));
+  }
+}
+
+cv.addEventListener('pointerdown', function(e){
+  if(e.pointerType==='mouse' && e.button!==0) return;
+  drawing=true; hasLast=false;
+  try{ cv.setPointerCapture(e.pointerId); }catch(err){}
+  var p=cellFromEvent(e);
+  paintAt(p[0], p[1]);
+  lastX=p[0]; lastY=p[1]; hasLast=true;
+  e.preventDefault();
+});
+cv.addEventListener('pointermove', function(e){
+  if(!drawing) return;
+  var p=cellFromEvent(e);
+  if(hasLast) paintLine(lastX, lastY, p[0], p[1]);
+  else paintAt(p[0], p[1]);
+  lastX=p[0]; lastY=p[1]; hasLast=true;
+});
+function endDraw(){ drawing=false; hasLast=false; }
+cv.addEventListener('pointerup', endDraw);
+cv.addEventListener('pointercancel', endDraw);
+cv.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+
+/* --- controls --- */
+function setPaused(p){
+  paused=p;
+  btnPause.setAttribute('aria-pressed', String(p));
+  btnPause.innerHTML = p ? 'Resume<kbd>space</kbd>' : 'Pause<kbd>space</kbd>';
+}
+function stepOnce(){ tickAmbient(); step(); }
+function clearAll(){ mat.fill(EMPTY); life.fill(0); }
+
+function selectMat(m){
+  currentMat=m;
+  matBtns.forEach(function(b){
+    b.setAttribute('aria-pressed', String(+b.dataset.m===m));
+  });
+}
+matBtns.forEach(function(b){
+  b.addEventListener('click', function(){ selectMat(+b.dataset.m); b.blur(); });
+});
+
+function setBrush(v){
+  brush=Math.max(1, Math.min(24, v));
+  brushR.value=brush;
+  brushV.textContent=brush+' cells';
+}
+brushR.addEventListener('input', function(){ setBrush(+brushR.value); });
+
+function setGravity(v){
+  v=Math.max(0, Math.min(100, v));
+  gravity=v/100;
+  gravR.value=v;
+  gravV.textContent=Math.round(v)+' %';
+}
+gravR.addEventListener('input', function(){ setGravity(+gravR.value); });
+
+btnPause.addEventListener('click', function(){ setPaused(!paused); btnPause.blur(); });
+btnStep.addEventListener('click', function(){ stepOnce(); btnStep.blur(); });
+btnClear.addEventListener('click', function(){ clearAll(); btnClear.blur(); });
+
+function toggleRules(force){
+  var show = (force!==undefined) ? force : overlay.hidden;
+  overlay.hidden=!show;
+  btnRules.setAttribute('aria-expanded', String(show));
+  if(show) btnClose.focus();
+}
+btnRules.addEventListener('click', function(){ toggleRules(); btnRules.blur(); });
+btnClose.addEventListener('click', function(){ toggleRules(false); });
+overlay.addEventListener('click', function(e){ if(e.target===overlay) toggleRules(false); });
+
+window.addEventListener('keydown', function(e){
+  if(e.ctrlKey||e.metaKey||e.altKey) return;
+  var tag=(e.target&&e.target.tagName)||'';
+  if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT') return;
+  switch(e.code){
+    case 'Space':
+      e.preventDefault();
+      if(!e.repeat) setPaused(!paused);
+      break;
+    case 'KeyN': stepOnce(); break;
+    case 'KeyX': clearAll(); break;
+    case 'BracketLeft': setBrush(brush-2); break;
+    case 'BracketRight': setBrush(brush+2); break;
+    case 'Digit1': selectMat(SAND); break;
+    case 'Digit2': selectMat(WATER); break;
+    case 'Digit3': selectMat(STONE); break;
+    case 'Digit4': selectMat(FIRE); break;
+    case 'Digit5': selectMat(ACID); break;
+    case 'Digit6': selectMat(STEAM); break;
+    case 'KeyR': toggleRules(); break;
+    case 'Escape': if(!overlay.hidden) toggleRules(false); break;
+  }
+});
+
+/* --- lifecycle --- */
+var resizeTimer=0;
+window.addEventListener('resize', function(){
+  clearTimeout(resizeTimer);
+  resizeTimer=setTimeout(fit, 120);
+});
+document.addEventListener('visibilitychange', function(){
+  hiddenTab=document.hidden;
+  fpsLast=performance.now();
+  fpsFrames=0;
+});
+try{
+  window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', function(e){
+    reduced=e.matches;
+  });
+}catch(e){}
+
+fit();
+selectMat(SAND);
+setBrush(6);
+setGravity(75);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

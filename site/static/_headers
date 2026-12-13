@@ -13,3 +13,7 @@
   X-Robots-Tag: noindex
 /ru/tags/
   X-Robots-Tag: noindex
+
+# Raw reasoning-sweep results are linked from one article, not standalone pages.
+/reasoning-sweep/*
+  X-Robots-Tag: noindex

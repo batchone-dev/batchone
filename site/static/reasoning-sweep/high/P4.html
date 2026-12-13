@@ -1,0 +1,967 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>Orbital Garden</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: #060614;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-user-select: none; user-select: none;
+  }
+  #view {
+    position: fixed; inset: 0; display: block;
+    width: 100%; height: 100%;
+    touch-action: none; cursor: grab;
+  }
+  #view.dragging { cursor: grabbing; }
+  #ui {
+    position: fixed; top: 14px; left: 14px; z-index: 10;
+    padding: 12px 14px 11px;
+    color: #c8cde8;
+    background: rgba(12, 12, 32, 0.55);
+    border: 1px solid rgba(150, 160, 230, 0.16);
+    border-radius: 12px;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    max-width: 300px;
+  }
+  #title {
+    font-size: 13px; letter-spacing: 0.24em; font-weight: 600;
+    color: #e8e2d4;
+  }
+  #sub {
+    font-size: 10.5px; letter-spacing: 0.06em;
+    color: rgba(170, 178, 215, 0.65);
+    margin: 3px 0 10px;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; align-items: center; }
+  .rowlabel {
+    font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: rgba(170, 178, 215, 0.55); margin-right: 3px; min-width: 34px;
+  }
+  button {
+    font: inherit; font-size: 11px; line-height: 1;
+    color: #c8cde8;
+    background: rgba(150, 160, 230, 0.08);
+    border: 1px solid rgba(150, 160, 230, 0.22);
+    border-radius: 7px;
+    padding: 5px 8px;
+    cursor: pointer;
+  }
+  button:hover { background: rgba(150, 160, 230, 0.16); }
+  button.on, button.active {
+    background: rgba(255, 179, 71, 0.16);
+    border-color: rgba(255, 179, 71, 0.55);
+    color: #ffd9a0;
+  }
+  kbd {
+    font-family: inherit; font-size: 9px; opacity: 0.55;
+    border: 1px solid rgba(200, 205, 232, 0.3); border-radius: 3px;
+    padding: 0 3px; margin-left: 4px;
+  }
+  #focusInfo {
+    font-size: 10.5px; color: rgba(255, 217, 160, 0.85);
+    margin-top: 8px; min-height: 13px; letter-spacing: 0.04em;
+  }
+  #hint {
+    position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+    z-index: 10; pointer-events: none;
+    font-size: 11px; letter-spacing: 0.03em;
+    color: rgba(170, 178, 215, 0.55);
+    text-align: center; white-space: nowrap;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+  }
+  #toast {
+    position: fixed; bottom: 44px; left: 50%; transform: translateX(-50%);
+    z-index: 11; pointer-events: none;
+    font-size: 11.5px; letter-spacing: 0.05em;
+    color: #ffd9a0;
+    background: rgba(12, 12, 32, 0.7);
+    border: 1px solid rgba(255, 179, 71, 0.3);
+    border-radius: 8px; padding: 6px 12px;
+    opacity: 0; transition: opacity 0.35s ease;
+  }
+  #toast.show { opacity: 1; }
+  body.nogui #ui, body.nogui #hint { display: none; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="ui">
+  <div id="title">ORBITAL GARDEN</div>
+  <div id="sub">a seeded gravitational miniature &mdash; seed 20261212</div>
+  <div class="row" id="speedRow">
+    <span class="rowlabel">time</span>
+    <button class="spd" data-s="0" title="pause (Space)">0&times;</button>
+    <button class="spd" data-s="0.5" title="half speed">&frac12;&times;</button>
+    <button class="spd" data-s="1" title="normal speed">1&times;</button>
+    <button class="spd" data-s="2" title="double speed">2&times;</button>
+    <button class="spd" data-s="4" title="quadruple speed">4&times;</button>
+    <button class="spd" data-s="8" title="octuple speed">8&times;</button>
+  </div>
+  <div class="row">
+    <span class="rowlabel">view</span>
+    <button id="btnLabels" class="tog on">labels<kbd>L</kbd></button>
+    <button id="btnTrails" class="tog on">trails<kbd>T</kbd></button>
+    <button id="btnReset">reset<kbd>R</kbd></button>
+  </div>
+  <div id="focusInfo">focus: &mdash;</div>
+</div>
+
+<div id="hint">drag pan &middot; wheel zoom &middot; click a body to focus &middot; click empty space to add mass &middot; Space pause &middot; F next &middot; Esc release &middot; 0 recenter</div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+(() => {
+  // ------------------------------------------------------------------ utils
+  const TAU = Math.PI * 2;
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function hexRGB(h) {
+    const n = parseInt(h.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function mixTo(hex, to, p) {
+    const [r, g, b] = hexRGB(hex);
+    return 'rgb(' + Math.round(r + (to - r) * p) + ',' +
+                    Math.round(g + (to - g) * p) + ',' +
+                    Math.round(b + (to - b) * p) + ')';
+  }
+
+  // -------------------------------------------------------------- constants
+  const SEED = 20261212;
+  const G = 1;
+  const STAR_MASS = 80000;
+  const DT = 1 / 120;          // fixed simulation step (s)
+  const EPS2 = 9;              // gravitational softening^2
+  const MAX_STEPS = 24;        // substep cap per frame (covers 8x at 60fps)
+  const MAX_BODIES = 260;
+  const MAX_PARTICLES = 700;
+  const SPEEDS = [0, 0.5, 1, 2, 4, 8];
+
+  const PLANET_NAMES = ['Khiva', 'Oryn', 'Sable', 'Tene', 'Vur'];
+  const PLANET_COLORS = ['#8b95b8', '#b39090', '#96a58d', '#b5a988', '#8fb0aa'];
+  const MOON_SUFFIX = [' i', ' ii', ' iii'];
+  const AST_COLORS = ['#9a938a', '#8a8f9a', '#a09a8a'];
+
+  const TRAIL_CAP = { star: 0, planet: 1500, moon: 900, comet: 2200, asteroid: 240, added: 1500 };
+  const TRAIL_CHUNKS = { star: 0, planet: 12, moon: 8, comet: 14, asteroid: 4, added: 12 };
+  const TRAIL_ALPHA = { star: 0, planet: 0.5, moon: 0.42, comet: 0.65, asteroid: 0.3, added: 0.5 };
+  const TRAIL_LW = { star: 0, planet: 1.2, moon: 1.0, comet: 1.7, asteroid: 0.9, added: 1.2 };
+  const MIN_PX = { star: 15, planet: 1.6, moon: 1.1, comet: 1.4, asteroid: 0.8, added: 1.6 };
+
+  // ------------------------------------------------------------------ state
+  let bodies = [];
+  let particles = [];
+  let nextId = 1;
+  let rng = Math.random;
+  let simTime = 0;
+  let cometTimer = 0;
+  let wandererCount = 0;
+  let seedCount = 0;
+
+  const cam = { x: 0, y: 0, zoom: 0.8, zoomTarget: 0.8 };
+  let focusId = -1;
+
+  const reduced = !!(window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const state = {
+    timeScale: reduced ? 0 : 1,
+    lastSpeed: 1,
+    labels: true,
+    trails: true
+  };
+
+  // ---------------------------------------------------------------- canvases
+  const canvas = document.getElementById('view');
+  const ctx = canvas.getContext('2d');
+  let W = 0, H = 0, DPR = 1, devW = 0, devH = 0;
+
+  const scene = document.createElement('canvas');
+  const sctx = scene.getContext('2d');
+  const frame = document.createElement('canvas');
+  const fctx = frame.getContext('2d');
+  const b1 = document.createElement('canvas'); const b1c = b1.getContext('2d');
+  const b2 = document.createElement('canvas'); const b2c = b2.getContext('2d');
+  const b3 = document.createElement('canvas'); const b3c = b3.getContext('2d');
+  const chR = document.createElement('canvas'); const chRc = chR.getContext('2d');
+  const chG = document.createElement('canvas'); const chGc = chG.getContext('2d');
+  const chB = document.createElement('canvas'); const chBc = chB.getContext('2d');
+  let starfield = null;
+  let vignette = null;
+
+  function halfSize(div) {
+    return [Math.max(1, Math.ceil(devW / div)), Math.max(1, Math.ceil(devH / div))];
+  }
+
+  function makeStarfield() {
+    const sc = document.createElement('canvas');
+    sc.width = devW; sc.height = devH;
+    const g = sc.getContext('2d');
+    const r2 = mulberry32(SEED ^ 0x9e3779b9);
+    // faint nebulae
+    for (let i = 0; i < 6; i++) {
+      const x = r2() * devW, y = r2() * devH;
+      const rad = (140 + 320 * r2()) * DPR;
+      const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+      const tint = r2() < 0.5 ? '96,78,168' : '58,84,150';
+      gr.addColorStop(0, 'rgba(' + tint + ',' + (0.035 + 0.03 * r2()).toFixed(3) + ')');
+      gr.addColorStop(1, 'rgba(' + tint + ',0)');
+      g.fillStyle = gr;
+      g.beginPath(); g.arc(x, y, rad, 0, TAU); g.fill();
+    }
+    // stars
+    const n = Math.round(devW * devH / (9000 * DPR));
+    for (let i = 0; i < n; i++) {
+      const x = r2() * devW, y = r2() * devH;
+      const s = (0.4 + 1.1 * r2() * r2()) * DPR;
+      const a = 0.1 + 0.55 * r2();
+      const warm = r2() < 0.12;
+      g.fillStyle = warm ? 'rgba(255,217,168,' + a.toFixed(3) + ')'
+                         : 'rgba(205,211,255,' + a.toFixed(3) + ')';
+      g.beginPath(); g.arc(x, y, s, 0, TAU); g.fill();
+    }
+    starfield = sc;
+  }
+
+  function makeVignette() {
+    const vc = document.createElement('canvas');
+    vc.width = devW; vc.height = devH;
+    const g = vc.getContext('2d');
+    const gr = g.createRadialGradient(
+      devW / 2, devH / 2, Math.min(devW, devH) * 0.32,
+      devW / 2, devH / 2, Math.max(devW, devH) * 0.72);
+    gr.addColorStop(0, 'rgba(3,3,14,0)');
+    gr.addColorStop(1, 'rgba(3,3,14,0.55)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, devW, devH);
+    vignette = vc;
+  }
+
+  function resize() {
+    W = Math.max(1, window.innerWidth);
+    H = Math.max(1, window.innerHeight);
+    DPR = clamp(window.devicePixelRatio || 1, 1, 2);
+    devW = Math.max(1, Math.round(W * DPR));
+    devH = Math.max(1, Math.round(H * DPR));
+    for (const c of [canvas, scene, frame]) { c.width = devW; c.height = devH; }
+    let w, h;
+    [w, h] = halfSize(2); b1.width = w; b1.height = h;
+    [w, h] = halfSize(4); b2.width = w; b2.height = h;
+    [w, h] = halfSize(8); b3.width = w; b3.height = h;
+    [w, h] = halfSize(2); chR.width = w; chR.height = h;
+    chG.width = w; chG.height = h; chB.width = w; chB.height = h;
+    makeStarfield();
+    makeVignette();
+  }
+  window.addEventListener('resize', resize);
+
+  // ------------------------------------------------------------ trail buffer
+  function makeTrail(cap) {
+    return { cap, n: 0, head: 0, buf: new Float32Array(cap * 2) };
+  }
+  function trailPush(b) {
+    const t = b.trail;
+    t.buf[t.head * 2] = b.x;
+    t.buf[t.head * 2 + 1] = b.y;
+    t.head = (t.head + 1) % t.cap;
+    if (t.n < t.cap) t.n++;
+  }
+
+  // ------------------------------------------------------------- world build
+  function mkBody(kind, name, x, y, vx, vy, m, r, color) {
+    const [rr, gg, bb] = hexRGB(color);
+    const rgbStr = rr + ',' + gg + ',' + bb;
+    const C = TRAIL_CHUNKS[kind];
+    const cols = [];
+    for (let ci = 0; ci < C; ci++) {
+      const a = TRAIL_ALPHA[kind] * Math.pow((ci + 1) / C, 1.7);
+      cols.push('rgba(' + rgbStr + ',' + a.toFixed(3) + ')');
+    }
+    return {
+      id: nextId++, kind, name, x, y, vx, vy, ax: 0, ay: 0, m, r, color,
+      cLight: mixTo(color, 255, 0.5),
+      cDark: mixTo(color, 8, 0.6),
+      atmoRGB: rgbStr,
+      trail: makeTrail(TRAIL_CAP[kind]),
+      trailChunks: C,
+      trailCols: cols,
+      trailLW: TRAIL_LW[kind],
+      atmo: false,
+      orbitR: 0
+    };
+  }
+
+  function buildWorld() {
+    bodies.length = 0;
+    particles.length = 0;
+    nextId = 1;
+    simTime = 0;
+    wandererCount = 0;
+    seedCount = 0;
+    rng = mulberry32(SEED);
+    cometTimer = 10 + rng() * 15;
+
+    const star = mkBody('star', 'Ember', 0, 0, 0, 0, STAR_MASS, 15, '#ffcf7d');
+    bodies.push(star);
+
+    const planets = [];
+    const r0 = 115;
+    for (let i = 0; i < 5; i++) {
+      const rad = r0 * Math.pow(1.42, i) * (0.95 + 0.1 * rng());
+      const a = rng() * TAU;
+      const x = Math.cos(a) * rad, y = Math.sin(a) * rad;
+      const pr = 4.5 + 5.5 * Math.pow(rng(), 1.25);
+      const m = Math.pow(pr, 3) * 3.0;
+      const vc = Math.sqrt(G * STAR_MASS / rad) * (0.97 + 0.05 * rng());
+      const b = mkBody('planet', PLANET_NAMES[i], x, y,
+        -Math.sin(a) * vc, Math.cos(a) * vc, m, pr, PLANET_COLORS[i]);
+      b.orbitR = rad;
+      b.atmo = rng() < 0.6;
+      bodies.push(b);
+      planets.push(b);
+
+      if (i >= 1 && rng() < 0.62) {
+        const nm = rng() < 0.3 ? 2 : 1;
+        for (let k = 0; k < nm; k++) {
+          const hill = rad * Math.cbrt(m / (3 * STAR_MASS));
+          let d = pr + 4 + rng() * 9 + k * 7;
+          d = clamp(d, pr + 3, hill * 0.45);
+          const ma = rng() * TAU;
+          const mr = 1.3 + 1.5 * rng();
+          const mm = mr * mr * mr * 0.9;
+          const vm = Math.sqrt(G * m / d) * (0.96 + 0.08 * rng());
+          const mb = mkBody('moon', PLANET_NAMES[i] + MOON_SUFFIX[k],
+            x + Math.cos(ma) * d, y + Math.sin(ma) * d,
+            b.vx - Math.sin(ma) * vm, b.vy + Math.cos(ma) * vm,
+            mm, mr, '#9a9aa6');
+          bodies.push(mb);
+        }
+      }
+    }
+
+    // cancel net momentum so the system stays coherent around its barycentre
+    let pxx = 0, pyy = 0;
+    for (const b of bodies) { pxx += b.m * b.vx; pyy += b.m * b.vy; }
+    star.vx = -pxx / STAR_MASS;
+    star.vy = -pyy / STAR_MASS;
+
+    // asteroid belt between the 2nd and 3rd planets
+    const rIn = planets[1].orbitR * 1.13;
+    const rOut = planets[2].orbitR * 0.88;
+    for (let i = 0; i < 110; i++) {
+      const rad = rIn + (rOut - rIn) * rng() + (rng() - 0.5) * 6;
+      const a = rng() * TAU;
+      const pr = 0.6 + 0.9 * rng();
+      const m = pr * pr * pr * 0.3;
+      const vc = Math.sqrt(G * STAR_MASS / rad) * (0.95 + 0.1 * rng());
+      bodies.push(mkBody('asteroid', '',
+        Math.cos(a) * rad, Math.sin(a) * rad,
+        -Math.sin(a) * vc, Math.cos(a) * vc, m, pr,
+        AST_COLORS[(rng() * AST_COLORS.length) | 0]));
+    }
+
+    // sparse far debris ring, for a sense of outer scale
+    for (let i = 0; i < 36; i++) {
+      const rad = 520 + 90 * rng();
+      const a = rng() * TAU;
+      const pr = 0.5 + 0.7 * rng();
+      const m = pr * pr * pr * 0.3;
+      const vc = Math.sqrt(G * STAR_MASS / rad) * (0.95 + 0.1 * rng());
+      bodies.push(mkBody('asteroid', '',
+        Math.cos(a) * rad, Math.sin(a) * rad,
+        -Math.sin(a) * vc, Math.cos(a) * vc, m, pr,
+        AST_COLORS[(rng() * AST_COLORS.length) | 0]));
+    }
+  }
+
+  function byId(id) {
+    for (const b of bodies) if (b.id === id) return b;
+    return null;
+  }
+  function countKind(k) {
+    let n = 0;
+    for (const b of bodies) if (b.kind === k) n++;
+    return n;
+  }
+
+  // ---------------------------------------------------------------- physics
+  function step(dt) {
+    const n = bodies.length;
+    for (let i = 0; i < n; i++) { bodies[i].ax = 0; bodies[i].ay = 0; }
+    for (let i = 0; i < n; i++) {
+      const bi = bodies[i];
+      for (let j = i + 1; j < n; j++) {
+        const bj = bodies[j];
+        const dx = bj.x - bi.x, dy = bj.y - bi.y;
+        const r2 = dx * dx + dy * dy + EPS2;
+        const inv = 1 / Math.sqrt(r2);
+        const f = G * inv * inv * inv;
+        bi.ax += f * bj.m * dx; bi.ay += f * bj.m * dy;
+        bj.ax -= f * bi.m * dx; bj.ay -= f * bi.m * dy;
+      }
+    }
+    for (const b of bodies) {
+      b.vx += b.ax * dt; b.vy += b.ay * dt;   // semi-implicit Euler
+      b.x += b.vx * dt;  b.y += b.vy * dt;
+      if (b.trail.cap) trailPush(b);
+    }
+    simTime += dt;
+
+    // occasional comets
+    cometTimer -= dt;
+    if (cometTimer <= 0) {
+      cometTimer = 16 + rng() * 22;
+      if (countKind('comet') < 2) spawnComet();
+    }
+    updateParticles(dt);
+  }
+
+  function spawnComet() {
+    wandererCount++;
+    const rad = 500 + 140 * rng();
+    const a = rng() * TAU;
+    const x = Math.cos(a) * rad, y = Math.sin(a) * rad;
+    const vc = Math.sqrt(G * STAR_MASS / rad);
+    const tilt = 0.25 + 0.35 * rng();          // dive inward
+    const tx = -Math.sin(a), ty = Math.cos(a); // tangential
+    const nx = -Math.cos(a), ny = -Math.sin(a);// radially inward
+    const v = vc * (0.72 + 0.2 * rng());
+    const b = mkBody('comet', 'Wanderer ' + wandererCount, x, y,
+      v * (tx * Math.cos(tilt) + nx * Math.sin(tilt)),
+      v * (ty * Math.cos(tilt) + ny * Math.sin(tilt)),
+      0.6, 1.7, '#cfe4ff');
+    bodies.push(b);
+    toast('a wanderer enters the garden');
+  }
+
+  function updateParticles(dt) {
+    const star = bodies[0];
+    for (const b of bodies) {
+      if (b.kind !== 'comet') continue;
+      const dx = b.x - star.x, dy = b.y - star.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 400 && particles.length < MAX_PARTICLES) {
+        const p = (1 - d / 400) * 0.55;
+        if (rng() < p) {
+          const s = 10 + 16 * rng();
+          particles.push({
+            x: b.x, y: b.y,
+            vx: b.vx * 0.3 + dx / d * s + (rng() - 0.5) * 4,
+            vy: b.vy * 0.3 + dy / d * s + (rng() - 0.5) * 4,
+            life: 0, max: 1.6 + 2.2 * rng(),
+            size: 0.7 + 1.5 * rng()
+          });
+        }
+      }
+    }
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life += dt;
+      if (p.life >= p.max) {
+        particles[i] = particles[particles.length - 1];
+        particles.pop();
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+  }
+
+  // ------------------------------------------------------------ camera/input
+  function screenToWorld(sx, sy) {
+    return { x: cam.x + (sx - W / 2) / cam.zoom, y: cam.y + (sy - H / 2) / cam.zoom };
+  }
+  function fitZoom() {
+    return clamp(Math.min(W, H) / 1350, 0.3, 1.4);
+  }
+
+  function hitTest(sx, sy) {
+    for (let i = bodies.length - 1; i >= 0; i--) {
+      const b = bodies[i];
+      const bx = (b.x - cam.x) * cam.zoom + W / 2;
+      const by = (b.y - cam.y) * cam.zoom + H / 2;
+      const R = Math.max(b.r * cam.zoom + 3, 10);
+      const dx = sx - bx, dy = sy - by;
+      if (dx * dx + dy * dy <= R * R) return b;
+    }
+    return null;
+  }
+
+  function setFocus(id) {
+    focusId = id;
+    const b = byId(id);
+    if (!b) return;
+    const minZ = { star: 0.9, planet: 1.7, moon: 3.4, comet: 1.1, added: 2.4 }[b.kind] || 1.5;
+    cam.zoomTarget = Math.max(cam.zoom, minZ);
+    if (reduced) cam.zoom = cam.zoomTarget;
+    focusInfo.textContent = 'focus: ' + b.name;
+  }
+  function clearFocus() {
+    focusId = -1;
+    focusInfo.textContent = 'focus: —';
+  }
+
+  function addMass(x, y) {
+    if (bodies.length >= MAX_BODIES) {
+      toast('the garden is full — press R to regrow it');
+      return;
+    }
+    // orbit the dominant local mass, prograde like the rest of the system
+    let dom = null, domV = 0;
+    for (const b of bodies) {
+      const dx = x - b.x, dy = y - b.y;
+      const v = b.m / (dx * dx + dy * dy + 1);
+      if (v > domV) { domV = v; dom = b; }
+    }
+    const rx = x - dom.x, ry = y - dom.y;
+    const d = Math.hypot(rx, ry) || 1;
+    const vc = Math.sqrt(G * dom.m / d);
+    seedCount++;
+    bodies.push(mkBody('added', 'Seed ' + seedCount, x, y,
+      dom.vx - ry / d * vc, dom.vy + rx / d * vc,
+      45, 2.1, '#c9b8e8'));
+  }
+
+  const pointers = new Map();
+  let drag = null;
+
+  canvas.addEventListener('pointerdown', e => {
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, true);
+    drag = { id: e.pointerId, lx: e.clientX, ly: e.clientY, moved: 0 };
+    canvas.classList.add('dragging');
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!drag || drag.id !== e.pointerId) return;
+    const dx = e.clientX - drag.lx, dy = e.clientY - drag.ly;
+    drag.lx = e.clientX; drag.ly = e.clientY;
+    drag.moved += Math.abs(dx) + Math.abs(dy);
+    if (drag.moved > 4 && focusId >= 0) clearFocus();
+    cam.x -= dx / cam.zoom;
+    cam.y -= dy / cam.zoom;
+  });
+  function endPointer(e) {
+    pointers.delete(e.pointerId);
+    if (drag && drag.id === e.pointerId) {
+      canvas.classList.remove('dragging');
+      if (drag.moved < 6) {
+        const hit = hitTest(e.clientX, e.clientY);
+        if (hit) setFocus(hit.id);
+        else {
+          const w = screenToWorld(e.clientX, e.clientY);
+          addMass(w.x, w.y);
+        }
+      }
+      drag = null;
+    }
+  }
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', e => {
+    pointers.delete(e.pointerId);
+    if (drag && drag.id === e.pointerId) { canvas.classList.remove('dragging'); drag = null; }
+  });
+
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    const factor = Math.exp(-e.deltaY * 0.0012);
+    const before = screenToWorld(e.clientX, e.clientY);
+    cam.zoom = clamp(cam.zoom * factor, 0.18, 9);
+    cam.zoomTarget = cam.zoom;
+    cam.x = before.x - (e.clientX - W / 2) / cam.zoom;
+    cam.y = before.y - (e.clientY - H / 2) / cam.zoom;
+  }, { passive: false });
+
+  // ------------------------------------------------------------------- UI
+  const focusInfo = document.getElementById('focusInfo');
+  const toastEl = document.getElementById('toast');
+  let toastTimer = 0;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+  }
+
+  const spdBtns = Array.from(document.querySelectorAll('#speedRow .spd'));
+  function setSpeed(s) {
+    state.timeScale = s;
+    if (s > 0) state.lastSpeed = s;
+    for (const btn of spdBtns)
+      btn.classList.toggle('active', parseFloat(btn.dataset.s) === s);
+  }
+  for (const btn of spdBtns)
+    btn.addEventListener('click', () => setSpeed(parseFloat(btn.dataset.s)));
+
+  const btnLabels = document.getElementById('btnLabels');
+  const btnTrails = document.getElementById('btnTrails');
+  btnLabels.addEventListener('click', () => toggleLabels());
+  btnTrails.addEventListener('click', () => toggleTrails());
+  function toggleLabels() {
+    state.labels = !state.labels;
+    btnLabels.classList.toggle('on', state.labels);
+  }
+  function toggleTrails() {
+    state.trails = !state.trails;
+    btnTrails.classList.toggle('on', state.trails);
+  }
+  document.getElementById('btnReset').addEventListener('click', () => resetGarden());
+
+  function resetGarden() {
+    buildWorld();
+    focusId = -1;
+    focusInfo.textContent = 'focus: —';
+    cam.x = 0; cam.y = 0;
+    cam.zoom = cam.zoomTarget = fitZoom();
+    accum = 0;
+    toast('garden regrown from seed ' + SEED);
+  }
+
+  function cycleFocus() {
+    const list = bodies.filter(b => b.kind !== 'asteroid');
+    if (!list.length) return;
+    let idx = list.findIndex(b => b.id === focusId);
+    idx = (idx + 1) % list.length;
+    setFocus(list[idx].id);
+  }
+
+  window.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key;
+    if (k === ' ') {
+      e.preventDefault();
+      setSpeed(state.timeScale > 0 ? 0 : (state.lastSpeed || 1));
+    } else if (k === '+' || k === '=') {
+      e.preventDefault();
+      const i = SPEEDS.indexOf(state.timeScale);
+      setSpeed(SPEEDS[clamp((i < 0 ? 2 : i) + 1, 0, SPEEDS.length - 1)]);
+    } else if (k === '-' || k === '_') {
+      e.preventDefault();
+      const i = SPEEDS.indexOf(state.timeScale);
+      setSpeed(SPEEDS[clamp((i < 0 ? 2 : i) - 1, 0, SPEEDS.length - 1)]);
+    } else if (k === 'l' || k === 'L') toggleLabels();
+    else if (k === 't' || k === 'T') toggleTrails();
+    else if (k === 'r' || k === 'R') resetGarden();
+    else if (k === 'f' || k === 'F') cycleFocus();
+    else if (k === 'Escape') clearFocus();
+    else if (k === '0') { cam.x = 0; cam.y = 0; cam.zoom = cam.zoomTarget = fitZoom(); clearFocus(); }
+    else if (k === 'h' || k === 'H') document.body.classList.toggle('nogui');
+  });
+
+  // --------------------------------------------------------------- rendering
+  function dominantOf(b) {
+    let dom = null, domV = 0;
+    for (const o of bodies) {
+      if (o === b) continue;
+      const dx = b.x - o.x, dy = b.y - o.y;
+      const v = o.m / (dx * dx + dy * dy + 1);
+      if (v > domV) { domV = v; dom = o; }
+    }
+    return dom;
+  }
+
+  function drawOrbits() {
+    sctx.lineWidth = 1 / cam.zoom;
+    for (const b of bodies) {
+      if (b.kind === 'star' || b.kind === 'asteroid') continue;
+      const p = dominantOf(b);
+      if (!p) continue;
+      const rx = b.x - p.x, ry = b.y - p.y;
+      const rvx = b.vx - p.vx, rvy = b.vy - p.vy;
+      const r = Math.hypot(rx, ry);
+      const mu = G * (p.m + b.m);
+      const v2 = rvx * rvx + rvy * rvy;
+      const eps = v2 / 2 - mu / r;
+      if (eps >= -1e-9) continue;                 // unbound: no ellipse
+      const a = -mu / (2 * eps);
+      if (a * cam.zoom > 6000) continue;          // absurdly large
+      const h = rx * rvy - ry * rvx;
+      const e2 = 1 + 2 * eps * h * h / (mu * mu);
+      if (e2 <= 0) continue;
+      const e = Math.sqrt(e2);
+      if (e >= 0.97) continue;
+      const ex = ((v2 - mu / r) * rx - (rx * rvx + ry * rvy) * rvx) / mu;
+      const ey = ((v2 - mu / r) * ry - (rx * rvx + ry * rvy) * rvy) / mu;
+      const angle = Math.atan2(ey, ex);
+      const bs = a * Math.sqrt(1 - e * e);
+      const cx = p.x - a * e * Math.cos(angle);
+      const cy = p.y - a * e * Math.sin(angle);
+      const focused = b.id === focusId;
+      sctx.strokeStyle = focused ? 'rgba(195,205,255,0.4)' : 'rgba(150,160,225,0.13)';
+      sctx.lineWidth = (focused ? 1.5 : 1) / cam.zoom;
+      sctx.beginPath();
+      sctx.ellipse(cx, cy, a, bs, angle, 0, TAU);
+      sctx.stroke();
+    }
+  }
+
+  function drawTrails() {
+    sctx.lineJoin = 'round';
+    sctx.lineCap = 'round';
+    for (const b of bodies) {
+      const t = b.trail;
+      if (!t.cap || t.n < 2) continue;
+      const C = b.trailChunks;
+      for (let ci = 0; ci < C; ci++) {
+        const from = Math.floor(ci * t.n / C);
+        const to = Math.floor((ci + 1) * t.n / C);
+        if (to - from < 1) continue;
+        sctx.strokeStyle = b.trailCols[ci];
+        sctx.lineWidth = b.trailLW / cam.zoom;
+        sctx.beginPath();
+        for (let k = from; k <= to; k++) {
+          const idx = (t.head - t.n + k + t.cap * 2) % t.cap;
+          const x = t.buf[idx * 2], y = t.buf[idx * 2 + 1];
+          if (k === from) sctx.moveTo(x, y);
+          else sctx.lineTo(x, y);
+        }
+        sctx.stroke();
+      }
+    }
+  }
+
+  function drawParticles() {
+    sctx.globalCompositeOperation = 'lighter';
+    for (const p of particles) {
+      const f = 1 - p.life / p.max;
+      const a = f * 0.45;
+      const s = p.size * (0.6 + 0.7 * f);
+      sctx.fillStyle = 'rgba(160,205,255,' + a.toFixed(3) + ')';
+      sctx.beginPath();
+      sctx.arc(p.x, p.y, s, 0, TAU);
+      sctx.fill();
+    }
+    sctx.globalCompositeOperation = 'source-over';
+  }
+
+  function drawBody(b) {
+    const z = cam.zoom;
+    const R = Math.max(b.r, MIN_PX[b.kind] / z);
+    if (b.kind === 'star') {
+      const pulse = reduced ? 1 : 1 + 0.025 * Math.sin(simTime * 1.6);
+      const rr = R * pulse;
+      const gr = sctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, rr * 6.5);
+      gr.addColorStop(0, 'rgba(255,244,214,0.9)');
+      gr.addColorStop(0.18, 'rgba(255,205,120,0.55)');
+      gr.addColorStop(0.45, 'rgba(255,150,60,0.16)');
+      gr.addColorStop(1, 'rgba(255,140,50,0)');
+      sctx.fillStyle = gr;
+      sctx.beginPath(); sctx.arc(b.x, b.y, rr * 6.5, 0, TAU); sctx.fill();
+      sctx.fillStyle = '#fff6e2';
+      sctx.beginPath(); sctx.arc(b.x, b.y, rr, 0, TAU); sctx.fill();
+      return;
+    }
+    if (b.kind === 'asteroid') {
+      sctx.fillStyle = b.color;
+      sctx.beginPath(); sctx.arc(b.x, b.y, R, 0, TAU); sctx.fill();
+      return;
+    }
+    if (b.kind === 'comet') {
+      sctx.globalCompositeOperation = 'lighter';
+      const gr = sctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, R * 5);
+      gr.addColorStop(0, 'rgba(210,235,255,0.5)');
+      gr.addColorStop(1, 'rgba(160,205,255,0)');
+      sctx.fillStyle = gr;
+      sctx.beginPath(); sctx.arc(b.x, b.y, R * 5, 0, TAU); sctx.fill();
+      sctx.globalCompositeOperation = 'source-over';
+      sctx.fillStyle = '#eaf4ff';
+      sctx.beginPath(); sctx.arc(b.x, b.y, R, 0, TAU); sctx.fill();
+      return;
+    }
+    // planet / moon / added: shaded sphere lit by the star
+    const star = bodies[0];
+    let lx = star.x - b.x, ly = star.y - b.y;
+    const ld = Math.hypot(lx, ly) || 1;
+    lx /= ld; ly /= ld;
+    if (b.atmo) {
+      const ga = sctx.createRadialGradient(b.x, b.y, R * 0.9, b.x, b.y, R * 1.35);
+      ga.addColorStop(0, 'rgba(' + b.atmoRGB + ',0)');
+      ga.addColorStop(0.5, 'rgba(' + b.atmoRGB + ',0.13)');
+      ga.addColorStop(1, 'rgba(' + b.atmoRGB + ',0)');
+      sctx.fillStyle = ga;
+      sctx.beginPath(); sctx.arc(b.x, b.y, R * 1.35, 0, TAU); sctx.fill();
+    }
+    const gr = sctx.createRadialGradient(
+      b.x + lx * R * 0.5, b.y + ly * R * 0.5, R * 0.15,
+      b.x, b.y, R);
+    gr.addColorStop(0, b.cLight);
+    gr.addColorStop(0.55, b.color);
+    gr.addColorStop(1, b.cDark);
+    sctx.fillStyle = gr;
+    sctx.beginPath(); sctx.arc(b.x, b.y, R, 0, TAU); sctx.fill();
+  }
+
+  function drawLabels() {
+    sctx.font = '11px system-ui, -apple-system, "Segoe UI", sans-serif';
+    sctx.textBaseline = 'alphabetic';
+    for (const b of bodies) {
+      if (b.kind === 'asteroid' || !b.name) continue;
+      const sx = (b.x - cam.x) * cam.zoom + W / 2;
+      const sy = (b.y - cam.y) * cam.zoom + H / 2;
+      if (sx < -60 || sx > W + 60 || sy < -60 || sy > H + 60) continue;
+      const R = Math.max(b.r * cam.zoom, 2);
+      const a = b.id === focusId ? 0.95 : 0.6;
+      sctx.fillStyle = 'rgba(205,212,240,' + a + ')';
+      sctx.fillText(b.name, sx + R + 7, sy - R - 5);
+    }
+  }
+
+  function downscale(dst, src) {
+    dst.globalCompositeOperation = 'source-over';
+    dst.globalAlpha = 1;
+    dst.drawImage(src, 0, 0, dst.canvas.width, dst.canvas.height);
+  }
+  function isolate(ic, color) {
+    const w = ic.canvas.width, h = ic.canvas.height;
+    ic.globalCompositeOperation = 'source-over';
+    ic.globalAlpha = 1;
+    ic.clearRect(0, 0, w, h);
+    ic.drawImage(frame, 0, 0, w, h);
+    ic.globalCompositeOperation = 'multiply';
+    ic.fillStyle = color;
+    ic.fillRect(0, 0, w, h);
+  }
+
+  function render() {
+    // --- scene pass (screen space background + world space bodies)
+    sctx.setTransform(1, 0, 0, 1, 0, 0);
+    sctx.globalCompositeOperation = 'source-over';
+    sctx.globalAlpha = 1;
+    const bg = sctx.createRadialGradient(
+      devW / 2, devH / 2, 0, devW / 2, devH / 2, Math.max(devW, devH) * 0.72);
+    bg.addColorStop(0, '#12122e');
+    bg.addColorStop(0.6, '#0b0b22');
+    bg.addColorStop(1, '#060614');
+    sctx.fillStyle = bg;
+    sctx.fillRect(0, 0, devW, devH);
+
+    if (starfield) {
+      const sw = starfield.width, sh = starfield.height;
+      const ox = ((-cam.x * 0.03 * cam.zoom) % sw + sw) % sw;
+      const oy = ((-cam.y * 0.03 * cam.zoom) % sh + sh) % sh;
+      for (let i = -1; i <= 0; i++)
+        for (let j = -1; j <= 0; j++)
+          sctx.drawImage(starfield, ox + i * sw, oy + j * sh);
+    }
+
+    const z = cam.zoom * DPR;
+    sctx.setTransform(z, 0, 0, z,
+      (W / 2 - cam.x * cam.zoom) * DPR,
+      (H / 2 - cam.y * cam.zoom) * DPR);
+
+    drawOrbits();
+    if (state.trails) drawTrails();
+    drawParticles();
+    for (const b of bodies) drawBody(b);
+
+    sctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (state.labels) drawLabels();
+
+    // --- bloom: three downsample ping-pong levels, additively composited
+    downscale(b1c, scene);
+    downscale(b2c, b1);
+    downscale(b3c, b2);
+    fctx.setTransform(1, 0, 0, 1, 0, 0);
+    fctx.globalCompositeOperation = 'source-over';
+    fctx.globalAlpha = 1;
+    fctx.drawImage(scene, 0, 0);
+    fctx.globalCompositeOperation = 'lighter';
+    fctx.globalAlpha = 0.5;  fctx.drawImage(b3, 0, 0, devW, devH);
+    fctx.globalAlpha = 0.3;  fctx.drawImage(b2, 0, 0, devW, devH);
+    fctx.globalAlpha = 0.18; fctx.drawImage(b1, 0, 0, devW, devH);
+    fctx.globalAlpha = 1;
+    fctx.globalCompositeOperation = 'source-over';
+    fctx.drawImage(vignette, 0, 0);
+
+    // --- subtle chromatic aberration on the final blit
+    isolate(chRc, '#ff0000');
+    isolate(chGc, '#00ff00');
+    isolate(chBc, '#0000ff');
+    const dx = DPR * (1 + 0.2 * Math.min(cam.zoom, 4));
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'copy';
+    ctx.drawImage(chG, 0, 0, devW, devH);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(chB, -dx, -dx * 0.6, devW, devH);
+    ctx.drawImage(chR, dx, dx * 0.6, devW, devH);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // --------------------------------------------------------------- main loop
+  let rafId = 0, lastTs = 0, accum = 0;
+
+  function loop(ts) {
+    rafId = requestAnimationFrame(loop);
+    if (!lastTs) lastTs = ts;
+    let rdt = (ts - lastTs) / 1000;
+    lastTs = ts;
+    rdt = Math.min(rdt, 0.05);
+
+    if (state.timeScale > 0) {
+      accum += rdt * state.timeScale;
+      let steps = 0;
+      while (accum >= DT && steps < MAX_STEPS) { step(DT); accum -= DT; steps++; }
+      if (steps >= MAX_STEPS) accum = 0;
+    }
+
+    const k = reduced ? 1 : 1 - Math.exp(-5 * rdt);
+    if (focusId >= 0) {
+      const b = byId(focusId);
+      if (b) { cam.x += (b.x - cam.x) * k; cam.y += (b.y - cam.y) * k; }
+      else clearFocus();
+    }
+    cam.zoom += (cam.zoomTarget - cam.zoom) * (reduced ? 1 : k);
+
+    render();
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      cancelAnimationFrame(rafId);
+      rafId = 0; lastTs = 0; accum = 0;
+    } else if (!rafId) {
+      lastTs = 0;
+      rafId = requestAnimationFrame(loop);
+    }
+  });
+
+  // -------------------------------------------------------------------- init
+  resize();
+  buildWorld();
+  cam.zoom = cam.zoomTarget = fitZoom();
+  setSpeed(state.timeScale);
+  rafId = requestAnimationFrame(loop);
+
+  // minimal hooks for automated verification
+  window.__og = {
+    get bodies() { return bodies.length; },
+    get particles() { return particles.length; },
+    get simTime() { return simTime; },
+    get focus() { return focusId; },
+    cam, state,
+    bodyPos(id) { const b = byId(id); return b ? { x: b.x, y: b.y } : null; },
+    firstId() { return bodies.length ? bodies[0].id : -1; },
+    lastId() { return bodies.length ? bodies[bodies.length - 1].id : -1; },
+    lastKind() { return bodies.length ? bodies[bodies.length - 1].kind : null; },
+    kinds() { return bodies.map(b => b.kind); },
+    setSpeed, resetGarden
+  };
+})();
+</script>
+</body>
+</html>
