@@ -41,6 +41,18 @@ The medians are almost identical, but the spread is huge. Clock at xhigh took **
 
 **Clockwork Orrery.** Low is a simplified clock. High breaks the mechanics: planets end up where they should not be and the mechanism does not hold together. Xhigh is the only version where planets, pendulum and body read as one system; it even added glass in the window with a highlight.
 
+## What the code showed
+
+After the runs we did a separate static review of all 15 HTML files and manually checked the key findings. It is not a full audit, but the coarsest defects were confirmed.
+
+| Level | Main defects |
+|---|---|
+| low | Fluid: a bilinear dye-weight bug adds a regular brightness checkerboard. Lighthouse: the beam never leaves the lantern. Sandbox: a steam-drift bug. Clock: gear centres do not match pitch radii. |
+| high | **Clock: all six planets render as Saturn** — a closure reads the last `pl`. Orbit: trails get an extra segment to `(0,0)` — the lines from the centre. Plus escapement/pendulum desync and comets that are never removed. |
+| xhigh | Sandbox: resize loses `life[]` and `shade[]`, so fire dies and steam condenses. Orbit: pinch adds new bodies. Fluid: drawing while paused is not applied. Lighthouse: the scene clips on narrow viewports. |
+
+The main point: high is broken in the code as well as visually. Xhigh is the best result, but not flawless; low is faster but has subtler artefacts.
+
 ## Conclusion
 
 For complex visual tasks that require code, spatial reasoning and multi-step planning, **xhigh was the best level**. High was not “slightly worse”: it produced coarse errors that xhigh never showed. Low is sometimes faster and cheaper, but unstable: one scene looks fine, another is reduced to the bare minimum.
