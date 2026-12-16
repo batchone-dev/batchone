@@ -1,0 +1,2722 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#06051a">
+<meta name="description" content="Orbital Garden — an interactive, procedural gravitational orrery that grows from a single star. Drag to pan, scroll to zoom, click space to plant mass, click a body to follow it.">
+<title>Orbital Garden</title>
+<style>
+  :root {
+    --ink: #ece9ff;
+    --ink-dim: #a9a6cf;
+    --ink-faint: #7e7ba6;
+    --hair: rgba(170, 180, 255, 0.14);
+    --hair-strong: rgba(190, 198, 255, 0.28);
+    --warm: #ffd3a1;
+    --warm-strong: #ffb469;
+    --warm-dim: #cf9c6c;
+    --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, "Times New Roman", serif;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Cascadia Code", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: #05040f;
+    color: var(--ink);
+    font-family: var(--sans);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  #app {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #stage {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: grab;
+    touch-action: none;
+    outline: none;
+  }
+  #stage.dragging { cursor: grabbing; }
+  #stage.pointing { cursor: pointer; }
+  .vignette {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    background: radial-gradient(125% 105% at 50% 46%, rgba(0, 0, 0, 0) 46%, rgba(3, 2, 11, 0.36) 80%, rgba(2, 1, 8, 0.72) 100%);
+  }
+
+  /* ---------- masthead ---------- */
+  .masthead {
+    position: absolute;
+    left: 36px;
+    top: 30px;
+    z-index: 5;
+    pointer-events: none;
+    max-width: min(420px, 54vw);
+  }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font: 500 9.5px/1 var(--mono);
+    letter-spacing: 0.26em;
+    color: var(--ink-dim);
+    text-transform: uppercase;
+  }
+  .eyebrow .dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--warm);
+    box-shadow: 0 0 10px rgba(255, 180, 110, 0.9), 0 0 22px rgba(255, 150, 90, 0.5);
+  }
+  .masthead h1 {
+    margin: 14px 0 0;
+    font-family: var(--serif);
+    font-weight: 400;
+    font-size: clamp(28px, 3vw, 40px);
+    line-height: 1.02;
+    letter-spacing: 0.005em;
+    color: #f4eee2;
+    text-shadow: 0 2px 30px rgba(3, 2, 12, 0.85);
+  }
+  .masthead h1 em {
+    font-style: italic;
+    color: var(--warm);
+    letter-spacing: 0.012em;
+  }
+  .tagline {
+    margin: 10px 0 0;
+    font-size: 12px;
+    line-height: 1.55;
+    letter-spacing: 0.02em;
+    color: var(--ink-dim);
+    max-width: 300px;
+    text-shadow: 0 1px 14px rgba(3, 2, 12, 0.9);
+  }
+
+  /* ---------- telemetry ---------- */
+  .telemetry {
+    position: absolute;
+    right: 36px;
+    top: 30px;
+    z-index: 5;
+    width: 238px;
+    padding: 16px 18px 13px;
+    border-radius: 14px;
+    border: 1px solid var(--hair);
+    background: linear-gradient(180deg, rgba(17, 15, 46, 0.62), rgba(9, 8, 26, 0.5));
+    -webkit-backdrop-filter: blur(16px) saturate(1.15);
+    backdrop-filter: blur(16px) saturate(1.15);
+    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    pointer-events: none;
+  }
+  .tele-eyebrow {
+    font: 500 9px/1 var(--mono);
+    letter-spacing: 0.22em;
+    color: var(--warm-dim);
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tele-name {
+    font-family: var(--serif);
+    font-size: 23px;
+    line-height: 1.1;
+    color: #f4eee2;
+    margin: 7px 0 12px;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tele-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 16px;
+    margin: 0;
+  }
+  .tele-grid > div {
+    border-top: 1px solid rgba(170, 180, 255, 0.1);
+    padding: 8px 0 7px;
+    min-width: 0;
+  }
+  .tele-grid dt {
+    font: 500 8.5px/1 var(--mono);
+    letter-spacing: 0.18em;
+    color: var(--ink-faint);
+    text-transform: uppercase;
+  }
+  .tele-grid dd {
+    margin: 5px 0 0;
+    font: 500 11.5px/1.25 var(--mono);
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tele-foot {
+    margin-top: 9px;
+    padding-top: 9px;
+    border-top: 1px solid rgba(170, 180, 255, 0.1);
+    font: 500 8.5px/1.75 var(--mono);
+    letter-spacing: 0.1em;
+    color: var(--ink-faint);
+    text-transform: uppercase;
+  }
+
+  /* ---------- scale bar ---------- */
+  .scalebar {
+    position: absolute;
+    right: 36px;
+    bottom: 118px;
+    z-index: 5;
+    text-align: right;
+    pointer-events: none;
+    font-family: var(--mono);
+  }
+  .scale-line {
+    height: 7px;
+    border-left: 1px solid rgba(214, 216, 255, 0.55);
+    border-right: 1px solid rgba(214, 216, 255, 0.55);
+    border-bottom: 1px solid rgba(214, 216, 255, 0.55);
+    margin-left: auto;
+    transition: width 0.18s ease;
+  }
+  .scale-text {
+    margin-top: 6px;
+    font-size: 9.5px;
+    letter-spacing: 0.2em;
+    color: rgba(210, 212, 248, 0.78);
+    text-transform: uppercase;
+  }
+  .zoom-text {
+    margin-top: 3px;
+    font-size: 8.5px;
+    letter-spacing: 0.18em;
+    color: rgba(160, 160, 200, 0.6);
+    text-transform: uppercase;
+  }
+
+  /* ---------- hint, toast ---------- */
+  .hint {
+    position: absolute;
+    left: 50%;
+    bottom: 100px;
+    transform: translateX(-50%);
+    z-index: 4;
+    font: 500 9px/1 var(--mono);
+    letter-spacing: 0.2em;
+    color: rgba(196, 196, 236, 0.55);
+    text-transform: uppercase;
+    white-space: nowrap;
+    pointer-events: none;
+    transition: opacity 0.9s ease;
+    text-shadow: 0 1px 10px rgba(3, 2, 12, 0.9);
+  }
+  .hint.hide { opacity: 0; }
+  .toast {
+    position: absolute;
+    left: 50%;
+    bottom: 160px;
+    transform: translate(-50%, 8px);
+    z-index: 7;
+    padding: 8px 15px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 205, 150, 0.22);
+    background: rgba(12, 10, 34, 0.8);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    color: #f5e9d9;
+    font: 500 11.5px/1 var(--sans);
+    letter-spacing: 0.03em;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+    white-space: nowrap;
+    max-width: 90vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---------- dock ---------- */
+  .dock {
+    position: absolute;
+    left: 50%;
+    bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 14px;
+    border-radius: 18px;
+    border: 1px solid var(--hair);
+    background: linear-gradient(180deg, rgba(17, 15, 46, 0.68), rgba(9, 8, 26, 0.58));
+    -webkit-backdrop-filter: blur(18px) saturate(1.2);
+    backdrop-filter: blur(18px) saturate(1.2);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    max-width: calc(100vw - 24px);
+  }
+  .btn {
+    appearance: none;
+    -webkit-appearance: none;
+    border: 1px solid var(--hair);
+    background: rgba(255, 255, 255, 0.025);
+    color: var(--ink-dim);
+    font: 500 12px/1 var(--sans);
+    letter-spacing: 0.03em;
+    padding: 9px 13px;
+    border-radius: 10px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+    white-space: nowrap;
+  }
+  .btn:hover {
+    border-color: var(--hair-strong);
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .btn:active { transform: translateY(0.5px); }
+  .btn:focus-visible, input:focus-visible { outline: 1px solid var(--warm); outline-offset: 3px; }
+  .btn.icon {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border-radius: 50%;
+    justify-content: center;
+    color: #f6ead9;
+    border-color: rgba(255, 205, 150, 0.28);
+    background: radial-gradient(circle at 50% 40%, rgba(255, 190, 120, 0.14), rgba(255, 255, 255, 0.02));
+  }
+  .btn.icon:hover {
+    border-color: rgba(255, 205, 150, 0.6);
+    box-shadow: 0 0 22px rgba(255, 170, 100, 0.18);
+  }
+  .btn.icon .ico-play { display: none; }
+  .btn.icon.is-paused .ico-play { display: block; }
+  .btn.icon.is-paused .ico-pause { display: none; }
+  .btn .led {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: rgba(160, 170, 230, 0.35);
+    transition: background 0.2s ease, box-shadow 0.2s ease;
+    flex: none;
+  }
+  .btn.toggle { padding: 9px 12px; }
+  .btn.toggle[aria-pressed="true"] {
+    color: var(--ink);
+    border-color: rgba(190, 198, 255, 0.2);
+  }
+  .btn.toggle[aria-pressed="true"] .led {
+    background: var(--warm);
+    box-shadow: 0 0 9px rgba(255, 180, 110, 0.8);
+  }
+  .divider { width: 1px; height: 24px; background: var(--hair); flex: none; }
+  .cluster { display: flex; align-items: center; gap: 14px; }
+  .speed { display: flex; flex-direction: column; gap: 7px; width: 196px; }
+  .speed-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .speed-head label {
+    font: 500 8.5px/1 var(--mono);
+    letter-spacing: 0.22em;
+    color: var(--ink-faint);
+  }
+  .speed-head output {
+    font: 500 11px/1 var(--mono);
+    letter-spacing: 0.06em;
+    color: var(--warm);
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 16px;
+    background: transparent;
+    cursor: pointer;
+    margin: 0;
+    padding: 0;
+  }
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, rgba(255, 190, 125, 0.9) 0%, rgba(255, 190, 125, 0.9) var(--pct, 33%), rgba(160, 170, 230, 0.2) var(--pct, 33%), rgba(160, 170, 230, 0.2) 100%);
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 13px;
+    height: 13px;
+    margin-top: -5.5px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 36% 34%, #fff6e6, #ffbf7d 72%);
+    box-shadow: 0 0 0 3px rgba(255, 190, 120, 0.14), 0 0 14px rgba(255, 160, 90, 0.5);
+    border: none;
+  }
+  input[type="range"]::-moz-range-track { height: 2px; border-radius: 2px; background: rgba(160, 170, 230, 0.2); }
+  input[type="range"]::-moz-range-progress { height: 2px; border-radius: 2px; background: rgba(255, 190, 125, 0.9); }
+  input[type="range"]::-moz-range-thumb {
+    width: 13px;
+    height: 13px;
+    border: none;
+    border-radius: 50%;
+    background: radial-gradient(circle at 36% 34%, #fff6e6, #ffbf7d 72%);
+    box-shadow: 0 0 0 3px rgba(255, 190, 120, 0.14), 0 0 14px rgba(255, 160, 90, 0.5);
+  }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+  noscript .ns {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    z-index: 20; padding: 24px; text-align: center; font-family: var(--serif); font-size: 18px; color: #f4eee2;
+  }
+
+  @media (max-width: 900px) {
+    .hint { display: none; }
+  }
+  @media (max-width: 1020px) {
+    .masthead { left: 24px; top: 22px; }
+    .telemetry { right: 24px; top: 22px; width: 214px; }
+    .scalebar { right: 24px; bottom: 112px; }
+    .dock { gap: 11px; padding: 9px 12px; }
+    .speed { width: 168px; }
+  }
+  @media (max-width: 800px) {
+    .telemetry { display: none; }
+    .hint { display: none; }
+    .masthead { max-width: 72vw; }
+    .tagline { font-size: 11.5px; max-width: 250px; }
+    .speed { width: 150px; }
+    .btn { padding: 8px 10px; font-size: 11.5px; }
+    .btn.toggle { padding: 8px 10px; }
+    .dock { gap: 9px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+    .scalebar { bottom: 112px; right: 16px; }
+    .toast { bottom: 150px; }
+  }
+  @media (max-width: 560px) {
+    .masthead { left: 18px; top: 18px; }
+    .masthead h1 { font-size: 27px; }
+    .tagline { display: none; }
+    .scalebar { display: none; }
+    .dock { flex-wrap: wrap; justify-content: center; width: calc(100vw - 20px); row-gap: 11px; padding: 11px 12px 10px; }
+    .dock > .divider { display: none; }
+    .speed { flex: 1 1 140px; width: auto; min-width: 0; }
+    .cluster { flex: 1 1 100%; justify-content: center; gap: 10px; padding-top: 11px; border-top: 1px solid rgba(170, 180, 255, 0.1); }
+    .cluster .divider.inner { display: none; }
+    .toast { bottom: 176px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation: none !important;
+      transition: none !important;
+      scroll-behavior: auto !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="stage" role="img" aria-label="Orbital Garden — an interactive gravitational simulation. A warm star named Vesper is orbited by seven desaturated planets, six moons, a fine asteroid belt and occasional comets against a deep indigo starfield. Use the controls below the canvas, or drag to pan, scroll to zoom, click empty space to plant a small mass, and click a body to follow it."></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <header class="masthead">
+    <div class="eyebrow"><span class="dot"></span><span>SEED&nbsp;&nbsp;<span id="seedText">7F3A-2C91</span></span></div>
+    <h1>Orbital <em>Garden</em></h1>
+    <p class="tagline">A small gravitational system, grown from a single star — planets, moons, a dust belt and the occasional comet on long-exposure orbits.</p>
+  </header>
+
+  <aside class="telemetry" aria-label="Telemetry">
+    <div class="tele-eyebrow" id="teleEyebrow">SYSTEM OVERVIEW</div>
+    <div class="tele-name" id="teleName">Vesper</div>
+    <dl class="tele-grid">
+      <div><dt id="teleK1">BODIES</dt><dd id="teleV1">—</dd></div>
+      <div><dt id="teleK2">ELAPSED</dt><dd id="teleV2">—</dd></div>
+      <div><dt id="teleK3">SPAN</dt><dd id="teleV3">—</dd></div>
+      <div><dt id="teleK4">COMETS</dt><dd id="teleV4">—</dd></div>
+    </dl>
+    <div class="tele-foot">
+      SPACE play · ← → speed · F follow<br>
+      L labels · T trails · R reset<br>
+      ESC free camera · 0 reset view
+    </div>
+  </aside>
+
+  <div class="scalebar" aria-hidden="true">
+    <div class="scale-line" id="scaleLine"></div>
+    <div class="scale-text" id="scaleText">1 AU</div>
+    <div class="zoom-text" id="zoomText">ZOOM 1.00×</div>
+  </div>
+
+  <div class="hint" id="hint">Drag to pan · Scroll to zoom · Click empty space to plant mass · Click a body to follow</div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <nav class="dock" aria-label="Simulation controls">
+    <button class="btn icon" id="playBtn" type="button" aria-label="Pause simulation" title="Pause / play (Space)">
+      <svg class="ico ico-play" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4.6 2.5 13.2 8l-8.6 5.5V2.5Z" fill="currentColor"/></svg>
+      <svg class="ico ico-pause" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="3.3" y="2.4" width="3.3" height="11.2" rx="0.9" fill="currentColor"/><rect x="9.4" y="2.4" width="3.3" height="11.2" rx="0.9" fill="currentColor"/></svg>
+    </button>
+
+    <div class="speed">
+      <div class="speed-head"><label for="speedSlider">TIME</label><output id="speedOut" for="speedSlider">1×</output></div>
+      <input id="speedSlider" type="range" min="0" max="9" step="1" value="3" aria-label="Time speed, from paused to eight times" aria-valuetext="1×">
+    </div>
+
+    <span class="divider" aria-hidden="true"></span>
+
+    <div class="cluster">
+      <button class="btn toggle" id="labelsBtn" type="button" aria-pressed="true" title="Toggle labels (L)"><span class="led"></span>Labels</button>
+      <button class="btn toggle" id="trailsBtn" type="button" aria-pressed="true" title="Toggle trails (T)"><span class="led"></span>Trails</button>
+      <span class="divider inner" aria-hidden="true"></span>
+      <button class="btn" id="resetBtn" type="button" title="Reset to the same seed (R)">Reset</button>
+    </div>
+  </nav>
+  <div class="sr-only" id="srStatus" aria-live="polite"></div>
+</div>
+<noscript><div class="ns">Orbital Garden needs JavaScript to draw its night sky.</div></noscript>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =====================================================================
+     ORBITAL GARDEN
+     A procedural, self-contained gravitational orrery.
+     - Star, seven planets, six moons and user-planted masses: N-body
+       velocity Verlet (fixed step).
+     - Moons: hierarchical two-body motion around their parent planet.
+     - Comets: test particles in the full massive field.
+     - Asteroid belt: analytic Keplerian ellipses (kept coherent by design).
+     - Everything is seeded; Reset rebuilds the identical scene.
+     ===================================================================== */
+
+  // ---------- constants ----------
+  const TAU = Math.PI * 2, HALF_PI = Math.PI / 2;
+  const G = 220000;                  // gravitational constant in world units
+  const DT = 0.006;                  // fixed simulation step (sim seconds)
+  const EPS2 = 0.25;                 // force softening for massive bodies
+  const MOON_SOFT2 = 4.0;            // softening for hierarchical moon orbits
+  const MAX_STEPS = 72;              // per rendered frame
+  const SEED = 0x7f3a2c91;
+  const SEED_LABEL = '7F3A-2C91';
+  const AU = 100;                    // world units per astronomical unit (display only)
+  const MAX_MOTES = 16;
+  const MAX_COMETS = 4;
+  const ASTEROID_COUNT = 340;
+  const MIN_ZOOM = 0.4, MAX_ZOOM = 10;
+  const SPEEDS = [0, 0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8];
+  const MOTE_M = 0.000025;
+  const STAR_R = 17;
+  const STAR_RADIUS_WORLD = 17;
+
+  // ---------- tiny helpers ----------
+  const clamp = (v, a, b) => (v < a ? a : (v > b ? b : v));
+  const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function hexRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  const rgbStr = (hex) => { const c = hexRgb(hex); return c[0] + ',' + c[1] + ',' + c[2]; };
+  const rgba = (hex, a) => { const c = hexRgb(hex); return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; };
+  function mixHex(a, b, t) {
+    const A = hexRgb(a), B = hexRgb(b);
+    return '#' + [0, 1, 2].map(i => Math.round(A[i] + (B[i] - A[i]) * t).toString(16).padStart(2, '0')).join('');
+  }
+  function shade(hex, t) { return t >= 0 ? mixHex(hex, '#fff4e4', t) : mixHex(hex, '#070616', -t); }
+  function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+  const SUP = { '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+  function fmtMass(m) {
+    if (m <= 0) return '0';
+    if (m >= 0.01) return m.toFixed(2) + ' M★';
+    const exp = Math.floor(Math.log10(m));
+    const mant = m / Math.pow(10, exp);
+    const sup = String(exp).split('').map(ch => SUP[ch] || ch).join('');
+    return mant.toFixed(1) + ' × 10' + sup + ' M★';
+  }
+  function fmtElapsed(t) {
+    if (t < 60) return t.toFixed(1) + ' s';
+    const m = Math.floor(t / 60), s = Math.floor(t % 60);
+    return m + ':' + String(s).padStart(2, '0');
+  }
+  function fmtNum(v, d) {
+    if (!isFinite(v)) return '—';
+    return Number(v).toFixed(d);
+  }
+  function hashStr(str) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return (h >>> 0).toString(16).padStart(8, '0');
+  }
+  function totalBodies() {
+    return 1 + sim.planets.length + sim.moons.length + sim.asteroids.length + sim.motes.length + sim.comets.length;
+  }
+
+  // ---------- orbital helpers ----------
+  // Relative state for an ellipse with semi-major axis a, eccentricity e,
+  // argument of periapsis argp and true anomaly nu. Optional retrograde
+  // motion keeps the radial velocity and flips the tangential component.
+  function stateFromElements(ax, ay, avx, avy, a, e, argp, nu, mu, retro) {
+    const p = a * (1 - e * e);
+    const r = p / (1 + e * Math.cos(nu));
+    const x = r * Math.cos(nu), y = r * Math.sin(nu);
+    let vx = -Math.sqrt(mu / p) * Math.sin(nu);
+    let vy = Math.sqrt(mu / p) * (e + Math.cos(nu));
+    if (retro) {
+      const ux = x / r, uy = y / r;
+      const vr = vx * ux + vy * uy;
+      const vt = -vx * uy + vy * ux;
+      vx = vr * ux + vt * uy;   // vr*u - vt*t, with t = (-uy, ux)
+      vy = vr * uy - vt * ux;
+    }
+    const ca = Math.cos(argp), sa = Math.sin(argp);
+    return {
+      x: ax + x * ca - y * sa,
+      y: ay + x * sa + y * ca,
+      vx: avx + vx * ca - vy * sa,
+      vy: avy + vx * sa + vy * ca
+    };
+  }
+  // Osculating two-body elements from a relative state.
+  function elementsFromRelative(rx, ry, rvx, rvy, mu) {
+    const r = Math.hypot(rx, ry);
+    if (r < 1e-6) return null;
+    const v2 = rvx * rvx + rvy * rvy;
+    const E = v2 / 2 - mu / r;
+    if (E >= -1e-10) return { a: Infinity, e: NaN, T: Infinity, r };
+    const a = -mu / (2 * E);
+    const h = rx * rvy - ry * rvx;
+    const ex = rvy * h / mu - rx / r;
+    const ey = -rvx * h / mu - ry / r;
+    const e = Math.hypot(ex, ey);
+    const T = TAU * Math.sqrt(a * a * a / mu);
+    return { a, e, T, r };
+  }
+
+  // ---------- DOM ----------
+  const $ = (id) => document.getElementById(id);
+  const stage = $('stage');
+  const ctx = stage.getContext('2d', { alpha: false });
+  const sceneCanvas = mkCanvas(1, 1);
+  const sctx = sceneCanvas.getContext('2d');
+  const glowCanvas = mkCanvas(1, 1);
+  const gctx = glowCanvas.getContext('2d', { alpha: false });
+  const bloomA = mkCanvas(1, 1), bloomB = mkCanvas(1, 1), bloomRed = mkCanvas(1, 1), bloomBlue = mkCanvas(1, 1);
+  const bgCanvas = mkCanvas(1, 1);
+  const ui = {
+    seedText: $('seedText'), teleEyebrow: $('teleEyebrow'), teleName: $('teleName'),
+    teleK: [$('teleK1'), $('teleK2'), $('teleK3'), $('teleK4')],
+    teleV: [$('teleV1'), $('teleV2'), $('teleV3'), $('teleV4')],
+    scaleLine: $('scaleLine'), scaleText: $('scaleText'), zoomText: $('zoomText'),
+    hint: $('hint'), toast: $('toast'), srStatus: $('srStatus'),
+    playBtn: $('playBtn'), speedSlider: $('speedSlider'), speedOut: $('speedOut'),
+    labelsBtn: $('labelsBtn'), trailsBtn: $('trailsBtn'), resetBtn: $('resetBtn'),
+  };
+  const canFilter = (typeof gctx.filter === 'string');
+  const mqReduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+  // ---------- world / canvas size ----------
+  const W = { w: 0, h: 0, dpr: 1, fit: 1, gw: 0, gh: 0, beltXY: new Float32Array(ASTEROID_COUNT * 2), beltReveal: 0 };
+  const cam = { x: 0, y: 0, zoom: 1, zoomGoal: 1 };
+  const effScale = () => cam.zoom * W.fit;
+  function worldToScreen(x, y) { const s = effScale(); return { x: W.w / 2 + (x - cam.x) * s, y: W.h / 2 + (y - cam.y) * s }; }
+  function screenToWorld(px, py) { const s = effScale(); return { x: cam.x + (px - W.w / 2) / s, y: cam.y + (py - W.h / 2) / s }; }
+
+  // ---------- application state ----------
+  const state = {
+    speedIdx: 3, lastSpeedIdx: 3,
+    labels: true, trails: true,
+    focus: null, reduceMotion: !!(mqReduce && mqReduce.matches),
+    introT: 0, introActive: false, introZoom: false,
+  };
+  let sim = null;
+  let acc = 0, simTime = 0;
+  let focusOffset = { x: 0, y: 0 }, focusBlend = 0;
+  let hover = null;
+  let fx = [];
+  let nextId = 1;
+  let rngScene = null, rngComet = null, rngUser = null;
+  let toastTimer = 0, hintHidden = false;
+  let grainPattern = null, grainCanvas = null;
+  const perf = { frames: 0, lastDt: 0, hidden: false, rafActive: false };
+  let rafId = 0, lastNow = 0;
+  const twinkles = [];
+
+  let planetSprites = [], moonSprites = [], moteSprites = [];
+  const sprites = {};
+
+  // ---------- definitions ----------
+  const STAR = { name: 'Vesper', color: '#ffd7a2', rgb: '255,215,162' };
+
+  const PLANET_DEFS = [
+    { name: 'Cinder',  a: 58,  e: 0.020, m: 0.000005, r: 3.2, style: 'rocky',  color: '#b9a49c', light: '#e8d2c6', argp: 0.5, nu0: -0.1, revealDelay: 0.42 },
+    { name: 'Halcyon', a: 84,  e: 0.015, m: 0.000010, r: 4.3, style: 'rocky',  color: '#8fa4bb', light: '#cddced', argp: 1.7, nu0: 1.1,  revealDelay: 0.63 },
+    { name: 'Brume',   a: 114, e: 0.020, m: 0.000040, r: 4.9, style: 'rocky',  color: '#93a79d', light: '#c9dacd', argp: 2.9, nu0: 2.3,  revealDelay: 0.82,
+      moons: [{ name: 'Wick', a: 8.2, e: 0.015, r: 1.2, m: 0.000004, color: '#b9b3a5', light: '#e4ddcd' }] },
+    { name: 'Aurel',   a: 148, e: 0.020, m: 0.000030, r: 6.0, style: 'banded', color: '#c4ac89', light: '#ecd9b8', argp: 4.1, nu0: -2.8, revealDelay: 1.0 },
+    { name: 'Tessel',  a: 282, e: 0.012, m: 0.00060,  r: 9.4, style: 'gas',    color: '#cebb9a', light: '#f3e5c8', argp: 5.3, nu0: -1.6, revealDelay: 1.2, ring: true,
+      moons: [{ name: 'Linnet', a: 19.5, e: 0.02, r: 1.6, m: 0.000008, color: '#c8c1b1', light: '#f0e9da' },
+              { name: 'Ossa',   a: 25, e: 0.02, r: 1.2, m: 0.000006, color: '#aaa6b3', light: '#d9d5e1' }] },
+    { name: 'Ione',    a: 384, e: 0.020, m: 0.00015,  r: 8.2, style: 'gas',    color: '#8b91b6', light: '#c6cbee', argp: 0.9, nu0: 5.1,  revealDelay: 1.66, bandAlpha: 0.65,
+      moons: [{ name: 'Pell',   a: 12.5, e: 0.02, r: 1.3, m: 0.000006, color: '#b4b1c3', light: '#e0ddee' },
+              { name: 'Morrow', a: 17,   e: 0.02, r: 1.0, m: 0.000004, color: '#a0a7be', light: '#cfd5e8' }] },
+    { name: 'Orrin',   a: 456, e: 0.025, m: 0.00010,  r: 3.9, style: 'rocky',  color: '#a798aa', light: '#dccde0', argp: 2.2, nu0: -0.2, revealDelay: 1.88,
+      moons: [{ name: 'Fenn', a: 8.7, e: 0.02, r: 1.0, m: 0.000004, color: '#b6aeaf', light: '#e3dadb' }] }
+  ];
+
+  const COMET_DEFS = [
+    { name: 'Thistle', a: 250, e: 0.72, argp: 2.2, nu0: -0.55, retro: false, revealDelay: 2.14 },
+    { name: 'Wisp',    a: 420, e: 0.86, argp: 4.6, nu0: -2.20, retro: false, revealDelay: 2.32 }
+  ];
+  const COMET_NAMES = ['Lumen', 'Ash', 'Halo', 'Phaeton', 'Sable', 'Quill', 'Ember', 'Fable', 'Morrow', 'Tallow', 'Vale', 'Rook'];
+  const MOTE_COLORS = [
+    ['#c8b7a5', '#efe0ce'], ['#9fb3c4', '#d5e3ef'], ['#c3a7a1', '#ecd6cf'],
+    ['#a9b9a5', '#d6e3d1'], ['#b9aecb', '#e1d8f0'], ['#cfc2a3', '#f0e6cb']
+  ];
+
+  // =====================================================================
+  //  SPRITES (all procedural, painted once)
+  // =====================================================================
+  function tintCanvas(src, r, g, b) {
+    const c = mkCanvas(src.width, src.height), x = c.getContext('2d');
+    x.drawImage(src, 0, 0);
+    const im = x.getImageData(0, 0, c.width, c.height), d = im.data;
+    for (let i = 0; i < d.length; i += 4) {
+      d[i] = Math.min(255, d[i] * r);
+      d[i + 1] = Math.min(255, d[i + 1] * g);
+      d[i + 2] = Math.min(255, d[i + 2] * b);
+    }
+    x.putImageData(im, 0, 0);
+    return c;
+  }
+
+  function makeBodySprite(def, seed, S, withTints) {
+    const R = S * 0.4375, C = S / 2;
+    const c = mkCanvas(S, S), x = c.getContext('2d');
+    const rng = mulberry32((seed ^ 0x51ed270b) >>> 0);
+    const style = def.style || 'rocky';
+    const bandAlpha = def.bandAlpha || 1;
+
+    // base sphere lighting, light coming from +X
+    x.save();
+    x.beginPath(); x.arc(C, C, R, 0, TAU); x.clip();
+    let g = x.createRadialGradient(C + R * 0.34, C - R * 0.16, R * 0.05, C, C, R * 1.04);
+    g.addColorStop(0, shade(def.color, 0.32));
+    g.addColorStop(0.34, def.color);
+    g.addColorStop(0.76, shade(def.color, -0.46));
+    g.addColorStop(1, shade(def.color, -0.86));
+    x.fillStyle = g; x.fillRect(0, 0, S, S);
+
+    if (style === 'gas' || style === 'banded') {
+      const bands = style === 'gas' ? 12 : 8;
+      for (let i = 0; i < bands; i++) {
+        const by = C + (rng() * 2 - 1) * R * 0.9;
+        const bh = R * (0.045 + rng() * 0.11);
+        const lightBand = rng() < 0.52;
+        const col = lightBand ? mixHex(def.color, '#fff3dc', 0.55) : shade(def.color, -0.5);
+        x.fillStyle = rgba(col, (0.13 + rng() * 0.17) * bandAlpha);
+        x.beginPath();
+        x.ellipse(C + (rng() - 0.5) * R * 0.25, by, R * (0.9 + rng() * 0.3), bh, (rng() - 0.5) * 0.14, 0, TAU);
+        x.fill();
+      }
+      if (style === 'gas') {
+        // a muted storm oval
+        x.fillStyle = rgba(mixHex(def.color, '#e2b493', 0.55), 0.42 * bandAlpha);
+        x.beginPath();
+        x.ellipse(C + R * 0.16, C + R * 0.34, R * 0.22, R * 0.105, -0.12, 0, TAU);
+        x.fill();
+        x.strokeStyle = rgba(shade(def.color, -0.4), 0.3);
+        x.lineWidth = R * 0.022;
+        x.stroke();
+      }
+      // fine band lines
+      x.strokeStyle = rgba(shade(def.color, -0.55), 0.22 * bandAlpha);
+      x.lineWidth = R * 0.012;
+      for (let i = 0; i < 7; i++) {
+        const ly = C + (rng() * 2 - 1) * R * 0.85;
+        x.beginPath();
+        x.ellipse(C, ly, R * 0.95, R * 0.09, 0, 0, Math.PI, false);
+        x.stroke();
+      }
+    } else {
+      const blobs = 18 + Math.floor(rng() * 10);
+      for (let i = 0; i < blobs; i++) {
+        const a = rng() * TAU, rr = Math.sqrt(rng()) * R * 0.94;
+        const bx = C + Math.cos(a) * rr, by = C + Math.sin(a) * rr;
+        const br = R * (0.09 + rng() * 0.2);
+        const col = rng() < 0.5 ? mixHex(def.color, '#ffffff', 0.25) : shade(def.color, -0.32);
+        const gg = x.createRadialGradient(bx, by, 0, bx, by, br);
+        gg.addColorStop(0, rgba(col, 0.2 + rng() * 0.14));
+        gg.addColorStop(1, rgba(col, 0));
+        x.fillStyle = gg; x.beginPath(); x.arc(bx, by, br, 0, TAU); x.fill();
+      }
+    }
+
+    // polar dimming
+    let pg = x.createLinearGradient(0, C - R, 0, C + R);
+    pg.addColorStop(0, 'rgba(8,7,22,0.34)');
+    pg.addColorStop(0.28, 'rgba(8,7,22,0)');
+    pg.addColorStop(0.72, 'rgba(8,7,22,0)');
+    pg.addColorStop(1, 'rgba(8,7,22,0.4)');
+    x.fillStyle = pg; x.fillRect(0, 0, S, S);
+
+    // terminator on the night side (local -X)
+    let tg = x.createLinearGradient(C - R, 0, C + R * 0.45, 0);
+    tg.addColorStop(0, 'rgba(4,3,14,0.72)');
+    tg.addColorStop(0.42, 'rgba(4,3,14,0.26)');
+    tg.addColorStop(0.74, 'rgba(4,3,14,0)');
+    x.fillStyle = tg; x.fillRect(0, 0, S, S);
+    x.restore();
+
+    // lit rim along the star-facing limb
+    x.save();
+    x.beginPath(); x.arc(C, C, R * 0.985, -1.0, 1.0);
+    x.strokeStyle = rgba(mixHex(def.color, '#fff2dd', 0.68), 0.5);
+    x.lineWidth = Math.max(1.5, R * 0.026);
+    x.lineCap = 'round';
+    x.stroke();
+    x.restore();
+
+    const out = { base: c, R, S };
+    if (withTints) {
+      out.red = tintCanvas(c, 1.0, 0.42, 0.34);
+      out.blue = tintCanvas(c, 0.34, 0.52, 1.0);
+    }
+    return out;
+  }
+
+  function makeStarSprite() {
+    const S = 512, C = 256, R = 150;
+    const c = mkCanvas(S, S), x = c.getContext('2d');
+    // soft outer glow inside the sprite
+    let g = x.createRadialGradient(C, C, R * 0.72, C, C, R * 1.52);
+    g.addColorStop(0, 'rgba(255,196,120,0.34)');
+    g.addColorStop(0.45, 'rgba(255,146,78,0.10)');
+    g.addColorStop(1, 'rgba(255,120,60,0)');
+    x.fillStyle = g; x.fillRect(0, 0, S, S);
+    // core
+    x.save();
+    x.beginPath(); x.arc(C, C, R, 0, TAU); x.clip();
+    g = x.createRadialGradient(C - R * 0.14, C - R * 0.14, R * 0.04, C, C, R);
+    g.addColorStop(0, '#fffaf0');
+    g.addColorStop(0.42, '#ffe3ae');
+    g.addColorStop(0.78, '#ffc078');
+    g.addColorStop(1, '#ff9c50');
+    x.fillStyle = g; x.fillRect(0, 0, S, S);
+    const rng = mulberry32(0x57a4c0de);
+    for (let i = 0; i < 90; i++) {
+      const a = rng() * TAU, rr = Math.sqrt(rng()) * R * 0.93;
+      const bx = C + Math.cos(a) * rr, by = C + Math.sin(a) * rr;
+      const br = R * (0.05 + rng() * 0.13);
+      x.fillStyle = rng() < 0.5
+        ? 'rgba(255,246,220,' + (0.05 + rng() * 0.12).toFixed(3) + ')'
+        : 'rgba(206,104,46,' + (0.05 + rng() * 0.12).toFixed(3) + ')';
+      x.beginPath();
+      x.ellipse(bx, by, br, br * (0.6 + rng() * 0.6), rng() * 3, 0, TAU);
+      x.fill();
+    }
+    // warm limb
+    g = x.createRadialGradient(C, C, R * 0.58, C, C, R);
+    g.addColorStop(0, 'rgba(255,150,80,0)');
+    g.addColorStop(0.8, 'rgba(255,132,64,0.24)');
+    g.addColorStop(1, 'rgba(255,110,46,0.72)');
+    x.fillStyle = g; x.fillRect(0, 0, S, S);
+    x.restore();
+    return { base: c, red: tintCanvas(c, 1.0, 0.45, 0.32), blue: tintCanvas(c, 0.4, 0.55, 1.0), R, S };
+  }
+
+  function makeHaloSprite() {
+    const S = 512, c = mkCanvas(S, S), x = c.getContext('2d');
+    const g = x.createRadialGradient(256, 256, 0, 256, 256, 256);
+    g.addColorStop(0, 'rgba(255,216,152,0.9)');
+    g.addColorStop(0.12, 'rgba(255,188,112,0.62)');
+    g.addColorStop(0.3, 'rgba(255,142,80,0.26)');
+    g.addColorStop(0.58, 'rgba(220,98,72,0.08)');
+    g.addColorStop(1, 'rgba(150,70,90,0)');
+    x.fillStyle = g; x.fillRect(0, 0, S, S);
+    return c;
+  }
+
+  function makeStreakSprite() {
+    const Wd = 512, Hd = 96, c = mkCanvas(Wd, Hd), x = c.getContext('2d');
+    x.save();
+    x.translate(Wd / 2, Hd / 2);
+    x.scale(1, 0.17);
+    const g = x.createRadialGradient(0, 0, 0, 0, 0, Wd / 2);
+    g.addColorStop(0, 'rgba(255,204,146,0.8)');
+    g.addColorStop(0.35, 'rgba(255,168,104,0.28)');
+    g.addColorStop(1, 'rgba(255,130,80,0)');
+    x.fillStyle = g;
+    x.beginPath(); x.arc(0, 0, Wd / 2, 0, TAU); x.fill();
+    x.restore();
+    return c;
+  }
+
+  function makeDust(hex) {
+    const S = 64, c = mkCanvas(S, S), x = c.getContext('2d');
+    const [r, g, b] = hexRgb(hex);
+    const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(' + r + ',' + g + ',' + b + ',1)');
+    gr.addColorStop(0.22, 'rgba(' + r + ',' + g + ',' + b + ',0.55)');
+    gr.addColorStop(0.58, 'rgba(' + r + ',' + g + ',' + b + ',0.14)');
+    gr.addColorStop(1, 'rgba(' + r + ',' + g + ',' + b + ',0)');
+    x.fillStyle = gr; x.fillRect(0, 0, S, S);
+    return c;
+  }
+
+  function makeSparkSprite() {
+    const S = 64, c = mkCanvas(S, S), x = c.getContext('2d');
+    const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(240,244,255,1)');
+    g.addColorStop(0.16, 'rgba(206,220,255,0.62)');
+    g.addColorStop(0.45, 'rgba(160,185,255,0.14)');
+    g.addColorStop(1, 'rgba(140,160,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, S, S);
+    // subtle four-point glint
+    const lg = x.createLinearGradient(0, 32, 64, 32);
+    lg.addColorStop(0, 'rgba(200,215,255,0)');
+    lg.addColorStop(0.5, 'rgba(230,238,255,0.55)');
+    lg.addColorStop(1, 'rgba(200,215,255,0)');
+    x.fillStyle = lg; x.fillRect(0, 31.2, 64, 1.6);
+    const lg2 = x.createLinearGradient(32, 0, 32, 64);
+    lg2.addColorStop(0, 'rgba(200,215,255,0)');
+    lg2.addColorStop(0.5, 'rgba(230,238,255,0.55)');
+    lg2.addColorStop(1, 'rgba(200,215,255,0)');
+    x.fillStyle = lg2; x.fillRect(31.2, 0, 1.6, 64);
+    return c;
+  }
+
+  function initSprites() {
+    sprites.star = makeStarSprite();
+    sprites.halo = makeHaloSprite();
+    sprites.streak = makeStreakSprite();
+    sprites.dustBlue = makeDust('#cfe4ff');
+    sprites.dustWarm = makeDust('#ffe6c8');
+    sprites.dustWhite = makeDust('#ffffff');
+    sprites.spark = makeSparkSprite();
+
+    planetSprites = PLANET_DEFS.map((def, i) => makeBodySprite(def, (SEED ^ (0x9e3779b1 * (i + 1))) >>> 0, 320, true));
+    moonSprites = [];
+    for (let i = 0; i < PLANET_DEFS.length; i++) {
+      moonSprites[i] = (PLANET_DEFS[i].moons || []).map((m, j) =>
+        makeBodySprite(m, (SEED ^ (0x85ebca6b * (i * 7 + j * 3 + 5))) >>> 0, 112, false));
+    }
+    moteSprites = MOTE_COLORS.map((c, i) =>
+      makeBodySprite({ color: c[0], light: c[1], style: 'rocky' }, (SEED ^ (0xc2b2ae35 * (i + 11))) >>> 0, 112, false));
+
+    // grain tile for the final filmic pass
+    const GS = 180;
+    grainCanvas = mkCanvas(GS, GS);
+    const gx = grainCanvas.getContext('2d');
+    const im = gx.createImageData(GS, GS), d = im.data, grng = mulberry32(0x0c0ffee1);
+    for (let i = 0; i < d.length; i += 4) {
+      const v = 128 + (grng() * 2 - 1) * 42;
+      d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
+    }
+    gx.putImageData(im, 0, 0);
+    grainPattern = ctx.createPattern(grainCanvas, 'repeat');
+  }
+
+  // =====================================================================
+  //  BACKGROUND & TWINKLING STARS
+  // =====================================================================
+  function buildBackground() {
+    const w = W.w, h = W.h, dpr = W.dpr;
+    bgCanvas.width = Math.max(1, Math.round(w * dpr));
+    bgCanvas.height = Math.max(1, Math.round(h * dpr));
+    const b = bgCanvas.getContext('2d');
+    b.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // deep indigo base
+    let g = b.createLinearGradient(0, 0, w * 0.3, h);
+    g.addColorStop(0, '#03020c');
+    g.addColorStop(0.45, '#07061c');
+    g.addColorStop(1, '#0b0a28');
+    b.fillStyle = g; b.fillRect(0, 0, w, h);
+
+    // a wide diagonal galactic veil
+    b.save();
+    b.translate(w * 0.52, h * 0.5); b.rotate(-0.55); b.scale(1, 0.34);
+    g = b.createRadialGradient(0, 0, 0, 0, 0, Math.max(w, h) * 0.72);
+    g.addColorStop(0, 'rgba(96,92,196,0.075)');
+    g.addColorStop(0.45, 'rgba(64,66,156,0.035)');
+    g.addColorStop(1, 'rgba(40,40,110,0)');
+    b.fillStyle = g; b.beginPath(); b.arc(0, 0, Math.max(w, h) * 0.72, 0, TAU); b.fill();
+    b.restore();
+
+    // soft nebula clouds (seeded, additive)
+    const rng = mulberry32(0x51f0a2c3);
+    b.globalCompositeOperation = 'lighter';
+    const clouds = [
+      { x: 0.20, y: 0.26, rx: 0.46, ry: 0.36, col: '88,72,182', a: 0.055 },
+      { x: 0.80, y: 0.74, rx: 0.50, ry: 0.44, col: '34,78,140', a: 0.05 },
+      { x: 0.62, y: 0.14, rx: 0.34, ry: 0.28, col: '122,62,126', a: 0.034 },
+      { x: 0.12, y: 0.86, rx: 0.38, ry: 0.32, col: '40,62,132', a: 0.045 },
+      { x: 0.5, y: 0.52, rx: 0.34, ry: 0.3, col: '90,66,148', a: 0.022 }
+    ];
+    for (const cdef of clouds) {
+      for (let k = 0; k < 5; k++) {
+        const cx = (cdef.x + (rng() - 0.5) * 0.16) * w;
+        const cy = (cdef.y + (rng() - 0.5) * 0.16) * h;
+        const rx = cdef.rx * (0.65 + rng() * 0.55) * w;
+        const ry = cdef.ry * (0.65 + rng() * 0.55) * h;
+        b.save();
+        b.translate(cx, cy); b.scale(1, ry / rx);
+        const cg = b.createRadialGradient(0, 0, 0, 0, 0, rx);
+        cg.addColorStop(0, 'rgba(' + cdef.col + ',' + (cdef.a * (0.6 + rng() * 0.5)).toFixed(3) + ')');
+        cg.addColorStop(0.55, 'rgba(' + cdef.col + ',' + (cdef.a * 0.28).toFixed(3) + ')');
+        cg.addColorStop(1, 'rgba(' + cdef.col + ',0)');
+        b.fillStyle = cg; b.beginPath(); b.arc(0, 0, rx, 0, TAU); b.fill();
+        b.restore();
+      }
+    }
+
+    // field stars
+    const area = w * h;
+    const count = Math.round(clamp(area / 2900, 260, 760));
+    const palette = ['232,236,255', '206,220,255', '255,240,224', '255,226,198', '190,208,255'];
+    for (let i = 0; i < count; i++) {
+      const x = rng() * w, y = rng() * h;
+      const mag = rng();
+      const rad = 0.35 + Math.pow(mag, 3) * 1.05;
+      const alpha = 0.22 + Math.pow(rng(), 1.6) * 0.68;
+      const col = palette[(rng() * palette.length) | 0];
+      if (mag > 0.9) {
+        const gr = b.createRadialGradient(x, y, 0, x, y, rad * 7);
+        gr.addColorStop(0, 'rgba(' + col + ',' + (alpha * 0.5).toFixed(3) + ')');
+        gr.addColorStop(1, 'rgba(' + col + ',0)');
+        b.fillStyle = gr; b.beginPath(); b.arc(x, y, rad * 7, 0, TAU); b.fill();
+      }
+      b.fillStyle = 'rgba(' + col + ',' + alpha.toFixed(3) + ')';
+      b.beginPath(); b.arc(x, y, rad, 0, TAU); b.fill();
+    }
+
+    // dense, faint galactic-band stars
+    b.save();
+    b.translate(w * 0.52, h * 0.5); b.rotate(-0.55);
+    const bandCount = 380;
+    for (let i = 0; i < bandCount; i++) {
+      const u = (rng() * 2 - 1) * Math.max(w, h) * 0.62;
+      const v = (rng() + rng() + rng() - 1.5) * Math.max(w, h) * 0.075;
+      const alpha = 0.08 + rng() * 0.3;
+      const col = rng() < 0.6 ? '206,216,255' : '255,232,208';
+      b.fillStyle = 'rgba(' + col + ',' + alpha.toFixed(3) + ')';
+      const r = 0.25 + rng() * 0.55;
+      b.beginPath(); b.arc(u, v, r, 0, TAU); b.fill();
+    }
+    b.restore();
+
+    // very fine static dust
+    b.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < 260; i++) {
+      const x = rng() * w, y = rng() * h;
+      b.fillStyle = 'rgba(190,200,255,' + (0.04 + rng() * 0.07).toFixed(3) + ')';
+      b.fillRect(x, y, 0.7, 0.7);
+    }
+  }
+
+  function buildTwinkles() {
+    twinkles.length = 0;
+    const rng = mulberry32(0x7a1c0de5);
+    for (let i = 0; i < 34; i++) {
+      const nx = rng(), ny = rng();
+      const dx = nx - 0.5, dy = ny - 0.5;
+      const centre = Math.sqrt(dx * dx + dy * dy);
+      twinkles.push({
+        nx, ny,
+        size: 2.3 + Math.pow(rng(), 2.2) * 5.5,
+        alpha: (0.22 + rng() * 0.42) * (centre < 0.2 ? 0.55 : 1),
+        phase: rng() * TAU,
+        speed: 0.35 + rng() * 0.9,
+        big: rng() < 0.18
+      });
+    }
+  }
+
+  // =====================================================================
+  //  SCENE CONSTRUCTION (seeded)
+  // =====================================================================
+  function makeBody(o) {
+    const def = o.def || {};
+    if (def.color && !def.rgb) def.rgb = rgbStr(def.color);
+    if (def.light && !def.rgbLight) def.rgbLight = rgbStr(def.light);
+    return Object.assign({
+      id: nextId++, kind: 'planet', name: '', m: 0, r: 1,
+      x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, oax: 0, oay: 0,
+      alive: true, reveal: 0, revealDelay: null, def,
+      trail: [], lastTrail: -1, trailSpan: 10, trailMax: 120, trailInt: 0.1,
+      trailWidth: 1.2, trailAlpha: 0.2, trailColor: '#ffffff', trailRgb: '255,255,255'
+    }, o);
+  }
+
+  function buildBelt() {
+    const rng = mulberry32((SEED ^ 0x1b873593) >>> 0);
+    sim.asteroids = [];
+    for (let i = 0; i < ASTEROID_COUNT; i++) {
+      const a = 311 + rng() * 35;                     // world units
+      const e = rng() * rng() * 0.08;
+      const argp = rng() * TAU;
+      const M0 = rng() * TAU;
+      const n = Math.sqrt(G / (a * a * a));
+      const size = 0.78 + rng() * rng() * 1.55;
+      const bright = 0.3 + rng() * 0.6;
+      const tint = rng();
+      const col = tint < 0.55 ? '#b4bede' : (tint < 0.82 ? '#d2c7b4' : '#a1adcc');
+      sim.asteroids.push({ a, e, c: Math.cos(argp), s: Math.sin(argp), M0, n, size, bright, col });
+    }
+  }
+
+  // Approximate position of a belt particle (Kepler's equation, 3 Newton steps).
+  const _beltTmp = { x: 0, y: 0, sx: 0, sy: 0 };
+  function beltPos(ast, t, out) {
+    let M = (ast.M0 + ast.n * t) % TAU;
+    if (M < 0) M += TAU;
+    let E = M + ast.e * Math.sin(M) * (1 + ast.e * Math.cos(M));
+    for (let k = 0; k < 3; k++) E -= (E - ast.e * Math.sin(E) - M) / (1 - ast.e * Math.cos(E));
+    const x = ast.a * (Math.cos(E) - ast.e);
+    const y = ast.a * Math.sqrt(1 - ast.e * ast.e) * Math.sin(E);
+    out.x = x * ast.c - y * ast.s;
+    out.y = x * ast.s + y * ast.c;
+    return out;
+  }
+
+  function spawnComet(opts) {
+    opts = opts || {};
+    const rng = rngComet;
+    const initial = !!opts.initial;
+    let name, a, e, argp, nu, retro;
+    if (opts.name) {
+      name = opts.name; a = opts.a; e = opts.e; argp = opts.argp; nu = opts.nu0; retro = !!opts.retro;
+    } else {
+      let baseName = COMET_NAMES[(rng() * COMET_NAMES.length) | 0];
+      if (sim.comets.some(c => c.name === baseName)) baseName += ' II';
+      name = baseName;
+      const q = 56 + rng() * 72;                 // perihelion
+      const Q = 560 + rng() * 300;              // aphelion
+      e = (Q - q) / (Q + q);
+      a = (Q + q) / 2;
+      argp = rng() * TAU;
+      retro = rng() < 0.22;
+      const r0 = q + (Q - q) * (0.55 + rng() * 0.32);
+      const p = a * (1 - e * e);
+      const cosNu = clamp((p / r0 - 1) / e, -0.999, 0.999);
+      nu = -Math.acos(cosNu);
+    }
+    const st = stateFromElements(sim.star.x, sim.star.y, sim.star.vx, sim.star.vy, a, e, argp, nu, G * sim.star.m, retro);
+    const c = makeBody({
+      kind: 'comet', name, m: 0, r: 1.4,
+      x: st.x, y: st.y, vx: st.vx, vy: st.vy,
+      revealDelay: initial ? (opts.revealDelay != null ? opts.revealDelay : 2.2) : null,
+      reveal: 0,
+      trailSpan: 9, trailMax: 170, trailInt: 0.052, trailWidth: 1.15, trailAlpha: 0.25,
+      trailColor: '#cfe4ff', trailRgb: '207,228,255',
+      def: { color: '#cfe4ff', light: '#eef6ff', rgb: '207,228,255', rgbLight: '238,246,255' }
+    });
+    c.a0 = a; c.e0 = e; c.retro = retro; c.initial = initial; c.age = 0;
+    c.seed = rng() * 10;
+    c.tailJit = [];
+    for (let i = 0; i < 22; i++) c.tailJit.push(rng());
+    const pa = pointAccel(c.x, c.y, sim.massive);
+    c.ax = pa[0]; c.ay = pa[1];
+    sim.comets.push(c);
+    return c;
+  }
+
+  function resetScene(opts) {
+    opts = opts || {};
+    rngScene = mulberry32(SEED);
+    rngComet = mulberry32((SEED ^ 0x9e3779b9) >>> 0);
+    rngUser = mulberry32((SEED ^ 0x51ed270b) >>> 0);
+    simTime = 0; acc = 0; fx = []; nextId = 1; hover = null;
+    sim = { star: null, planets: [], moons: [], massive: [], comets: [], motes: [], asteroids: [], moteSeq: 0, nextCometAt: 0, fingerprint: '' };
+
+    // star
+    const star = makeBody({
+      kind: 'star', name: STAR.name, m: 1, r: STAR_RADIUS_WORLD, x: 0, y: 0, vx: 0, vy: 0,
+      revealDelay: 0.02, def: { color: '#ffd7a2', light: '#fff3dd', rgb: '255,215,162', rgbLight: '255,243,221' }
+    });
+    sim.star = star; sim.massive.push(star);
+
+    // planets and moons
+    PLANET_DEFS.forEach((def, i) => {
+      const mu = G * (1 + def.m);
+      const st = stateFromElements(0, 0, 0, 0, def.a, def.e, def.argp, def.nu0, mu);
+      const period = TAU * Math.sqrt(def.a * def.a * def.a / mu);
+      const p = makeBody({
+        kind: 'planet', name: def.name, m: def.m, r: def.r, def,
+        x: st.x, y: st.y, vx: st.vx, vy: st.vy,
+        revealDelay: def.revealDelay, spriteIndex: i,
+        trailSpan: clamp(period * 0.17, 3.2, 24), trailMax: 120, trailWidth: 1.35, trailAlpha: 0.22,
+        trailColor: mixHex(def.light, '#ffffff', 0.15)
+      });
+      p.trailInt = p.trailSpan / 92;
+      p.trailRgb = rgbStr(p.trailColor);
+      p.period0 = period;
+      p.x0 = p.x; p.y0 = p.y;
+      sim.planets.push(p); sim.massive.push(p);
+
+      (def.moons || []).forEach((md, j) => {
+        const muM = G * (def.m + md.m);
+        const mArgp = rngScene() * TAU, mNu = rngScene() * TAU;
+        const rel = stateFromElements(0, 0, 0, 0, md.a, md.e, mArgp, mNu, muM);
+        const mPeriod = TAU * Math.sqrt(md.a * md.a * md.a / muM);
+        const mdef = { color: md.color, light: md.light, style: 'rocky', rgb: rgbStr(md.color), rgbLight: rgbStr(md.light) };
+        const mo = makeBody({
+          kind: 'moon', name: md.name, m: md.m, r: md.r, def: mdef, parent: p,
+          x: p.x + rel.x, y: p.y + rel.y, vx: p.vx + rel.vx, vy: p.vy + rel.vy,
+          rx: rel.x, ry: rel.y, rvx: rel.vx, rvy: rel.vy,
+          revealDelay: def.revealDelay + 0.22 + j * 0.08, spriteIndex: j,
+          trailSpan: clamp(mPeriod * 0.62, 2.6, 16), trailMax: 90, trailWidth: 0.95, trailAlpha: 0.2,
+          trailColor: mixHex(md.light, '#ffffff', 0.1)
+        });
+        mo.trailInt = mo.trailSpan / 78;
+        mo.trailRgb = rgbStr(mo.trailColor);
+        mo.period0 = mPeriod;
+        sim.moons.push(mo);
+      });
+    });
+
+    // zero the total momentum so the system's barycentre stays at rest
+    let totPx = 0, totPy = 0, totM = 0;
+    for (const b of sim.massive) { totPx += b.m * b.vx; totPy += b.m * b.vy; totM += b.m; }
+    const vcx = totPx / totM, vcy = totPy / totM;
+    for (const b of sim.massive) { b.vx -= vcx; b.vy -= vcy; }
+    for (const mo of sim.moons) { mo.vx -= vcx; mo.vy -= vcy; }
+
+    // seed comets
+    COMET_DEFS.forEach((cd) => { spawnComet(Object.assign({ initial: true }, cd)); });
+    sim.nextCometAt = 26 + rngComet() * 16;
+
+    buildBelt();
+    computeAccel(sim.massive);
+
+    // deterministic fingerprint of the initial scene
+    const fpParts = [];
+    for (const p of sim.planets) fpParts.push(p.name, p.x0.toFixed(4), p.y0.toFixed(4));
+    for (let i = 0; i < 3; i++) fpParts.push(sim.asteroids[i].a.toFixed(4), sim.asteroids[i].M0.toFixed(4));
+    for (const c of sim.comets) fpParts.push(c.name, c.x.toFixed(4), c.y.toFixed(4));
+    sim.fingerprint = hashStr(fpParts.join('|'));
+
+    // camera, focus and controls
+    state.focus = null; focusBlend = 0; focusOffset.x = 0; focusOffset.y = 0;
+    cam.x = 0; cam.y = 0;
+    state.reduceMotion = !!(mqReduce && mqReduce.matches);
+    state.introActive = !state.reduceMotion;
+    state.introT = state.reduceMotion ? 9 : 0;
+    state.introZoom = !state.reduceMotion;
+    cam.zoom = state.reduceMotion ? 1 : 1.1;
+    cam.zoomGoal = 1;
+    W.beltReveal = state.reduceMotion ? 1 : 0;
+
+    if (opts.keepSpeed) {
+      // keep user-selected speed (not used by Reset, kept for API completeness)
+    } else if (state.reduceMotion) {
+      state.speedIdx = 0; state.lastSpeedIdx = 3;
+    } else {
+      state.speedIdx = 3; state.lastSpeedIdx = 3;
+    }
+
+    if (state.reduceMotion) {
+      for (const b of allBodies()) b.reveal = 1;
+    } else {
+      for (const b of allBodies()) b.reveal = 0;
+    }
+    sim.star.reveal = state.reduceMotion ? 1 : 0;
+
+    // ensure reveal values at t=0 for reduced/normal
+    if (!state.reduceMotion) updateReveals(0);
+
+    syncControls();
+    updateTelemetry();
+    updateScaleBar();
+  }
+
+  function allBodies() {
+    const out = [sim.star];
+    for (const p of sim.planets) out.push(p);
+    for (const m of sim.moons) out.push(m);
+    for (const c of sim.comets) out.push(c);
+    for (const m of sim.motes) out.push(m);
+    return out;
+  }
+
+  // =====================================================================
+  //  PHYSICS
+  // =====================================================================
+  function computeAccel(list) {
+    const n = list.length;
+    for (let i = 0; i < n; i++) { list[i].ax = 0; list[i].ay = 0; }
+    for (let i = 0; i < n; i++) {
+      const a = list[i];
+      for (let j = i + 1; j < n; j++) {
+        const b = list[j];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const d2 = dx * dx + dy * dy + EPS2;
+        const inv = 1 / (d2 * Math.sqrt(d2));
+        const fa = G * b.m * inv, fb = G * a.m * inv;
+        a.ax += fa * dx; a.ay += fa * dy;
+        b.ax -= fb * dx; b.ay -= fb * dy;
+      }
+    }
+  }
+
+  function pointAccel(x, y, list) {
+    let ax = 0, ay = 0;
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      const dx = b.x - x, dy = b.y - y;
+      const d2 = dx * dx + dy * dy + EPS2;
+      const f = G * b.m / (d2 * Math.sqrt(d2));
+      ax += f * dx; ay += f * dy;
+    }
+    return [ax, ay];
+  }
+
+  function sampleTrail(b) {
+    if (simTime - b.lastTrail >= b.trailInt) {
+      b.lastTrail = simTime;
+      b.trail.push({ x: b.x, y: b.y, t: simTime });
+      const minT = simTime - b.trailSpan;
+      while (b.trail.length > 2 && b.trail[0].t < minT) b.trail.shift();
+      while (b.trail.length > b.trailMax) b.trail.shift();
+    }
+  }
+
+  function step(dt) {
+    simTime += dt;
+
+    // --- massive bodies: velocity Verlet
+    const list = sim.massive;
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      b.x += b.vx * dt + 0.5 * b.ax * dt * dt;
+      b.y += b.vy * dt + 0.5 * b.ay * dt * dt;
+      b.oax = b.ax; b.oay = b.ay;
+    }
+    computeAccel(list);
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      b.vx += 0.5 * (b.oax + b.ax) * dt;
+      b.vy += 0.5 * (b.oay + b.ay) * dt;
+    }
+
+    // --- moons: hierarchical two-body motion around parent
+    for (let i = 0; i < sim.moons.length; i++) {
+      const m = sim.moons[i], p = m.parent;
+      const mu = G * (p.m + m.m);
+      let d2 = m.rx * m.rx + m.ry * m.ry + MOON_SOFT2;
+      let f = -mu / (d2 * Math.sqrt(d2));
+      const oax = f * m.rx, oay = f * m.ry;
+      m.rx += m.rvx * dt + 0.5 * oax * dt * dt;
+      m.ry += m.rvy * dt + 0.5 * oay * dt * dt;
+      d2 = m.rx * m.rx + m.ry * m.ry + MOON_SOFT2;
+      f = -mu / (d2 * Math.sqrt(d2));
+      m.rvx += 0.5 * (oax + f * m.rx) * dt;
+      m.rvy += 0.5 * (oay + f * m.ry) * dt;
+      m.x = p.x + m.rx; m.y = p.y + m.ry; m.vx = p.vx + m.rvx; m.vy = p.vy + m.rvy;
+    }
+
+    // --- comets: massless test particles in the massive field
+    for (let i = 0; i < sim.comets.length; i++) {
+      const c = sim.comets[i];
+      c.x += c.vx * dt + 0.5 * c.ax * dt * dt;
+      c.y += c.vy * dt + 0.5 * c.ay * dt * dt;
+      const pa = pointAccel(c.x, c.y, list);
+      c.vx += 0.5 * (c.ax + pa[0]) * dt;
+      c.vy += 0.5 * (c.ay + pa[1]) * dt;
+      c.ax = pa[0]; c.ay = pa[1];
+      c.age += dt;
+    }
+
+    // --- trails
+    for (let i = 0; i < sim.planets.length; i++) sampleTrail(sim.planets[i]);
+    for (let i = 0; i < sim.moons.length; i++) sampleTrail(sim.moons[i]);
+    for (let i = 0; i < sim.motes.length; i++) sampleTrail(sim.motes[i]);
+    for (let i = 0; i < sim.comets.length; i++) sampleTrail(sim.comets[i]);
+
+    // --- occasional new comet
+    if (simTime >= sim.nextCometAt) {
+      if (sim.comets.length < MAX_COMETS) {
+        const c = spawnComet({});
+        toast('Comet ' + c.name + ' inbound', true);
+      }
+      sim.nextCometAt = simTime + 40 + rngComet() * 34;
+    }
+
+    // --- cull comets that leave or fall into the star
+    for (let i = sim.comets.length - 1; i >= 0; i--) {
+      const c = sim.comets[i];
+      const r = Math.hypot(c.x - sim.star.x, c.y - sim.star.y);
+      if (r > 1300 || r < 9 || (!c.initial && c.age > 460)) {
+        sim.comets.splice(i, 1);
+        addFx('ring', c.x, c.y, 0.9, 3, 26, '200,220,255', 0.5);
+        if (state.focus === c) { clearFocus(); toast(c.name + ' has departed'); }
+      }
+    }
+
+    // --- absorb planted masses that meet a planet or the star
+    for (let i = sim.motes.length - 1; i >= 0; i--) {
+      const mote = sim.motes[i];
+      let hit = null;
+      const ds = Math.hypot(mote.x - sim.star.x, mote.y - sim.star.y);
+      if (ds < sim.star.r * 0.72 + mote.r * 0.4) hit = sim.star;
+      else {
+        for (let j = 0; j < sim.planets.length; j++) {
+          const p = sim.planets[j];
+          if (Math.hypot(mote.x - p.x, mote.y - p.y) < p.r * 0.7 + mote.r * 0.4) { hit = p; break; }
+        }
+      }
+      if (hit) absorbMote(mote, hit);
+    }
+  }
+
+  function absorbMote(mote, hit) {
+    const idx = sim.motes.indexOf(mote);
+    if (idx >= 0) sim.motes.splice(idx, 1);
+    const midx = sim.massive.indexOf(mote);
+    if (midx >= 0) sim.massive.splice(midx, 1);
+    // transfer momentum (the mote is tiny; this is essentially a soft merge)
+    const total = hit.m + mote.m;
+    hit.vx = (hit.vx * hit.m + mote.vx * mote.m) / total;
+    hit.vy = (hit.vy * hit.m + mote.vy * mote.m) / total;
+    hit.m = total;
+    addFx('ring', hit.x, hit.y, 0.85, hit.r + 2, hit.r + 30, hit.def.rgbLight, 0.6);
+    addFx('flash', hit.x, hit.y, 0.5, hit.r, 0, hit.def.rgbLight, 0.6);
+    computeAccel(sim.massive);
+    if (hover === mote) hover = null;
+    if (state.focus === mote) { setFocus(hit); toast(mote.name + ' merged with ' + hit.name); }
+    else toast(mote.name + ' merged with ' + hit.name, true);
+  }
+
+  function plantMass(wx, wy) {
+    if (sim.motes.length >= MAX_MOTES) {
+      toast('Mass limit reached — ' + MAX_MOTES + ' motes in orbit');
+      return null;
+    }
+    // strongest local gravity source
+    let best = sim.star, bestA = 0;
+    for (let i = 0; i < sim.massive.length; i++) {
+      const b = sim.massive[i];
+      const dx = b.x - wx, dy = b.y - wy;
+      const a = G * b.m / (dx * dx + dy * dy + 9);
+      if (a > bestA) { bestA = a; best = b; }
+    }
+    let rx = wx - best.x, ry = wy - best.y;
+    let rd = Math.hypot(rx, ry);
+    const minD = best.kind === 'star' ? best.r + 24 : best.r + 4.5;
+    if (rd < minD) {
+      if (rd < 1e-3) { rx = 1; ry = 0; rd = 1; }
+      rx *= minD / rd; ry *= minD / rd; rd = minD;
+    }
+    const px = best.x + rx, py = best.y + ry;
+    const mu = G * (best.m + MOTE_M);
+    const speed = Math.sqrt(mu / rd) * (0.95 + rngUser() * 0.09);
+    // prograde (counter-clockwise) circular motion plus a touch of radial drift
+    const tx = -ry / rd, ty = rx / rd;
+    const vr = (rngUser() - 0.5) * 0.04 * speed;
+    const ux = rx / rd, uy = ry / rd;
+    const vx = best.vx + tx * speed + ux * vr;
+    const vy = best.vy + ty * speed + uy * vr;
+
+    const ci = (rngUser() * MOTE_COLORS.length) | 0;
+    const mc = MOTE_COLORS[ci];
+    const mdef = { color: mc[0], light: mc[1], style: 'rocky', rgb: rgbStr(mc[0]), rgbLight: rgbStr(mc[1]) };
+    const name = 'Mote ' + String(++sim.moteSeq).padStart(2, '0');
+    const radius = 2.1 + rngUser() * 1.0;
+    const mote = makeBody({
+      kind: 'mote', name, m: MOTE_M, r: radius, def: mdef, spriteIndex: ci,
+      x: px, y: py, vx, vy, revealDelay: null, reveal: 0,
+      trailSpan: 10, trailMax: 140, trailWidth: 1.25, trailAlpha: 0.26,
+      trailColor: mixHex(mc[1], '#ffffff', 0.1)
+    });
+    mote.trailInt = mote.trailSpan / 110;
+    mote.trailRgb = rgbStr(mote.trailColor);
+    mote.lastTrail = simTime - 1;
+    sim.motes.push(mote);
+    sim.massive.push(mote);
+    computeAccel(sim.massive);
+
+    addFx('ring', px, py, 0.95, 3, 40, mdef.rgbLight, 0.75);
+    addFx('flash', px, py, 0.55, 6, 0, mdef.rgbLight, 0.65);
+    toast(name + ' planted around ' + best.name);
+    return mote;
+  }
+
+  // =====================================================================
+  //  REVEAL, FX, CAMERA
+  // =====================================================================
+  function updateReveals(dtr) {
+    if (state.reduceMotion) {
+      state.introActive = false; state.introZoom = false; state.introT = 9; W.beltReveal = 1;
+      for (const b of allBodies()) b.reveal = 1;
+      return;
+    }
+    if (state.introActive) {
+      state.introT += dtr;
+      for (const b of allBodies()) {
+        if (b.revealDelay != null) b.reveal = smoothstep(b.revealDelay, b.revealDelay + 0.85, state.introT);
+        else if (b.reveal < 1) b.reveal = Math.min(1, b.reveal + dtr * 3.2);
+      }
+      W.beltReveal = smoothstep(1.28, 2.15, state.introT);
+      if (state.introT > 3.6) {
+        state.introActive = false; state.introZoom = false;
+        for (const b of allBodies()) b.reveal = 1;
+        W.beltReveal = 1;
+      }
+    } else {
+      for (const b of allBodies()) if (b.reveal < 1) b.reveal = Math.min(1, b.reveal + dtr * 3.2);
+      if (W.beltReveal < 1) W.beltReveal = Math.min(1, W.beltReveal + dtr * 2.2);
+    }
+  }
+
+  function addFx(type, x, y, life, r0, r1, rgb, alpha) {
+    if (state.reduceMotion) return;
+    fx.push({ type, x, y, age: 0, life, r0, r1, rgb, alpha });
+  }
+  function updateFx(dtr) {
+    for (let i = fx.length - 1; i >= 0; i--) {
+      fx[i].age += dtr;
+      if (fx[i].age >= fx[i].life) fx.splice(i, 1);
+    }
+  }
+
+  function focusZoomFor(b) {
+    if (b.kind === 'star') return 1;
+    if (b.kind === 'planet') return b.def.a < 135 ? 5.2 : 4.0;
+    if (b.kind === 'moon') return 7.0;
+    if (b.kind === 'comet') return 2.3;
+    return 5.0;
+  }
+  function setFocus(b) {
+    if (!b) return;
+    state.focus = b;
+    focusOffset.x = cam.x - b.x; focusOffset.y = cam.y - b.y;
+    focusBlend = state.reduceMotion ? 0 : 1;
+    state.introZoom = false;
+    cam.zoomGoal = clamp(focusZoomFor(b), MIN_ZOOM, MAX_ZOOM);
+    if (state.reduceMotion) cam.zoom = cam.zoomGoal;
+    hideHint();
+  }
+  function clearFocus() {
+    state.focus = null; focusBlend = 0; cam.zoomGoal = cam.zoom;
+  }
+  function cycleFocus(dir) {
+    if (!sim) return;
+    const list = [sim.star, ...sim.planets, ...sim.comets, ...sim.motes];
+    if (!list.length) return;
+    let idx = list.indexOf(state.focus);
+    let next;
+    if (idx < 0) next = dir >= 0 ? list[0] : list[list.length - 1];
+    else next = list[(idx + dir + list.length) % list.length];
+    setFocus(next);
+    toast('Following ' + next.name);
+  }
+
+  function updateCamera(dtr) {
+    if (state.focus) {
+      const b = state.focus;
+      focusBlend *= state.reduceMotion ? 0 : Math.exp(-dtr * 5.4);
+      if (focusBlend < 0.002) focusBlend = 0;
+      cam.x = b.x + focusOffset.x * focusBlend;
+      cam.y = b.y + focusOffset.y * focusBlend;
+    }
+    const kz = state.reduceMotion ? 1 : 1 - Math.exp(-dtr * (state.introZoom ? 1.7 : 6.4));
+    cam.zoom += (cam.zoomGoal - cam.zoom) * kz;
+    if (Math.abs(cam.zoomGoal - cam.zoom) < 0.0004) cam.zoom = cam.zoomGoal;
+    if (state.introZoom && Math.abs(cam.zoomGoal - cam.zoom) < 0.002) state.introZoom = false;
+    cam.zoom = clamp(cam.zoom, MIN_ZOOM, MAX_ZOOM);
+  }
+
+  function zoomAt(px, py, factor) {
+    state.introZoom = false;
+    const before = effScale();
+    const wx = cam.x + (px - W.w / 2) / before;
+    const wy = cam.y + (py - W.h / 2) / before;
+    const nz = clamp(cam.zoom * factor, MIN_ZOOM, MAX_ZOOM);
+    cam.zoom = nz; cam.zoomGoal = nz;
+    if (!state.focus) {
+      const after = effScale();
+      cam.x = wx - (px - W.w / 2) / after;
+      cam.y = wy - (py - W.h / 2) / after;
+    }
+  }
+  function zoomStep(f) {
+    state.introZoom = false;
+    cam.zoomGoal = clamp(cam.zoomGoal * f, MIN_ZOOM, MAX_ZOOM);
+    if (state.reduceMotion) cam.zoom = cam.zoomGoal;
+    hideHint();
+  }
+  function resetView() {
+    clearFocus();
+    cam.x = 0; cam.y = 0; cam.zoomGoal = 1; state.introZoom = false;
+    if (state.reduceMotion) cam.zoom = 1;
+    hideHint();
+    toast('View reset');
+  }
+
+  // =====================================================================
+  //  PICKING
+  // =====================================================================
+  function pickBody(px, py) {
+    if (!sim) return null;
+    const s = effScale(), ox = W.w / 2 - cam.x * s, oy = W.h / 2 - cam.y * s;
+    let best = null, bestScore = 1e9;
+    const test = (b, minPx) => {
+      if (!b || b.reveal < 0.3) return;
+      const sx = b.x * s + ox, sy = b.y * s + oy, R = b.r * s;
+      const d = Math.hypot(px - sx, py - sy);
+      if (d > Math.max(R + 7, minPx)) return;
+      const score = d - R;
+      if (score < bestScore) { bestScore = score; best = b; }
+    };
+    test(sim.star, 18);
+    for (const p of sim.planets) test(p, 12);
+    for (const m of sim.moons) test(m, 9);
+    for (const c of sim.comets) test(c, 14);
+    for (const m of sim.motes) test(m, 11);
+    return best;
+  }
+
+  // =====================================================================
+  //  RENDERING
+  // =====================================================================
+  function softBlob(g, x, y, r, rgb, a) {
+    if (r <= 0.5 || a <= 0.002) return;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, 'rgba(' + rgb + ',' + a.toFixed(3) + ')');
+    gr.addColorStop(0.32, 'rgba(' + rgb + ',' + (a * 0.46).toFixed(3) + ')');
+    gr.addColorStop(0.66, 'rgba(' + rgb + ',' + (a * 0.12).toFixed(3) + ')');
+    gr.addColorStop(1, 'rgba(' + rgb + ',0)');
+    g.fillStyle = gr;
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+  }
+
+  function blurInto(src, dst, px) {
+    const c = dst.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.filter = 'none';
+    c.fillStyle = '#000'; c.fillRect(0, 0, dst.width, dst.height);
+    if (canFilter) {
+      c.filter = 'blur(' + px + 'px)';
+      c.drawImage(src, 0, 0);
+      c.filter = 'none';
+    } else {
+      c.globalAlpha = 0.75;
+      c.drawImage(src, 0, 0);
+      c.globalAlpha = 1;
+    }
+  }
+  function tintOpaque(dst, src, color) {
+    const c = dst.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+    c.drawImage(src, 0, 0);
+    c.globalCompositeOperation = 'multiply';
+    c.fillStyle = color;
+    c.fillRect(0, 0, dst.width, dst.height);
+    c.globalCompositeOperation = 'source-over';
+  }
+
+  function drawOrbit(c, s, ox, oy, parent, relX, relY, relVx, relVy, mu, rgb, alpha, width, bright) {
+    if (alpha <= 0.004) return;
+    const r0 = Math.hypot(relX, relY);
+    if (r0 < 1e-6) return;
+    const h = relX * relVy - relY * relVx;
+    const v2 = relVx * relVx + relVy * relVy;
+    const E = v2 / 2 - mu / r0;
+    if (E >= -1e-10) return;
+    const invMu = 1 / mu, a = -mu / (2 * E);
+    const ex = relVy * h * invMu - relX / r0;
+    const ey = -relVx * h * invMu - relY / r0;
+    const e = Math.hypot(ex, ey);
+    if (e >= 0.985) return;
+    const semi = h * h * invMu;
+    const om = Math.atan2(ey, ex);
+    const N = e > 0.55 ? 280 : 150;
+    const px = parent.x * s + ox, py = parent.y * s + oy;
+
+    c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = 1;
+    c.strokeStyle = 'rgba(' + rgb + ',' + alpha.toFixed(4) + ')';
+    c.lineWidth = width;
+    c.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const nu = (i / N) * TAU;
+      const rr = semi / (1 + e * Math.cos(nu));
+      const th = om + nu;
+      const x = px + Math.cos(th) * rr * s, y = py + Math.sin(th) * rr * s;
+      if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+    }
+    c.closePath();
+    c.stroke();
+
+    if (bright > 0) {
+      const nuNow = Math.atan2(relY, relX) - om;
+      c.strokeStyle = 'rgba(' + rgb + ',' + Math.min(0.9, alpha * 2.7 * bright).toFixed(4) + ')';
+      c.lineWidth = width * 1.6;
+      c.beginPath();
+      for (let i = 0; i <= 14; i++) {
+        const nu = nuNow - 0.44 + (i / 14) * 0.44;
+        const rr = semi / (1 + e * Math.cos(nu));
+        const th = om + nu;
+        const x = px + Math.cos(th) * rr * s, y = py + Math.sin(th) * rr * s;
+        if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+      }
+      c.stroke();
+    }
+  }
+
+  function drawTrail(c, b, s, ox, oy, alphaMul) {
+    const tr = b.trail, n = tr.length;
+    if (n < 2) return;
+    const B = 5;
+    const zl = clamp(Math.pow(cam.zoom, 0.35), 0.85, 2.0);
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    c.strokeStyle = 'rgb(' + b.trailRgb + ')';
+    const lx = b.x * s + ox, ly = b.y * s + oy;
+    for (let k = 0; k < B; k++) {
+      const start = Math.floor(k * (n - 1) / B);
+      c.beginPath();
+      c.moveTo(tr[start].x * s + ox, tr[start].y * s + oy);
+      for (let i = start + 1; i < n; i++) c.lineTo(tr[i].x * s + ox, tr[i].y * s + oy);
+      c.lineTo(lx, ly);
+      const t = (k + 0.72) / B;
+      c.globalAlpha = alphaMul * b.trailAlpha * Math.pow(t, 1.35);
+      c.lineWidth = Math.max(0.55, b.trailWidth * zl * (0.35 + 0.75 * t));
+      c.stroke();
+    }
+    c.globalAlpha = 1;
+  }
+
+  function drawRings(c, p, sx, sy, R, front, alpha) {
+    const bands = [
+      [1.24, 0.08, 0.34, '#b6a997'],
+      [1.36, 0.13, 0.56, '#d8ccb8'],
+      [1.495, 0.045, 0.30, '#9da5bf'],
+      [1.58, 0.145, 0.50, '#cec2ac'],
+      [1.725, 0.045, 0.36, '#e7dcc6'],
+      [1.805, 0.07, 0.28, '#b5afc2']
+    ];
+    c.save();
+    c.translate(sx, sy);
+    c.rotate(-0.36);
+    c.scale(1, 0.34);
+    c.globalCompositeOperation = 'source-over';
+    const a0 = front ? 0 : Math.PI, a1 = front ? Math.PI : TAU;
+    for (let i = 0; i < bands.length; i++) {
+      const bd = bands[i];
+      c.beginPath();
+      c.arc(0, 0, R * bd[0], a0, a1);
+      c.strokeStyle = rgba(bd[3], bd[2] * alpha);
+      c.lineWidth = Math.max(0.7, R * bd[1] * 1.25);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function drawSphere(c, b, sx, sy, R, alpha, sp) {
+    if (alpha <= 0.004) return;
+    if (!sp) return;
+    if (R * 2 < 1.15) {
+      c.globalCompositeOperation = 'source-over';
+      c.globalAlpha = alpha;
+      c.fillStyle = b.def.color;
+      const sz = Math.max(1.2, R * 2);
+      c.fillRect(sx - sz / 2, sy - sz / 2, sz, sz);
+      c.globalAlpha = 1;
+      return;
+    }
+    const ang = Math.atan2(sim.star.y - b.y, sim.star.x - b.x);
+    const k = R / sp.R, L = sp.S * k;
+    c.save();
+    c.translate(sx, sy);
+    // soft atmospheric halo
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = alpha * (b.kind === 'planet' ? 0.11 : 0.09);
+    const hr = R * 2.3;
+    const hg = c.createRadialGradient(0, 0, R * 0.78, 0, 0, hr);
+    hg.addColorStop(0, 'rgba(' + b.def.rgbLight + ',0.85)');
+    hg.addColorStop(0.5, 'rgba(' + b.def.rgbLight + ',0.22)');
+    hg.addColorStop(1, 'rgba(' + b.def.rgbLight + ',0)');
+    c.fillStyle = hg;
+    c.beginPath(); c.arc(0, 0, hr, 0, TAU); c.fill();
+    // sphere, rotated so its lit side (+X) faces the star
+    c.rotate(ang);
+    c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = alpha;
+    c.drawImage(sp.base, -L / 2, -L / 2, L, L);
+    if (sp.red && R > 2.0 && alpha > 0.6) {
+      const off = clamp(R * 0.045, 0.35, 2.4);
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = alpha * 0.15;
+      c.drawImage(sp.red, -L / 2 - off, -L / 2, L, L);
+      c.drawImage(sp.blue, -L / 2 + off, -L / 2, L, L);
+    }
+    c.restore();
+    c.globalAlpha = 1;
+  }
+
+  function drawComet(c, cm, s, ox, oy, time) {
+    const sx = cm.x * s + ox, sy = cm.y * s + oy;
+    if (sx < -260 || sx > W.w + 260 || sy < -260 || sy > W.h + 260) return;
+    const alpha = cm.reveal;
+    const dxs = cm.x - sim.star.x, dys = cm.y - sim.star.y;
+    const Rv = Math.max(1, Math.hypot(dxs, dys));
+    const ux = dxs / Rv, uy = dys / Rv;
+    const vlen = Math.hypot(cm.vx, cm.vy) || 1;
+    const vdx = cm.vx / vlen, vdy = cm.vy / vlen;
+    let tx = ux - vdx * 0.32, ty = uy - vdy * 0.32;
+    const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+    const tailLen = clamp(7200 / Rv, 26, 175);       // world units
+    const pxPerWorld = s;
+
+    c.globalCompositeOperation = 'lighter';
+    // straight ion tail
+    const ionLen = tailLen * 1.3;
+    const ig = c.createLinearGradient(sx, sy, sx + tx * ionLen * pxPerWorld, sy + ty * ionLen * pxPerWorld);
+    ig.addColorStop(0, 'rgba(160,205,255,' + (0.5 * alpha).toFixed(3) + ')');
+    ig.addColorStop(0.45, 'rgba(116,166,255,' + (0.17 * alpha).toFixed(3) + ')');
+    ig.addColorStop(1, 'rgba(80,120,255,0)');
+    c.strokeStyle = ig;
+    c.lineWidth = Math.max(1, 2.0 * Math.pow(cam.zoom, 0.3));
+    c.beginPath();
+    c.moveTo(sx, sy);
+    c.lineTo(sx + tx * ionLen * pxPerWorld, sy + ty * ionLen * pxPerWorld);
+    c.stroke();
+
+    // curved dust tail made of soft particles
+    const zoomS = Math.pow(cam.zoom, 0.25);
+    for (let i = 0; i < 22; i++) {
+      const f = (i + 0.6) / 22;
+      const ff = Math.pow(f, 1.12);
+      const dist = ff * tailLen * pxPerWorld;
+      const spread = (cm.tailJit[i] - 0.5) * tailLen * 0.2 * ff * pxPerWorld;
+      const px = sx + tx * dist - ty * spread;
+      const py = sy + ty * dist + tx * spread;
+      const tw = 0.62 + 0.38 * Math.sin(time * 1.8 + i * 1.7 + cm.seed * 6.0);
+      const size = Math.max(2.2, (13 - f * 9.2) * zoomS * (0.65 + cm.tailJit[(i + 7) % 22] * 0.7));
+      c.globalAlpha = alpha * (1 - f) * 0.85 * tw;
+      c.drawImage(i % 2 ? sprites.dustWarm : sprites.dustBlue, px - size / 2, py - size / 2, size, size);
+    }
+    // coma and nucleus
+    c.globalAlpha = alpha;
+    const cs = Math.max(8, 11 * zoomS);
+    c.drawImage(sprites.dustBlue, sx - cs / 2, sy - cs / 2, cs, cs);
+    c.drawImage(sprites.dustWhite, sx - cs * 0.28, sy - cs * 0.28, cs * 0.56, cs * 0.56);
+    c.fillStyle = '#f4f9ff';
+    c.beginPath();
+    c.arc(sx, sy, Math.max(1.1, 1.35 * Math.pow(cam.zoom, 0.4)), 0, TAU);
+    c.fill();
+    c.globalAlpha = 1;
+  }
+
+  function drawCometGlow(g, cm, s, ox, oy, time) {
+    const sx = cm.x * s + ox, sy = cm.y * s + oy;
+    if (sx < -300 || sx > W.w + 300 || sy < -300 || sy > W.h + 300) return;
+    const dxs = cm.x - sim.star.x, dys = cm.y - sim.star.y;
+    const Rv = Math.max(1, Math.hypot(dxs, dys));
+    const ux = dxs / Rv, uy = dys / Rv;
+    const vlen = Math.hypot(cm.vx, cm.vy) || 1;
+    let tx = ux - (cm.vx / vlen) * 0.32, ty = uy - (cm.vy / vlen) * 0.32;
+    const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+    const tailLen = clamp(7200 / Rv, 26, 175) * s;
+    softBlob(g, sx, sy, Math.max(9, 16 * Math.pow(cam.zoom, 0.2)), '190,220,255', 0.6 * cm.reveal);
+    for (let i = 0; i < 5; i++) {
+      const f = (i + 0.7) / 5;
+      softBlob(g, sx + tx * tailLen * f, sy + ty * tailLen * f, Math.max(8, tailLen * 0.36 * (1 - f * 0.5)), '140,185,255', 0.22 * (1 - f) * cm.reveal);
+    }
+  }
+
+  function drawStar(c, time, s, ox, oy) {
+    const star = sim.star, rev = star.reveal;
+    if (rev <= 0.004) return;
+    const sx = star.x * s + ox, sy = star.y * s + oy;
+    const R = Math.max(1.2, star.r * s);
+    const pulse = state.reduceMotion ? 1 : 1 + 0.04 * Math.sin(time * 1.1);
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    // wide halo
+    let k = (R / 150) * 6.6 * pulse;
+    c.globalAlpha = 0.68 * rev;
+    c.drawImage(sprites.halo, sx - 256 * k, sy - 256 * k, 512 * k, 512 * k);
+    // inner halo
+    k = (R / 150) * 2.9 * pulse;
+    c.globalAlpha = 0.76 * rev;
+    c.drawImage(sprites.halo, sx - 256 * k, sy - 256 * k, 512 * k, 512 * k);
+    // anamorphic streak
+    const sw = R * 17, sh = Math.max(4.5, R * 1.3);
+    c.globalAlpha = 0.42 * rev;
+    c.drawImage(sprites.streak, sx - sw / 2, sy - sh / 2, sw, sh);
+    // core
+    k = R / 150;
+    c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = rev;
+    c.translate(sx, sy);
+    c.rotate(state.reduceMotion ? 0 : time * 0.012);
+    c.drawImage(sprites.star.base, -256 * k, -256 * k, 512 * k, 512 * k);
+    // chromatic rim
+    c.globalCompositeOperation = 'lighter';
+    const off = Math.max(0.45, R * 0.035);
+    c.globalAlpha = 0.2 * rev;
+    c.drawImage(sprites.star.red, -256 * k - off, -256 * k, 512 * k, 512 * k);
+    c.drawImage(sprites.star.blue, -256 * k + off, -256 * k, 512 * k, 512 * k);
+    c.restore();
+    c.globalAlpha = 1;
+  }
+
+  function drawFx(c, s, ox, oy) {
+    if (!fx.length) return;
+    c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < fx.length; i++) {
+      const f = fx[i], k = clamp(f.age / f.life, 0, 1), e = 1 - Math.pow(1 - k, 3);
+      const sx = f.x * s + ox, sy = f.y * s + oy;
+      if (f.type === 'ring') {
+        const rr = (f.r0 + (f.r1 - f.r0) * e) * s;
+        c.globalAlpha = (1 - k) * f.alpha;
+        c.strokeStyle = 'rgba(' + f.rgb + ',1)';
+        c.lineWidth = Math.max(0.7, (1.7 * (1 - k) + 0.4) * Math.pow(cam.zoom, 0.3));
+        c.beginPath(); c.arc(sx, sy, rr, 0, TAU); c.stroke();
+      } else {
+        softBlob(c, sx, sy, Math.max(4, (f.r0 + e * f.r0 * 2.2) * s * 0.5), f.rgb, (1 - k) * f.alpha);
+      }
+    }
+    c.globalAlpha = 1;
+  }
+
+  function drawReticle(c, sx, sy, R, time, strong) {
+    const rr = Math.max(R + 12, 21);
+    c.save();
+    c.translate(sx, sy);
+    c.rotate(state.reduceMotion ? -0.62 : time * 0.22);
+    c.globalCompositeOperation = 'source-over';
+    c.strokeStyle = strong ? 'rgba(255,231,198,0.72)' : 'rgba(210,214,250,0.34)';
+    c.lineWidth = strong ? 1.05 : 0.85;
+    for (let k = 0; k < 4; k++) {
+      const a0 = k * HALF_PI + 0.3, a1 = a0 + HALF_PI - 0.6;
+      c.beginPath(); c.arc(0, 0, rr, a0, a1); c.stroke();
+    }
+    if (strong) {
+      c.globalAlpha = 0.5;
+      for (let k = 0; k < 4; k++) {
+        const a = k * HALF_PI;
+        c.beginPath();
+        c.moveTo(Math.cos(a) * (rr + 3), Math.sin(a) * (rr + 3));
+        c.lineTo(Math.cos(a) * (rr + 7), Math.sin(a) * (rr + 7));
+        c.stroke();
+      }
+    }
+    c.restore();
+  }
+
+  const LABEL_DIRS = [[0.80, -0.60], [0.80, 0.60], [-0.80, -0.60], [-0.80, 0.60], [0.0, -1.0], [0.0, 1.0], [1.0, 0.0], [-1.0, 0.0]];
+  function drawLabels(c, s, ox, oy) {
+    if (!state.labels) return;
+    const placed = [];
+    c.save();
+    c.font = '500 9.5px ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    if ('letterSpacing' in c) c.letterSpacing = '2.0px';
+    c.textBaseline = 'middle';
+    c.shadowColor = 'rgba(3,2,12,0.95)';
+    c.shadowBlur = 7;
+
+    // solid obstacles: labels should not sit on top of the star or planets
+    const obstacles = [];
+    {
+      const rr = sim.star.r * s + 12;
+      obstacles.push({ x: sim.star.x * s + ox - rr, y: sim.star.y * s + oy - rr, w: rr * 2, h: rr * 2 });
+      for (const p of sim.planets) {
+        if (p.reveal < 0.35) continue;
+        const rr2 = Math.max(p.r * s * (p.def.ring ? 1.82 : 1.3), 7);
+        obstacles.push({ x: p.x * s + ox - rr2, y: p.y * s + oy - rr2, w: rr2 * 2, h: rr2 * 2 });
+      }
+    }
+    const hitsAny = (rect, list) => {
+      for (let r = 0; r < list.length; r++) {
+        const o = list[r];
+        if (!(rect.x + rect.w < o.x || rect.x > o.x + o.w || rect.y + rect.h < o.y || rect.y > o.y + o.h)) return true;
+      }
+      return false;
+    };
+
+    const items = [{ b: sim.star, label: 'VESPER', small: false }];
+    for (const p of sim.planets) items.push({ b: p, label: p.name.toUpperCase(), small: false });
+    for (const cm of sim.comets) items.push({ b: cm, label: cm.name.toUpperCase(), small: false });
+    for (const m of sim.motes) items.push({ b: m, label: m.name.toUpperCase(), small: true });
+    if (cam.zoom >= 1.9) for (const mo of sim.moons) items.push({ b: mo, label: mo.name.toUpperCase(), small: true });
+
+    for (let idx = 0; idx < items.length; idx++) {
+      const it = items[idx], b = it.b;
+      if (b.reveal < 0.35) continue;
+      const sx = b.x * s + ox, sy = b.y * s + oy;
+      const R = Math.max(b.r * s, 1.5);
+      if (sx < 16 || sx > W.w - 16 || sy < 16 || sy > W.h - 16) continue;
+      const outerR = b.def && b.def.ring ? R * 1.86 : R;
+      const dist = Math.max(outerR + 14, 21) + (b.kind === 'star' ? 8 : 0);
+      const tw = c.measureText(it.label).width;
+      const start = (b._labelDir || 0) % LABEL_DIRS.length;
+      let ok = false;
+      for (let k = 0; k < LABEL_DIRS.length && !ok; k++) {
+        const di = (start + k) % LABEL_DIRS.length;
+        const d = LABEL_DIRS[di];
+        const tx = sx + d[0] * dist, ty = sy + d[1] * dist;
+        const rect = d[0] >= 0
+          ? { x: tx - 5, y: ty - 8, w: tw + 14, h: 16 }
+          : { x: tx - tw - 9, y: ty - 8, w: tw + 14, h: 16 };
+        if (rect.x < 8 || rect.y < 8 || rect.x + rect.w > W.w - 8 || rect.y + rect.h > W.h - 8) continue;
+        if (hitsAny(rect, placed) || hitsAny(rect, obstacles)) continue;
+        placed.push(rect);
+        b._labelDir = di;
+        ok = true;
+        const isStar = b.kind === 'star';
+        const focal = (b === state.focus) || (b === hover);
+        const isComet = b.kind === 'comet';
+        c.globalAlpha = (isStar ? 0.94 : (focal ? 0.96 : (it.small ? 0.72 : 0.8))) * Math.min(1, b.reveal);
+        c.strokeStyle = isStar ? 'rgba(255,214,170,0.55)' : (isComet ? 'rgba(160,200,255,0.45)' : 'rgba(196,202,245,0.36)');
+        c.lineWidth = 0.8;
+        c.beginPath();
+        const lineStart = outerR + 3;
+        c.moveTo(sx + d[0] * lineStart, sy + d[1] * lineStart);
+        c.lineTo(sx + d[0] * (dist - 4), sy + d[1] * (dist - 4));
+        c.stroke();
+        c.fillStyle = isStar ? '#ffe4bd' : (isComet ? '#d7e7ff' : (it.small ? '#d3d1ee' : '#f0edff'));
+        c.textAlign = d[0] > 0.2 ? 'left' : (d[0] < -0.2 ? 'right' : 'center');
+        c.fillText(it.label, tx, ty + 0.5);
+      }
+    }
+    c.restore();
+  }
+
+  function renderScene(time, s, ox, oy) {
+    const c = sctx, w = W.w, h = W.h;
+    c.setTransform(W.dpr, 0, 0, W.dpr, 0, 0);
+    c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.filter = 'none';
+    c.clearRect(0, 0, w, h);
+    const star = sim.star;
+
+    // ---- fine orbit lines
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    for (let i = 0; i < sim.planets.length; i++) {
+      const p = sim.planets[i];
+      if (p.reveal <= 0.01) continue;
+      drawOrbit(c, s, ox, oy, star, p.x - star.x, p.y - star.y, p.vx - star.vx, p.vy - star.vy,
+        G * (star.m + p.m), p.def.rgb, 0.21 * p.reveal * (p === state.focus ? 1.45 : 1), 0.75, 1);
+    }
+    if (cam.zoom > 1.75) {
+      for (let i = 0; i < sim.moons.length; i++) {
+        const mo = sim.moons[i];
+        if (mo.reveal <= 0.01 || mo.parent.reveal < 0.4) continue;
+        drawOrbit(c, s, ox, oy, mo.parent, mo.rx, mo.ry, mo.rvx, mo.rvy,
+          G * (mo.parent.m + mo.m), mo.def.rgbLight, 0.2 * mo.reveal, 0.65, 1);
+      }
+    }
+    for (let i = 0; i < sim.motes.length; i++) {
+      const m = sim.motes[i];
+      if (m.reveal <= 0.01) continue;
+      drawOrbit(c, s, ox, oy, star, m.x - star.x, m.y - star.y, m.vx - star.vx, m.vy - star.vy,
+        G * (star.m + m.m), m.def.rgbLight, 0.11 * m.reveal, 0.65, m === state.focus ? 1 : 0);
+    }
+    for (let i = 0; i < sim.comets.length; i++) {
+      const cm = sim.comets[i];
+      if (cm.reveal <= 0.01) continue;
+      drawOrbit(c, s, ox, oy, star, cm.x - star.x, cm.y - star.y, cm.vx - star.vx, cm.vy - star.vy,
+        G * star.m, '150,185,255', 0.08 * cm.reveal, 0.65, 0);
+    }
+
+    // ---- long-exposure trails
+    if (state.trails) {
+      c.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < sim.planets.length; i++) { const p = sim.planets[i]; if (p.reveal > 0.02) drawTrail(c, p, s, ox, oy, p.reveal); }
+      for (let i = 0; i < sim.moons.length; i++) { const m = sim.moons[i]; if (m.reveal > 0.02) drawTrail(c, m, s, ox, oy, m.reveal); }
+      for (let i = 0; i < sim.motes.length; i++) { const m = sim.motes[i]; if (m.reveal > 0.02) drawTrail(c, m, s, ox, oy, m.reveal); }
+      for (let i = 0; i < sim.comets.length; i++) { const cm = sim.comets[i]; if (cm.reveal > 0.02) drawTrail(c, cm, s, ox, oy, cm.reveal); }
+      c.globalAlpha = 1;
+    }
+
+    // ---- comets
+    c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < sim.comets.length; i++) {
+      const cm = sim.comets[i];
+      if (cm.reveal > 0.01) drawComet(c, cm, s, ox, oy, time);
+    }
+
+    // ---- asteroid belt (analytic Kepler ellipses)
+    const beltRev = W.beltReveal;
+    if (beltRev > 0.01) {
+      c.globalCompositeOperation = 'lighter';
+      const sizeK = clamp(Math.pow(cam.zoom, 0.4), 0.85, 2.0);
+      const bx = W.beltXY;
+      for (let i = 0; i < sim.asteroids.length; i++) {
+        const ast = sim.asteroids[i];
+        const o = beltPos(ast, simTime, _beltTmp);
+        const sx = o.x * s + ox, sy = o.y * s + oy;
+        bx[i * 2] = sx; bx[i * 2 + 1] = sy;
+        if (sx < -10 || sx > w + 10 || sy < -10 || sy > h + 10) continue;
+        c.globalAlpha = ast.bright * beltRev;
+        c.fillStyle = ast.col;
+        const sz = Math.max(0.75, ast.size * sizeK);
+        if (sz > 1.25) { c.beginPath(); c.arc(sx, sy, sz * 0.5, 0, TAU); c.fill(); }
+        else c.fillRect(sx - sz * 0.5, sy - sz * 0.5, sz, sz);
+      }
+      c.globalAlpha = 1;
+    }
+
+    // ---- planets with rings
+    c.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < sim.planets.length; i++) {
+      const p = sim.planets[i];
+      if (p.reveal <= 0.004) continue;
+      const sx = p.x * s + ox, sy = p.y * s + oy, R = p.r * s;
+      if (sx < -R * 3 - 20 || sx > w + R * 3 + 20 || sy < -R * 3 - 20 || sy > h + R * 3 + 20) continue;
+      if (p.def.ring) drawRings(c, p, sx, sy, R, false, p.reveal);
+      drawSphere(c, p, sx, sy, R, p.reveal, planetSprites[p.spriteIndex]);
+      if (p.def.ring) drawRings(c, p, sx, sy, R, true, p.reveal);
+    }
+    // ---- moons
+    for (let i = 0; i < sim.moons.length; i++) {
+      const mo = sim.moons[i];
+      if (mo.reveal <= 0.004) continue;
+      const sx = mo.x * s + ox, sy = mo.y * s + oy;
+      if (sx < -30 || sx > w + 30 || sy < -30 || sy > h + 30) continue;
+      drawSphere(c, mo, sx, sy, mo.r * s, mo.reveal, moonSprites[mo.parent.spriteIndex][mo.spriteIndex]);
+    }
+    // ---- planted masses
+    for (let i = 0; i < sim.motes.length; i++) {
+      const m = sim.motes[i];
+      if (m.reveal <= 0.004) continue;
+      const sx = m.x * s + ox, sy = m.y * s + oy;
+      if (sx < -30 || sx > w + 30 || sy < -30 || sy > h + 30) continue;
+      drawSphere(c, m, sx, sy, m.r * s, m.reveal, moteSprites[m.spriteIndex]);
+    }
+    // ---- star
+    drawStar(c, time, s, ox, oy);
+
+    // ---- transient ripples & flashes
+    drawFx(c, s, ox, oy);
+
+    // ---- hover ring and focus reticle
+    if (hover && hover !== state.focus) {
+      const sx = hover.x * s + ox, sy = hover.y * s + oy;
+      drawReticle(c, sx, sy, Math.max(hover.r * s, 2), time, false);
+    }
+    if (state.focus) {
+      const b = state.focus;
+      drawReticle(c, b.x * s + ox, b.y * s + oy, Math.max(b.r * s, 2), time, true);
+    }
+
+    // ---- labels
+    drawLabels(c, s, ox, oy);
+  }
+
+  function renderGlow(time, s, ox, oy) {
+    const g = gctx, w = W.w, h = W.h;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.filter = 'none';
+    g.fillStyle = '#000'; g.fillRect(0, 0, W.gw, W.gh);
+    g.setTransform(W.gw / w, 0, 0, W.gh / h, 0, 0);
+    g.globalCompositeOperation = 'lighter';
+
+    const star = sim.star;
+    if (star.reveal > 0.01) {
+      const sx = star.x * s + ox, sy = star.y * s + oy, sr = Math.max(1, star.r * s * star.reveal);
+      const pulse = state.reduceMotion ? 1 : 1 + 0.05 * Math.sin(time * 1.1);
+      softBlob(g, sx, sy, sr * 9.2 * pulse, '255,136,74', 0.15);
+      softBlob(g, sx, sy, sr * 4.6 * pulse, '255,164,98', 0.28);
+      softBlob(g, sx, sy, sr * 2.3, '255,204,150', 0.68);
+    }
+    for (let i = 0; i < sim.planets.length; i++) {
+      const p = sim.planets[i];
+      if (p.reveal < 0.02) continue;
+      const x = p.x * s + ox, y = p.y * s + oy, R = Math.max(1.4, p.r * s);
+      if (x < -80 || x > w + 80 || y < -80 || y > h + 80) continue;
+      softBlob(g, x, y, R * 2.5, p.def.rgbLight, 0.19 * p.reveal);
+      if (p.def.ring) softBlob(g, x, y, R * 4.4, '228,210,182', 0.10 * p.reveal);
+    }
+    for (let i = 0; i < sim.moons.length; i++) {
+      const mo = sim.moons[i];
+      if (mo.reveal < 0.05) continue;
+      const x = mo.x * s + ox, y = mo.y * s + oy;
+      if (x < -30 || x > w + 30 || y < -30 || y > h + 30) continue;
+      softBlob(g, x, y, Math.max(4, mo.r * s * 2.3), mo.def.rgbLight, 0.2 * mo.reveal);
+    }
+    for (let i = 0; i < sim.motes.length; i++) {
+      const m = sim.motes[i];
+      if (m.reveal < 0.05) continue;
+      const x = m.x * s + ox, y = m.y * s + oy;
+      if (x < -30 || x > w + 30 || y < -30 || y > h + 30) continue;
+      softBlob(g, x, y, Math.max(7, m.r * s * 3.4), m.def.rgbLight, 0.4 * m.reveal);
+    }
+    for (let i = 0; i < sim.comets.length; i++) {
+      const cm = sim.comets[i];
+      if (cm.reveal > 0.05) drawCometGlow(g, cm, s, ox, oy, time);
+    }
+
+    // trails bloom as soft additive strokes
+    if (state.trails) {
+      g.lineCap = 'round'; g.lineJoin = 'round';
+      const strokeGlow = (b) => {
+        const tr = b.trail, n = tr.length;
+        if (n < 3 || b.reveal < 0.05) return;
+        const start = Math.floor(n * 0.35);
+        g.beginPath();
+        g.moveTo(tr[start].x * s + ox, tr[start].y * s + oy);
+        for (let i = start + 1; i < n; i++) g.lineTo(tr[i].x * s + ox, tr[i].y * s + oy);
+        g.lineTo(b.x * s + ox, b.y * s + oy);
+        g.strokeStyle = 'rgba(' + b.trailRgb + ',' + (0.24 * b.reveal).toFixed(3) + ')';
+        g.lineWidth = Math.max(1.1, 2.4 * b.trailWidth);
+        g.stroke();
+      };
+      for (let i = 0; i < sim.planets.length; i++) strokeGlow(sim.planets[i]);
+      for (let i = 0; i < sim.moons.length; i++) strokeGlow(sim.moons[i]);
+      for (let i = 0; i < sim.motes.length; i++) strokeGlow(sim.motes[i]);
+      for (let i = 0; i < sim.comets.length; i++) strokeGlow(sim.comets[i]);
+    }
+
+    // belt haze
+    if (W.beltReveal > 0.01) {
+      g.fillStyle = 'rgb(168,178,222)';
+      for (let i = 0; i < sim.asteroids.length; i++) {
+        const x = W.beltXY[i * 2], y = W.beltXY[i * 2 + 1];
+        if (x < -4 || x > w + 4 || y < -4 || y > h + 4) continue;
+        g.globalAlpha = 0.2 * W.beltReveal * sim.asteroids[i].bright;
+        g.fillRect(x - 0.8, y - 0.8, 1.6, 1.6);
+      }
+      g.globalAlpha = 1;
+    }
+
+    blurInto(glowCanvas, bloomA, 1.5);
+    blurInto(glowCanvas, bloomB, 6.5);
+    tintOpaque(bloomRed, bloomA, '#ff6b55');
+    tintOpaque(bloomBlue, bloomA, '#587cff');
+  }
+
+  function drawScaled(img, k) {
+    ctx.save();
+    ctx.translate(W.w / 2, W.h / 2);
+    ctx.scale(k, k);
+    ctx.drawImage(img, -W.w / 2, -W.h / 2, W.w, W.h);
+    ctx.restore();
+  }
+
+  function drawTwinkles(time) {
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < twinkles.length; i++) {
+      const t = twinkles[i];
+      const tw = 0.5 + 0.5 * Math.sin(time * t.speed + t.phase);
+      const a = t.alpha * (0.28 + 0.72 * tw * tw);
+      if (a < 0.025) continue;
+      const sz = t.size * (t.big ? 1.7 : 1);
+      ctx.globalAlpha = a;
+      ctx.drawImage(sprites.spark, t.nx * W.w - sz / 2, t.ny * W.h - sz / 2, sz, sz);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function render(time) {
+    const w = W.w, h = W.h;
+    const s = effScale();
+    const ox = w / 2 - cam.x * s, oy = h / 2 - cam.y * s;
+
+    renderScene(time, s, ox, oy);
+    renderGlow(time, s, ox, oy);
+
+    ctx.setTransform(W.dpr, 0, 0, W.dpr, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.filter = 'none';
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(bgCanvas, 0, 0, w, h);
+
+    if (!state.reduceMotion) drawTwinkles(time);
+
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.drawImage(sceneCanvas, 0, 0, w, h);
+
+    // additive bloom with a breath of chromatic aberration at the edges
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.36;
+    ctx.drawImage(bloomB, 0, 0, w, h);
+    ctx.globalAlpha = 0.64;
+    ctx.drawImage(bloomA, 0, 0, w, h);
+    ctx.globalAlpha = 0.24;
+    drawScaled(bloomRed, 1.0075);
+    ctx.globalAlpha = 0.2;
+    drawScaled(bloomBlue, 0.9935);
+
+    // filmic grain
+    ctx.globalCompositeOperation = 'overlay';
+    ctx.globalAlpha = 0.42;
+    ctx.fillStyle = grainPattern;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
+
+  // =====================================================================
+  //  UI / HUD
+  // =====================================================================
+  function toast(msg, quiet) {
+    ui.toast.textContent = msg;
+    ui.toast.classList.add('show');
+    ui.srStatus.textContent = msg;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { ui.toast.classList.remove('show'); }, quiet ? 1900 : 2400);
+  }
+  function hideHint() {
+    if (hintHidden) return;
+    hintHidden = true;
+    ui.hint.classList.add('hide');
+  }
+
+  function setTele(eyebrow, name, rows) {
+    ui.teleEyebrow.textContent = eyebrow;
+    ui.teleName.textContent = name;
+    for (let i = 0; i < 4; i++) {
+      ui.teleK[i].textContent = rows[i][0];
+      ui.teleV[i].textContent = rows[i][1];
+    }
+  }
+  function updateTelemetry() {
+    if (!sim) return;
+    const f = state.focus;
+    if (!f) {
+      setTele('SYSTEM OVERVIEW', 'Vesper', [
+        ['BODIES', String(totalBodies())],
+        ['ELAPSED', fmtElapsed(simTime)],
+        ['SPAN', fmtNum(W.w / (AU * effScale()), 1) + ' AU'],
+        ['COMETS', sim.comets.length + ' active']
+      ]);
+      return;
+    }
+    const b = f;
+    if (b.kind === 'star') {
+      setTele('STAR · SYSTEM ROOT', b.name, [
+        ['MASS', '1.00 M★'],
+        ['PLANETS', String(sim.planets.length)],
+        ['MOONS', String(sim.moons.length)],
+        ['MOTES', sim.motes.length + ' / ' + MAX_MOTES]
+      ]);
+    } else if (b.kind === 'moon') {
+      const el = elementsFromRelative(b.rx, b.ry, b.rvx, b.rvy, G * (b.parent.m + b.m));
+      setTele('MOON OF ' + b.parent.name.toUpperCase(), b.name, [
+        ['MASS', fmtMass(b.m)],
+        ['DISTANCE', fmtNum(Math.hypot(b.x - sim.star.x, b.y - sim.star.y) / AU, 2) + ' AU'],
+        ['ORBIT', el && isFinite(el.T) ? fmtNum(el.T, 1) + ' s' : '—'],
+        ['VELOCITY', fmtNum(Math.hypot(b.vx - sim.star.vx, b.vy - sim.star.vy) / AU, 2) + ' AU/s']
+      ]);
+    } else if (b.kind === 'comet') {
+      const el = elementsFromRelative(b.x - sim.star.x, b.y - sim.star.y, b.vx - sim.star.vx, b.vy - sim.star.vy, G * sim.star.m);
+      const e = el && isFinite(el.e) ? el.e : b.e0;
+      const q = el && isFinite(el.a) ? el.a * (1 - e) : b.a0 * (1 - b.e0);
+      setTele('COMET · ICY BODY', b.name, [
+        ['PERIHELION', fmtNum(q / AU, 2) + ' AU'],
+        ['ECCENTRICITY', fmtNum(e, 2)],
+        ['DISTANCE', fmtNum(Math.hypot(b.x - sim.star.x, b.y - sim.star.y) / AU, 2) + ' AU'],
+        ['VELOCITY', fmtNum(Math.hypot(b.vx - sim.star.vx, b.vy - sim.star.vy) / AU, 2) + ' AU/s']
+      ]);
+    } else {
+      const el = elementsFromRelative(b.x - sim.star.x, b.y - sim.star.y, b.vx - sim.star.vx, b.vy - sim.star.vy, G * (sim.star.m + b.m));
+      setTele(b.kind === 'mote' ? 'PLANTED MASS' : 'PLANET', b.name, [
+        ['MASS', fmtMass(b.m)],
+        ['DISTANCE', fmtNum(Math.hypot(b.x - sim.star.x, b.y - sim.star.y) / AU, 2) + ' AU'],
+        ['ORBIT', el && isFinite(el.T) ? fmtNum(el.T, 1) + ' s' : 'unbound'],
+        ['VELOCITY', fmtNum(Math.hypot(b.vx - sim.star.vx, b.vy - sim.star.vy) / AU, 2) + ' AU/s']
+      ]);
+    }
+  }
+
+  const NICE_AU = [0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20, 50];
+  function updateScaleBar() {
+    if (!sim) return;
+    const s = effScale();
+    const targetAU = (92 / s) / AU;
+    let best = NICE_AU[0], bestD = 1e9;
+    for (let i = 0; i < NICE_AU.length; i++) {
+      const d = Math.abs(Math.log(NICE_AU[i] / targetAU));
+      if (d < bestD) { bestD = d; best = NICE_AU[i]; }
+    }
+    const px = Math.max(22, Math.round(best * AU * s));
+    ui.scaleLine.style.width = px + 'px';
+    ui.scaleText.textContent = (best < 1 ? best.toFixed(best < 0.1 ? 2 : 1) : String(best)) + ' AU';
+    ui.zoomText.textContent = 'ZOOM ' + cam.zoom.toFixed(2) + '×';
+  }
+
+  function syncControls() {
+    const idx = state.speedIdx, v = SPEEDS[idx];
+    ui.speedSlider.value = String(idx);
+    ui.speedSlider.style.setProperty('--pct', (idx / (SPEEDS.length - 1) * 100).toFixed(1) + '%');
+    ui.speedSlider.setAttribute('aria-valuetext', v === 0 ? 'Paused' : v + '×');
+    ui.speedOut.textContent = v === 0 ? 'PAUSED' : v + '×';
+    ui.playBtn.classList.toggle('is-paused', v === 0);
+    ui.playBtn.setAttribute('aria-label', v === 0 ? 'Play simulation' : 'Pause simulation');
+    ui.labelsBtn.setAttribute('aria-pressed', state.labels ? 'true' : 'false');
+    ui.trailsBtn.setAttribute('aria-pressed', state.trails ? 'true' : 'false');
+    ui.seedText.textContent = SEED_LABEL;
+  }
+  function setSpeedIdx(idx) {
+    const n = clamp(idx | 0, 0, SPEEDS.length - 1);
+    state.speedIdx = n;
+    if (n > 0) state.lastSpeedIdx = n;
+    syncControls();
+  }
+  function stepSpeed(dir) {
+    setSpeedIdx(state.speedIdx + dir);
+    const v = SPEEDS[state.speedIdx];
+    toast(v === 0 ? 'Time paused' : 'Time ' + v + '×', true);
+  }
+  function togglePlay() {
+    if (state.speedIdx === 0) setSpeedIdx(state.lastSpeedIdx || 3);
+    else { state.lastSpeedIdx = state.speedIdx; setSpeedIdx(0); }
+    hideHint();
+  }
+  function toggleLabels() {
+    state.labels = !state.labels;
+    syncControls();
+    toast(state.labels ? 'Labels on' : 'Labels off', true);
+  }
+  function toggleTrails() {
+    state.trails = !state.trails;
+    syncControls();
+    toast(state.trails ? 'Trails on' : 'Trails off', true);
+  }
+  function handleClick(px, py) {
+    hideHint();
+    const hit = pickBody(px, py);
+    if (hit) {
+      setFocus(hit);
+      toast('Following ' + hit.name);
+      return;
+    }
+    const wpt = screenToWorld(px, py);
+    plantMass(wpt.x, wpt.y);
+  }
+
+  // =====================================================================
+  //  EVENT WIRING
+  // =====================================================================
+  const pointers = new Map();
+  let drag = null, pinch = null, suppressClick = false;
+
+  function pinchGeometry() {
+    const pts = Array.from(pointers.values());
+    if (pts.length < 2) return null;
+    const dx = pts[1].x - pts[0].x, dy = pts[1].y - pts[0].y;
+    return { d: Math.hypot(dx, dy) || 1, mx: (pts[0].x + pts[1].x) / 2, my: (pts[0].y + pts[1].y) / 2 };
+  }
+
+  function bindEvents() {
+    ui.playBtn.addEventListener('click', () => { togglePlay(); });
+    ui.speedSlider.addEventListener('input', () => {
+      setSpeedIdx(parseInt(ui.speedSlider.value, 10) || 0);
+      hideHint();
+    });
+    ui.labelsBtn.addEventListener('click', toggleLabels);
+    ui.trailsBtn.addEventListener('click', toggleTrails);
+    ui.resetBtn.addEventListener('click', () => {
+      resetScene({});
+      toast('Reset to seed ' + SEED_LABEL);
+    });
+
+    stage.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      try { stage.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) {
+        suppressClick = false;
+        drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, moved: false };
+      } else {
+        drag = null; suppressClick = true;
+        pinch = pinchGeometry();
+      }
+    });
+    stage.addEventListener('pointermove', (e) => {
+      if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size >= 2) {
+        const now = pinchGeometry();
+        if (pinch && now) {
+          zoomAt(now.mx, now.my, clamp(now.d / pinch.d, 0.8, 1.25));
+          if (!state.focus) {
+            const s = effScale();
+            cam.x -= (now.mx - pinch.mx) / s;
+            cam.y -= (now.my - pinch.my) / s;
+            cam.zoomGoal = cam.zoom;
+          }
+        }
+        pinch = now; suppressClick = true; hideHint();
+        return;
+      }
+      if (drag && e.pointerId === drag.id) {
+        if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 5) {
+          drag.moved = true;
+          if (state.focus) clearFocus();
+          stage.classList.add('dragging');
+          hideHint();
+        }
+        if (drag.moved) {
+          const s = effScale();
+          cam.x -= (e.clientX - drag.lx) / s;
+          cam.y -= (e.clientY - drag.ly) / s;
+          cam.zoomGoal = cam.zoom;
+          state.introZoom = false;
+        }
+        drag.lx = e.clientX; drag.ly = e.clientY;
+        return;
+      }
+      if (e.pointerType === 'mouse') {
+        hover = pickBody(e.clientX, e.clientY);
+        stage.classList.toggle('pointing', !!hover);
+      }
+    });
+    const endPointer = (e) => {
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) pinch = null;
+      if (drag && e.pointerId === drag.id) {
+        const d = drag; drag = null;
+        stage.classList.remove('dragging');
+        if (e.type === 'pointerup' && !d.moved && !suppressClick) handleClick(e.clientX, e.clientY);
+      }
+      if (pointers.size === 0) suppressClick = false;
+    };
+    stage.addEventListener('pointerup', endPointer);
+    stage.addEventListener('pointercancel', endPointer);
+    stage.addEventListener('pointerleave', () => {
+      if (!drag) { hover = null; stage.classList.remove('pointing'); }
+    });
+
+    stage.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? 300 : 1);
+      const f = Math.exp(-e.deltaY * unit * 0.00135);
+      zoomAt(e.clientX, e.clientY, clamp(f, 0.72, 1.38));
+      hideHint();
+    }, { passive: false });
+
+    window.addEventListener('keydown', (e) => {
+      const t = e.target, tag = t && t.tagName;
+      if (tag === 'INPUT' || tag === 'BUTTON' || tag === 'TEXTAREA' || tag === 'SELECT') {
+        if (e.code === 'Space' || e.code === 'Enter' || (e.code && e.code.indexOf('Arrow') === 0)) return;
+      }
+      switch (e.code) {
+        case 'Space': e.preventDefault(); if (!e.repeat) togglePlay(); break;
+        case 'ArrowLeft': e.preventDefault(); stepSpeed(-1); hideHint(); break;
+        case 'ArrowRight': e.preventDefault(); stepSpeed(1); hideHint(); break;
+        case 'KeyL': if (!e.repeat) toggleLabels(); break;
+        case 'KeyT': if (!e.repeat) toggleTrails(); break;
+        case 'KeyR': if (!e.repeat) { resetScene({}); toast('Reset to seed ' + SEED_LABEL); } break;
+        case 'KeyF': if (!e.repeat) cycleFocus(e.shiftKey ? -1 : 1); break;
+        case 'Escape': if (state.focus) { clearFocus(); toast('Free camera'); } break;
+        case 'Equal': case 'NumpadAdd': case 'BracketRight': e.preventDefault(); zoomStep(1.28); break;
+        case 'Minus': case 'NumpadSubtract': case 'BracketLeft': e.preventDefault(); zoomStep(0.78); break;
+        case 'Digit0': if (!e.repeat) resetView(); break;
+        default: break;
+      }
+    });
+
+    let resizeQueued = false;
+    window.addEventListener('resize', () => {
+      if (resizeQueued) return;
+      resizeQueued = true;
+      requestAnimationFrame(() => { resizeQueued = false; resize(); });
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      perf.hidden = document.hidden;
+      if (document.hidden) {
+        stopLoop();
+      } else {
+        lastNow = performance.now();
+        acc = 0;
+        startLoop();
+      }
+    });
+
+    if (mqReduce) {
+      const onChange = (ev) => {
+        state.reduceMotion = ev.matches;
+        if (state.reduceMotion) {
+          state.introActive = false; state.introZoom = false;
+          for (const b of allBodies()) b.reveal = 1;
+          W.beltReveal = 1;
+          cam.zoomGoal = cam.zoom;
+          if (state.focus) { focusBlend = 0; cam.zoom = cam.zoomGoal; }
+        }
+      };
+      if (mqReduce.addEventListener) mqReduce.addEventListener('change', onChange);
+      else if (mqReduce.addListener) mqReduce.addListener(onChange);
+    }
+
+    setTimeout(() => { hideHint(); }, 22000);
+  }
+
+  // =====================================================================
+  //  RESIZE & MAIN LOOP
+  // =====================================================================
+  function resize() {
+    const w = Math.max(320, window.innerWidth || 1280);
+    const h = Math.max(320, window.innerHeight || 720);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W.w = w; W.h = h; W.dpr = dpr;
+    W.fit = Math.min(w / 1000, h / 1050);
+    stage.width = Math.round(w * dpr); stage.height = Math.round(h * dpr);
+    sceneCanvas.width = stage.width; sceneCanvas.height = stage.height;
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    const gw = Math.max(180, Math.round(w / 4)), gh = Math.max(140, Math.round(h / 4));
+    W.gw = gw; W.gh = gh;
+    glowCanvas.width = gw; glowCanvas.height = gh;
+    bloomA.width = gw; bloomA.height = gh;
+    bloomB.width = gw; bloomB.height = gh;
+    bloomRed.width = gw; bloomRed.height = gh;
+    bloomBlue.width = gw; bloomBlue.height = gh;
+    W.beltXY = new Float32Array(sim ? sim.asteroids.length * 2 : ASTEROID_COUNT * 2);
+    buildBackground();
+    buildTwinkles();
+    updateTelemetry();
+    updateScaleBar();
+  }
+
+  function frame(now) {
+    if (!perf.rafActive) return;
+    rafId = requestAnimationFrame(frame);
+    const dtr = Math.min(0.05, Math.max(0, (now - lastNow) / 1000));
+    lastNow = now;
+    perf.frames++;
+    perf.lastDt = dtr;
+
+    updateReveals(dtr);
+    const sp = SPEEDS[state.speedIdx];
+    if (sp > 0) {
+      acc += dtr * sp;
+      // avoid spiraling after a long stall
+      if (acc > DT * MAX_STEPS) acc = DT * MAX_STEPS;
+      let steps = 0;
+      while (acc >= DT && steps < MAX_STEPS) { step(DT); acc -= DT; steps++; }
+    } else {
+      acc = 0;
+    }
+    updateCamera(dtr);
+    updateFx(dtr);
+    render(now / 1000);
+
+    // HUD refresh ~8 times per second
+    hudClock += dtr;
+    if (hudClock > 0.12) {
+      hudClock = 0;
+      updateTelemetry();
+      updateScaleBar();
+    }
+  }
+  let hudClock = 0;
+
+  function startLoop() {
+    if (perf.rafActive) return;
+    perf.rafActive = true;
+    perf.hidden = false;
+    lastNow = performance.now();
+    rafId = requestAnimationFrame(frame);
+  }
+  function stopLoop() {
+    perf.rafActive = false;
+    perf.hidden = true;
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = 0;
+    acc = 0;
+  }
+
+  // =====================================================================
+  //  FAVICON, API, INIT
+  // =====================================================================
+  function installFavicon() {
+    try {
+      const c = mkCanvas(64, 64), x = c.getContext('2d');
+      x.fillStyle = '#080720'; x.fillRect(0, 0, 64, 64);
+      const g = x.createRadialGradient(32, 32, 0, 32, 32, 26);
+      g.addColorStop(0, '#fff7e6'); g.addColorStop(0.35, '#ffc27a'); g.addColorStop(0.7, 'rgba(255,140,80,0.35)'); g.addColorStop(1, 'rgba(255,120,70,0)');
+      x.fillStyle = g; x.beginPath(); x.arc(32, 32, 26, 0, TAU); x.fill();
+      x.strokeStyle = 'rgba(174,186,255,0.75)'; x.lineWidth = 2;
+      x.beginPath(); x.ellipse(32, 32, 28, 11, -0.5, 0.4, 5.4); x.stroke();
+      const link = document.createElement('link');
+      link.rel = 'icon'; link.type = 'image/png'; link.href = c.toDataURL('image/png');
+      document.head.appendChild(link);
+    } catch (_) { /* favicon is optional */ }
+  }
+
+  // A small read-only-ish surface for tests and the curious.
+  window.OrbitalGarden = {
+    getState() {
+      return {
+        seed: SEED_LABEL,
+        fingerprint: sim ? sim.fingerprint : '',
+        simTime, speed: SPEEDS[state.speedIdx], speedIdx: state.speedIdx, lastSpeed: SPEEDS[state.lastSpeedIdx],
+        labels: state.labels, trails: state.trails, reduceMotion: state.reduceMotion,
+        introT: state.introT, introActive: state.introActive, introZoom: state.introZoom,
+        zoom: cam.zoom, zoomGoal: cam.zoomGoal, camX: cam.x, camY: cam.y,
+        width: W.w, height: W.h, dpr: W.dpr, fit: W.fit,
+        focus: state.focus ? { kind: state.focus.kind, name: state.focus.name, x: state.focus.x, y: state.focus.y, screen: worldToScreen(state.focus.x, state.focus.y) } : null,
+        bodies: {
+          planets: sim ? sim.planets.length : 0, moons: sim ? sim.moons.length : 0,
+          asteroids: sim ? sim.asteroids.length : 0, motes: sim ? sim.motes.length : 0,
+          comets: sim ? sim.comets.length : 0, massive: sim ? sim.massive.length : 0,
+          total: sim ? totalBodies() : 0
+        },
+        planets: sim ? sim.planets.map(p => ({ name: p.name, x: p.x, y: p.y, vx: p.vx, vy: p.vy, reveal: p.reveal, screen: worldToScreen(p.x, p.y) })) : [],
+        comets: sim ? sim.comets.map(c => ({ name: c.name, x: c.x, y: c.y, screen: worldToScreen(c.x, c.y), reveal: c.reveal })) : [],
+        motes: sim ? sim.motes.map(m => ({ name: m.name, x: m.x, y: m.y, screen: worldToScreen(m.x, m.y), reveal: m.reveal })) : [],
+        frames: perf.frames, lastFrameMs: perf.lastDt * 1000, rafActive: perf.rafActive, hidden: perf.hidden,
+        bloom: { gw: W.gw, gh: W.gh, canFilter }
+      };
+    },
+    worldToScreen: (x, y) => worldToScreen(x, y),
+    screenToWorld: (x, y) => screenToWorld(x, y),
+    hitTest: (px, py) => { const h = pickBody(px, py); return h ? { kind: h.kind, name: h.name } : null; },
+    actions: {
+      setSpeedIdx, togglePlay, toggleLabels, toggleTrails,
+      reset: () => resetScene({}),
+      focusByName(name) { const b = allBodies().find(x => x.name === name); if (b) { setFocus(b); return true; } return false; },
+      clearFocus, zoomAt, resetView, cycleFocus,
+      plantAt: (x, y) => { const m = plantMass(x, y); return m ? m.name : null; }
+    }
+  };
+
+  function init() {
+    initSprites();
+    resize();
+    resetScene({ initial: true });
+    bindEvents();
+    installFavicon();
+    startLoop();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+</body>
+</html>

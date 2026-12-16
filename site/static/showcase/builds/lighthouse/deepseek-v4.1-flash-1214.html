@@ -1,0 +1,3000 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Cape Aurelia Lighthouse — A Living Cutaway</title>
+<style>
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    background: #070a14;
+    overflow: hidden;
+  }
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100%;
+  }
+  canvas {
+    display: block;
+    background: #070a14;
+    image-rendering: -moz-crisp-edges;
+    image-rendering: crisp-edges;
+    image-rendering: pixelated;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    outline: none;
+    box-shadow: 0 0 0 2px #1b2a56, 0 0 0 4px #070a14;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px; height: 1px;
+    padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0);
+    white-space: nowrap; border: 0;
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="view" width="480" height="270" tabindex="0" aria-label="Animated pixel-art cutaway of Cape Aurelia Lighthouse. Space pauses, left and right arrows change simulation speed, and the timeline strip at the bottom can be dragged.">
+    Cape Aurelia Lighthouse, founded 1874 on Greyfinch Shoal. An animated pixel-art cutaway of a four-floor lighthouse with a spiral stair, clockwork, Fresnel lens, keeper, cottage and sea.
+  </canvas>
+</div>
+<p class="sr-only">Controls: Space pauses or resumes. Left and right arrow keys change simulation speed. Drag the timeline strip at the bottom to set the time of day. URL parameters: t=HH:MM, paused=1, seed=N.</p>
+<script>
+(() => {
+'use strict';
+
+/* ==========================================================================
+   CAPE AURELIA LIGHTHOUSE — living cutaway
+   480x270 internal buffer, 48-colour palette, all pixels drawn procedurally.
+   Every animated value is a periodic function of time-of-day (tod, in hours),
+   so scrubbing the timeline reproduces the whole scene exactly.
+   ========================================================================== */
+
+const W = 480, H = 270, HORIZON = 166, HUD_Y = 230;
+const CX = 240, DAY_SECONDS = 180, TAU = Math.PI * 2;
+const WALL = 8, STAIR_CX = 221, STAIR_A = 8, BEAM_Y = 66;
+const FEET = [204, 162, 125, 83];            // level 0 oil, 1 quarters, 2 watch, 3 lantern
+const LEVEL_NAMES = ['OIL STORE', 'KEEPER\'S QUARTERS', 'WATCH ROOM', 'LANTERN ROOM'];
+const LAMP_ON_MIN = 17 * 60 + 44;            // lamp is lit at the end of the dusk task
+const LAMP_OFF_MIN = 5 * 60 + 46;            // lamp is out at the end of the dawn task
+const SPEED_STEPS = [0.25, 0.5, 1, 2, 4, 8];
+const LENS_TURNS_PER_DAY = 24;               // one turn per simulated hour (8 rpm at 1x)
+const RPM_AT_1X = LENS_TURNS_PER_DAY / DAY_SECONDS * 60;
+const WIND_MEAN = 11;
+
+/* --------------------------------------------------------------------------
+   PALETTE — 48 fixed colours. No colour is used outside this table.
+   -------------------------------------------------------------------------- */
+const PAL = {
+  INK:          '#070a14',
+  NIGHT0:       '#0a1024',
+  NIGHT1:       '#111a3a',
+  NIGHT2:       '#1b2a56',
+  NIGHT3:       '#2a3b73',
+  NIGHT4:       '#3d4f8c',
+  DUSK0:        '#262553',
+  DUSK1:        '#473c79',
+  DUSK2:        '#7a4e86',
+  DUSK3:        '#b35f81',
+  DAWN0:        '#f3ae72',
+  DAWN1:        '#f9d594',
+  SKYDAY0:      '#1d4f80',
+  SKYDAY1:      '#2b75a1',
+  SKYDAY2:      '#4fa3bd',
+  SKYDAY3:      '#8fd0cb',
+  STONE_LIGHT:  '#e8ddbe',
+  STONE:        '#c7bca1',
+  STONE_MID:    '#9f9783',
+  STONE_DARK:   '#716b63',
+  BRICK:        '#9d5b46',
+  BRICK_DARK:   '#693b38',
+  WOOD_LIGHT:   '#c58b57',
+  WOOD:         '#905a37',
+  WOOD_DARK:    '#5d3a2b',
+  COPPER_LIGHT: '#8ac9a4',
+  COPPER:       '#4f9a82',
+  COPPER_DARK:  '#2e6a65',
+  COPPER_DEEP:  '#1c4550',
+  SEA0:         '#2d8f9c',
+  SEA1:         '#22728a',
+  SEA2:         '#185473',
+  SEA3:         '#113c5b',
+  SEA4:         '#0b2944',
+  FOAM:         '#d5f2df',
+  AQUA:         '#7fd1c4',
+  GOLD_LIGHT:   '#fff0b5',
+  GOLD:         '#f5c95c',
+  AMBER:        '#e69238',
+  ORANGE:       '#c9622d',
+  RED:          '#a23e43',
+  RED_DARK:     '#672b37',
+  IRON:         '#343548',
+  COAT:         '#2b5d8c',
+  COAT_LIGHT:   '#4f88b8',
+  SKIN:         '#e6aa78',
+  LEAF_DARK:    '#2f5c49',
+  WHITE:        '#fff8e6'
+};
+
+const PAL_NAMES = Object.keys(PAL);
+const PAL_RGB = {}, PAL_IDX = {}, RGB_IDX = new Map();
+PAL_NAMES.forEach((name, i) => {
+  const h = PAL[name];
+  const rgb = [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  PAL_RGB[name] = rgb;
+  PAL_IDX[name] = i;
+  RGB_IDX.set((rgb[0] << 16) | (rgb[1] << 8) | rgb[2], i);
+});
+const IDX = PAL_IDX;
+
+// Palette-shift table used by the light beam (never an alpha gradient).
+const LIGHT_MAP = {
+  INK: 'NIGHT1', NIGHT0: 'NIGHT1', NIGHT1: 'NIGHT2', NIGHT2: 'NIGHT3', NIGHT3: 'NIGHT4', NIGHT4: 'DUSK3',
+  DUSK0: 'DUSK1', DUSK1: 'DUSK2', DUSK2: 'DUSK3', DUSK3: 'DAWN0', DAWN0: 'DAWN1', DAWN1: 'WHITE',
+  SKYDAY0: 'SKYDAY1', SKYDAY1: 'SKYDAY2', SKYDAY2: 'SKYDAY3', SKYDAY3: 'DAWN1',
+  STONE_DARK: 'STONE_MID', STONE_MID: 'STONE', STONE: 'STONE_LIGHT', STONE_LIGHT: 'WHITE',
+  BRICK_DARK: 'BRICK', BRICK: 'WOOD_LIGHT', WOOD_DARK: 'WOOD', WOOD: 'WOOD_LIGHT', WOOD_LIGHT: 'DAWN1',
+  COPPER_DEEP: 'COPPER_DARK', COPPER_DARK: 'COPPER', COPPER: 'COPPER_LIGHT', COPPER_LIGHT: 'FOAM',
+  SEA4: 'SEA3', SEA3: 'SEA2', SEA2: 'SEA1', SEA1: 'SEA0', SEA0: 'AQUA', AQUA: 'FOAM', FOAM: 'WHITE',
+  GOLD: 'GOLD_LIGHT', GOLD_LIGHT: 'WHITE', AMBER: 'GOLD', ORANGE: 'AMBER', RED_DARK: 'RED', RED: 'DUSK3',
+  IRON: 'COAT', COAT: 'COAT_LIGHT', COAT_LIGHT: 'SKYDAY3', SKIN: 'DAWN1', LEAF_DARK: 'COPPER', WHITE: 'WHITE'
+};
+const LIGHT1 = new Uint8Array(PAL_NAMES.length);
+const LIGHT2 = new Uint8Array(PAL_NAMES.length);
+PAL_NAMES.forEach((name, i) => {
+  const n1 = LIGHT_MAP[name] || name;
+  const n2 = LIGHT_MAP[n1] || n1;
+  LIGHT1[i] = PAL_IDX[n1];
+  LIGHT2[i] = PAL_IDX[n2];
+});
+const nearestCache = new Map();
+function nearestPalIdx(r, g, b) {
+  const key = (r << 16) | (g << 8) | b;
+  const cached = nearestCache.get(key);
+  if (cached !== undefined) return cached;
+  let best = 0, bd = Infinity;
+  for (let i = 0; i < PAL_NAMES.length; i++) {
+    const c = PAL_RGB[PAL_NAMES[i]];
+    const dr = r - c[0], dg = g - c[1], db = b - c[2];
+    const d = dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11;
+    if (d < bd) { bd = d; best = i; }
+  }
+  nearestCache.set(key, best);
+  return best;
+}
+
+/* --------------------------------------------------------------------------
+   MATH / RANDOM HELPERS
+   -------------------------------------------------------------------------- */
+const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const fract = v => v - Math.floor(v);
+const mod = (v, m) => ((v % m) + m) % m;
+const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const bayerAt = (x, y) => BAYER[(x & 3) + ((y & 3) << 2)] / 16;
+function hash2(x, y) {
+  let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+
+/* --------------------------------------------------------------------------
+   DOM / BUFFERS / FIT
+   -------------------------------------------------------------------------- */
+const view = document.getElementById('view');
+const vctx = view.getContext('2d', { alpha: false });
+const low = document.createElement('canvas');
+low.width = W; low.height = H;
+const g = low.getContext('2d', { alpha: false });
+g.imageSmoothingEnabled = false;
+
+function fitCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const aw = window.innerWidth, ah = window.innerHeight;
+  const fitK = Math.min(aw / W, ah / H);
+  // Whole-number CSS scaling whenever the window can hold at least 1:1.
+  const k = fitK >= 1 ? Math.floor(fitK) : fitK;
+  const cssW = Math.max(1, Math.floor(W * k));
+  const cssH = Math.max(1, Math.floor(H * k));
+  view.style.width = cssW + 'px';
+  view.style.height = cssH + 'px';
+  const bw = Math.max(1, Math.round(W * k * dpr));
+  const bh = Math.max(1, Math.round(H * k * dpr));
+  if (view.width !== bw || view.height !== bh) {
+    view.width = bw; view.height = bh;
+  }
+  vctx.imageSmoothingEnabled = false;
+  if (WORLD && typeof renderCurrent === 'function') renderCurrent();
+}
+
+/* --------------------------------------------------------------------------
+   PIXEL PRIMITIVES (all integer fillRect — no anti-aliasing, no blur)
+   -------------------------------------------------------------------------- */
+function rect(x, y, w, h, c) {
+  if (w <= 0 || h <= 0) return;
+  g.fillStyle = PAL[c] || c;
+  g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+}
+function px(x, y, c) {
+  g.fillStyle = PAL[c] || c;
+  g.fillRect(Math.round(x), Math.round(y), 1, 1);
+}
+function hline(x0, x1, y, c) {
+  if (x1 < x0) { const t = x0; x0 = x1; x1 = t; }
+  rect(x0, y, x1 - x0 + 1, 1, c);
+}
+function hlineClip(x0, x1, y, c) {
+  if (x1 < x0) { const t = x0; x0 = x1; x1 = t; }
+  x0 = Math.max(0, Math.round(x0)); x1 = Math.min(W - 1, Math.round(x1));
+  if (x1 < x0) return;
+  y = Math.round(y);
+  if (y < 0 || y >= H) return;
+  g.fillStyle = PAL[c] || c;
+  g.fillRect(x0, y, x1 - x0 + 1, 1);
+}
+function vline(x, y0, y1, c) {
+  if (y1 < y0) { const t = y0; y0 = y1; y1 = t; }
+  rect(x, y0, 1, y1 - y0 + 1, c);
+}
+function line(x0, y0, x1, y1, c, thick = 1) {
+  x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+  const off = Math.floor((thick - 1) / 2);
+  let dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+  let dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+  let err = dx + dy;
+  g.fillStyle = PAL[c] || c;
+  for (;;) {
+    g.fillRect(x0 - off, y0 - off, thick, thick);
+    if (x0 === x1 && y0 === y1) break;
+    const e2 = 2 * err;
+    if (e2 >= dy) { err += dy; x0 += sx; }
+    if (e2 <= dx) { err += dx; y0 += sy; }
+  }
+}
+function poly(pts, c) {
+  let minY = Infinity, maxY = -Infinity;
+  for (const p of pts) { if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1]; }
+  const y0 = Math.floor(minY), y1 = Math.ceil(maxY);
+  g.fillStyle = PAL[c] || c;
+  for (let y = y0; y <= y1; y++) {
+    const sy = y + 0.5, xs = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      if ((a[1] <= sy && b[1] > sy) || (b[1] <= sy && a[1] > sy)) {
+        xs.push(a[0] + (sy - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
+      }
+    }
+    xs.sort((p, q) => p - q);
+    for (let i = 0; i + 1 < xs.length; i += 2) {
+      const xa = Math.ceil(xs[i] - 0.5), xb = Math.floor(xs[i + 1] - 0.5);
+      if (xb >= xa) g.fillRect(xa, y, xb - xa + 1, 1);
+    }
+  }
+}
+function polyLine(pts, c, thick = 1) {
+  for (let i = 0; i + 1 < pts.length; i++) line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], c, thick);
+}
+function ellipse(cx, cy, rx, ry, c) {
+  if (rx <= 0 || ry <= 0) return;
+  g.fillStyle = PAL[c] || c;
+  for (let y = Math.ceil(cy - ry); y <= Math.floor(cy + ry); y++) {
+    const dy = (y - cy) / ry;
+    const hw = rx * Math.sqrt(Math.max(0, 1 - dy * dy));
+    const xa = Math.ceil(cx - hw), xb = Math.floor(cx + hw);
+    if (xb >= xa) g.fillRect(xa, y, xb - xa + 1, 1);
+  }
+}
+function circle(cx, cy, r, c) { ellipse(cx, cy, r, r, c); }
+function ring(cx, cy, r, c) {
+  cx = Math.round(cx); cy = Math.round(cy); r = Math.round(r);
+  let x = r, y = 0, err = 1 - r;
+  g.fillStyle = PAL[c] || c;
+  while (x >= y) {
+    g.fillRect(cx + x, cy + y, 1, 1); g.fillRect(cx + y, cy + x, 1, 1);
+    g.fillRect(cx - y, cy + x, 1, 1); g.fillRect(cx - x, cy + y, 1, 1);
+    g.fillRect(cx - x, cy - y, 1, 1); g.fillRect(cx - y, cy - x, 1, 1);
+    g.fillRect(cx + y, cy - x, 1, 1); g.fillRect(cx + x, cy - y, 1, 1);
+    y++;
+    if (err < 0) err += 2 * y + 1;
+    else { x--; err += 2 * (y - x) + 1; }
+  }
+}
+// Ordered-dither stipple glow: density falls with distance, never alpha.
+function ditherGlow(cx, cy, r, color, strength, shift = 0) {
+  if (strength <= 0.01) return;
+  const r2 = r * r;
+  g.fillStyle = PAL[color] || color;
+  for (let y = Math.ceil(cy - r); y <= Math.floor(cy + r); y++) {
+    for (let x = Math.ceil(cx - r); x <= Math.floor(cx + r); x++) {
+      const dx = x - cx, dy = y - cy, d2 = dx * dx + dy * dy;
+      if (d2 > r2) continue;
+      const q = 1 - Math.sqrt(d2) / r;
+      const b = BAYER[((x + shift) & 3) + ((y & 3) << 2)] / 16;
+      if (q * q * strength > b) g.fillRect(x, y, 1, 1);
+    }
+  }
+}
+
+/* --------------------------------------------------------------------------
+   BITMAP PIXEL FONTS (defined in this file)
+   FONT5: 5x7, advance 6.  FONT3: 3x5, advance 4.
+   -------------------------------------------------------------------------- */
+function makeFont(w, h, adv, raw) {
+  const glyphs = {};
+  Object.keys(raw).forEach(k => { glyphs[k] = raw[k].split(','); });
+  return { w, h, adv, glyphs };
+}
+const FONT5 = makeFont(5, 7, 6, {
+  'A': '01110,10001,10001,11111,10001,10001,10001',
+  'B': '11110,10001,10001,11110,10001,10001,11110',
+  'C': '01110,10001,10000,10000,10000,10001,01110',
+  'D': '11110,10001,10001,10001,10001,10001,11110',
+  'E': '11111,10000,10000,11110,10000,10000,11111',
+  'F': '11111,10000,10000,11110,10000,10000,10000',
+  'G': '01110,10001,10000,10111,10001,10001,01110',
+  'H': '10001,10001,10001,11111,10001,10001,10001',
+  'I': '11111,00100,00100,00100,00100,00100,11111',
+  'J': '00111,00010,00010,00010,00010,10010,01100',
+  'K': '10001,10010,10100,11000,10100,10010,10001',
+  'L': '10000,10000,10000,10000,10000,10000,11111',
+  'M': '10001,11011,10101,10101,10001,10001,10001',
+  'N': '10001,11001,10101,10011,10001,10001,10001',
+  'O': '01110,10001,10001,10001,10001,10001,01110',
+  'P': '11110,10001,10001,11110,10000,10000,10000',
+  'Q': '01110,10001,10001,10001,10101,10010,01101',
+  'R': '11110,10001,10001,11110,10100,10010,10001',
+  'S': '01111,10000,10000,01110,00001,00001,11110',
+  'T': '11111,00100,00100,00100,00100,00100,00100',
+  'U': '10001,10001,10001,10001,10001,10001,01110',
+  'V': '10001,10001,10001,10001,10001,01010,00100',
+  'W': '10001,10001,10001,10101,10101,11011,10001',
+  'X': '10001,10001,01010,00100,01010,10001,10001',
+  'Y': '10001,10001,01010,00100,00100,00100,00100',
+  'Z': '11111,00001,00010,00100,01000,10000,11111',
+  '0': '01110,10001,10011,10101,11001,10001,01110',
+  '1': '00100,01100,00100,00100,00100,00100,01110',
+  '2': '01110,10001,00001,00010,00100,01000,11111',
+  '3': '11110,00001,00001,01110,00001,00001,11110',
+  '4': '00010,00110,01010,10010,11111,00010,00010',
+  '5': '11111,10000,11110,00001,00001,10001,01110',
+  '6': '00110,01000,10000,11110,10001,10001,01110',
+  '7': '11111,00001,00010,00100,01000,01000,01000',
+  '8': '01110,10001,10001,01110,10001,10001,01110',
+  '9': '01110,10001,10001,01111,00001,00010,01100',
+  ' ': '00000,00000,00000,00000,00000,00000,00000',
+  '.': '00000,00000,00000,00000,00000,00100,00100',
+  ',': '00000,00000,00000,00000,00100,00100,01000',
+  ':': '00000,00100,00100,00000,00100,00100,00000',
+  ';': '00000,00100,00100,00000,00100,00100,01000',
+  '!': '00100,00100,00100,00100,00100,00000,00100',
+  '?': '01110,10001,00001,00010,00100,00000,00100',
+  "'": '00100,00100,01000,00000,00000,00000,00000',
+  '-': '00000,00000,00000,11111,00000,00000,00000',
+  '+': '00000,00100,00100,11111,00100,00100,00000',
+  '=': '00000,00000,11111,00000,11111,00000,00000',
+  '/': '00001,00001,00010,00100,01000,10000,10000',
+  '(': '00010,00100,01000,01000,01000,00100,00010',
+  ')': '01000,00100,00010,00010,00010,00100,01000',
+  '<': '00010,00100,01000,10000,01000,00100,00010',
+  '>': '01000,00100,00010,00001,00010,00100,01000',
+  '[': '01110,01000,01000,01000,01000,01000,01110',
+  ']': '01110,00010,00010,00010,00010,00010,01110',
+  '&': '01100,10010,10100,01000,10101,10010,01101',
+  '%': '11001,11001,00010,00100,01000,10011,10011',
+  '·': '00000,00000,00000,00100,00000,00000,00000'
+});
+const FONT3 = makeFont(3, 5, 4, {
+  'A': '010,101,111,101,101', 'B': '110,101,110,101,110', 'C': '011,100,100,100,011',
+  'D': '110,101,101,101,110', 'E': '111,100,110,100,111', 'F': '111,100,110,100,100',
+  'G': '011,100,101,101,011', 'H': '101,101,111,101,101', 'I': '111,010,010,010,111',
+  'J': '001,001,001,101,010', 'K': '101,101,110,101,101', 'L': '100,100,100,100,111',
+  'M': '101,111,111,101,101', 'N': '110,101,101,101,101', 'O': '010,101,101,101,010',
+  'P': '110,101,110,100,100', 'Q': '010,101,101,111,011', 'R': '110,101,110,101,101',
+  'S': '011,100,010,001,110', 'T': '111,010,010,010,010', 'U': '101,101,101,101,111',
+  'V': '101,101,101,101,010', 'W': '101,101,111,111,101', 'X': '101,101,010,101,101',
+  'Y': '101,101,010,010,010', 'Z': '111,001,010,100,111',
+  '0': '111,101,101,101,111', '1': '010,110,010,010,111', '2': '110,001,010,100,111',
+  '3': '110,001,010,001,110', '4': '101,101,111,001,001', '5': '111,100,110,001,110',
+  '6': '011,100,110,101,010', '7': '111,001,010,010,010', '8': '010,101,010,101,010',
+  '9': '010,101,011,001,110',
+  ' ': '000,000,000,000,000', '.': '000,000,000,000,010', ',': '000,000,000,010,100',
+  ':': '000,010,000,010,000', '-': '000,000,111,000,000', '/': '001,001,010,100,100',
+  "'": '010,010,000,000,000', '!': '010,010,010,000,010', '?': '110,001,010,000,010',
+  '<': '001,010,100,010,001', '>': '100,010,001,010,100', '=': '000,111,000,111,000',
+  '(': '001,010,010,010,001', ')': '100,010,010,010,100', '&': '010,101,010,101,011',
+  '·': '000,000,010,000,000', '%': '101,001,010,100,101', '+': '000,010,111,010,000'
+});
+function text(str, x, y, color, font = FONT5, scale = 1, shadow = null) {
+  str = String(str).toUpperCase();
+  x = Math.round(x); y = Math.round(y);
+  for (let pass = 0; pass < (shadow ? 2 : 1); pass++) {
+    const chosen = pass === 0 && shadow ? shadow : color;
+    g.fillStyle = PAL[chosen] || chosen;
+    const ox = (pass === 0 && shadow) ? scale : 0;
+    const oy = (pass === 0 && shadow) ? scale : 0;
+    let cx = x;
+    for (let i = 0; i < str.length; i++) {
+      const gl = font.glyphs[str[i]] || font.glyphs['?'];
+      if (gl) {
+        for (let r = 0; r < font.h; r++) {
+          const row = gl[r];
+          let run = -1;
+          for (let c = 0; c <= font.w; c++) {
+            const on = c < font.w && row[c] === '1';
+            if (on && run < 0) run = c;
+            else if (!on && run >= 0) {
+              g.fillRect(cx + run * scale + ox, y + r * scale + oy, (c - run) * scale, scale);
+              run = -1;
+            }
+          }
+        }
+      }
+      cx += font.adv * scale;
+    }
+  }
+}
+const textW = (str, font = FONT5, scale = 1) => String(str).length * font.adv * scale;
+
+/* --------------------------------------------------------------------------
+   PALETTE MIX BY ORDERED DITHER (no blends — picks one palette colour)
+   -------------------------------------------------------------------------- */
+function mixName(a, b, f, x, y) {
+  return bayerAt(x, y) < f ? b : a;
+}
+
+/* --------------------------------------------------------------------------
+   SKY KEYFRAMES (periodic over 24h)
+   -------------------------------------------------------------------------- */
+const NIGHT_SKY = ['INK', 'NIGHT0', 'NIGHT1', 'NIGHT2', 'NIGHT3'];
+const NIGHT_SEA = ['SEA1', 'SEA2', 'SEA3', 'SEA4'];
+const NIGHT_CLOUD = ['NIGHT1', 'NIGHT2', 'NIGHT3'];
+const NIGHT_FAR = ['INK', 'NIGHT1', 'NIGHT2'];
+const SKY_KEYS = [
+  { t: 0.0,  sky: NIGHT_SKY, sea: NIGHT_SEA, cloud: NIGHT_CLOUD, far: NIGHT_FAR },
+  { t: 4.6,  sky: NIGHT_SKY, sea: NIGHT_SEA, cloud: NIGHT_CLOUD, far: NIGHT_FAR },
+  { t: 5.6,  sky: ['NIGHT0', 'NIGHT1', 'DUSK0', 'DUSK1', 'DUSK2'], sea: ['SEA2', 'SEA3', 'SEA4', 'NIGHT0'], cloud: ['NIGHT1', 'DUSK0', 'DUSK2'], far: ['NIGHT0', 'DUSK0', 'DUSK1'] },
+  { t: 6.3,  sky: ['DUSK0', 'DUSK1', 'DUSK2', 'DUSK3', 'DAWN1'], sea: ['SEA1', 'SEA2', 'SEA3', 'SEA4'], cloud: ['DUSK1', 'DUSK3', 'DAWN1'], far: ['DUSK0', 'DUSK2', 'DUSK3'] },
+  { t: 7.8,  sky: ['SKYDAY0', 'SKYDAY1', 'SKYDAY2', 'SKYDAY3', 'DAWN1'], sea: ['SEA0', 'SEA1', 'SEA2', 'SEA3'], cloud: ['SKYDAY1', 'STONE_LIGHT', 'WHITE'], far: ['SEA2', 'SEA3', 'SKYDAY2'] },
+  { t: 10.5, sky: ['SKYDAY0', 'SKYDAY1', 'SKYDAY2', 'SKYDAY3', 'DAWN1'], sea: ['SEA0', 'SEA1', 'SEA2', 'SEA3'], cloud: ['SKYDAY1', 'STONE_LIGHT', 'WHITE'], far: ['SEA2', 'SEA3', 'SKYDAY2'] },
+  { t: 15.0, sky: ['SKYDAY0', 'SKYDAY1', 'SKYDAY2', 'SKYDAY3', 'DAWN1'], sea: ['SEA0', 'SEA1', 'SEA2', 'SEA3'], cloud: ['SKYDAY1', 'STONE_LIGHT', 'WHITE'], far: ['SEA2', 'SEA3', 'SKYDAY2'] },
+  { t: 16.8, sky: ['SKYDAY0', 'SKYDAY1', 'SKYDAY3', 'DAWN1', 'DAWN0'], sea: ['SEA1', 'SEA2', 'SEA3', 'SEA4'], cloud: ['SKYDAY1', 'DAWN1', 'WHITE'], far: ['DUSK0', 'SEA3', 'DUSK2'] },
+  { t: 17.8, sky: ['DUSK0', 'DUSK2', 'DUSK3', 'DAWN0', 'DAWN1'], sea: ['SEA2', 'SEA3', 'SEA4', 'NIGHT0'], cloud: ['DUSK1', 'DUSK3', 'DAWN0'], far: ['DUSK0', 'DUSK1', 'DUSK3'] },
+  { t: 18.8, sky: ['NIGHT1', 'DUSK0', 'DUSK1', 'DUSK2', 'DUSK3'], sea: ['SEA2', 'SEA3', 'SEA4', 'NIGHT0'], cloud: ['NIGHT2', 'DUSK1', 'DUSK2'], far: ['NIGHT1', 'DUSK0', 'DUSK1'] },
+  { t: 20.5, sky: NIGHT_SKY, sea: NIGHT_SEA, cloud: NIGHT_CLOUD, far: NIGHT_FAR },
+  { t: 24.0, sky: NIGHT_SKY, sea: NIGHT_SEA, cloud: NIGHT_CLOUD, far: NIGHT_FAR }
+];
+function sampleSky(tod) {
+  tod = mod(tod, 24);
+  let i = 0;
+  while (i < SKY_KEYS.length - 2 && tod >= SKY_KEYS[i + 1].t) i++;
+  const A = SKY_KEYS[i], B = SKY_KEYS[i + 1];
+  const f = clamp((tod - A.t) / (B.t - A.t), 0, 1);
+  return { A, B, f };
+}
+
+/* --------------------------------------------------------------------------
+   SIMULATION FUNCTIONS — everything below is a pure function of tod
+   -------------------------------------------------------------------------- */
+function windAt(tod) {
+  const a = tod / 24 * TAU;
+  const w = WIND_MEAN + 4.8 * Math.sin(2 * a + 0.6) + 3.1 * Math.sin(3 * a - 1.1) + 1.2 * Math.sin(5 * a + 0.4);
+  return clamp(w, 1.5, 24);
+}
+function windDirAt(tod) {
+  const a = tod / 24 * TAU;
+  return 225 + 35 * Math.sin(a + 0.9) + 18 * Math.sin(3 * a - 0.4);
+}
+// Exact antiderivative of windAt (knot-hours). F(24) = 264 = WIND_MEAN * 24.
+function windIntegral(tod) {
+  const om = TAU / 24, t = tod;
+  const term = (amp, k, ph) => amp / (k * om) * (Math.cos(ph) - Math.cos(k * om * t + ph));
+  return WIND_MEAN * t + term(4.8, 2, 0.6) + term(3.1, 3, -1.1) + term(1.2, 5, 0.4);
+}
+function compass8(deg) {
+  const d = mod(deg, 360);
+  return ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(d / 45) % 8];
+}
+function lampOnAt(tod) {
+  const mins = tod * 60;
+  return mins >= LAMP_ON_MIN || mins < LAMP_OFF_MIN;
+}
+function weightState(tod) {
+  // Winding windows: 05:54-06:06 and 17:54-18:06 (12-minute winds, 11h48m descent).
+  // The drive train makes LENS_TURNS_PER_DAY/24 = 1 revolution per simulated hour.
+  // Its drum lowers the 87px weight over 11.8 drive revolutions; the crank lifts it back.
+  const ratio = LENS_TURNS_PER_DAY / 24;
+  const u = mod(tod - 5.9, 12);
+  const winding = u < 0.2;
+  const descentTurns = winding ? 0 : (u - 0.2) * ratio;
+  const frac = clamp(winding ? u / 0.2 : 1 - descentTurns / (11.8 * ratio), 0, 1);
+  return { frac, winding, topY: 187 - 87 * frac, descentTurns };
+}
+function sunAltAt(tod) {
+  return Math.sin(Math.PI * (tod - 6) / 12);
+}
+function celestialAt(tod) {
+  const out = {};
+  if (tod >= 6 && tod <= 18) {
+    const df = (tod - 6) / 12, s = Math.max(0, Math.sin(Math.PI * df));
+    out.sun = { vis: true, x: 24 + 236 * df, y: 164 - 98 * Math.pow(s, 0.85), alt: s };
+  } else out.sun = { vis: false };
+  const nt = tod >= 18 ? (tod - 18) / 12 : (tod + 6) / 12;
+  if (nt >= 0 && nt <= 1) {
+    const s = Math.max(0, Math.sin(Math.PI * nt));
+    out.moon = { vis: true, x: 412 - 224 * nt, y: 164 - 102 * Math.pow(s, 0.35), alt: s };
+  } else out.moon = { vis: false };
+  return out;
+}
+function beamState(tod, lampOn) {
+  // The lens sits on the 24-tooth drive gear: one revolution per simulated hour.
+  const driveTurns = tod / 24 * LENS_TURNS_PER_DAY;
+  const lensAng = TAU * driveTurns;
+  const side = Math.abs(Math.sin(lensAng));
+  const flash = Math.pow(Math.abs(Math.cos(lensAng)), 10);
+  const reach = lampOn ? 26 + 284 * side : 0;
+  const slope = 0.58 * Math.sin(lensAng + 0.45);
+  let hitX = null, hitArm = 0;
+  if (lampOn && Math.abs(slope) > 0.08) {
+    const xh = CX + (HORIZON - BEAM_Y) / slope;
+    if (xh >= 6 && xh <= W - 6 && Math.abs(xh - CX) < reach - 20) { hitX = xh; hitArm = xh < CX ? -1 : 1; }
+  }
+  return { lensAng, side, flash, reach, slope, hitX, hitArm };
+}
+
+/* ---- Keeper daily routine ------------------------------------------------- */
+const act = (s, e, type, level, x, log, face = 1) => ({ s, e, type, level, x, log, face });
+const climb = (s, e, from, to, log) => ({ s, e, type: 'CLIMB', from, to, log });
+const SCHEDULE = [
+  act(0, 320, 'SLEEP', 1, 236, "Asleep in his bunk. The lamp burns above."),
+  act(320, 326, 'WAKE', 1, 236, "Wakes before first light and stretches."),
+  climb(326, 338, 1, 3, "Climbs the spiral stair to the lantern."),
+  act(338, 346, 'EXTINGUISH', 3, 255, "Puts out the lamp as dawn breaks.", -1),
+  climb(346, 354, 3, 2, "Descends to the watch room."),
+  act(354, 366, 'WIND', 2, 253, "Winds the clockwork; the drive weight climbs.", 1),
+  climb(366, 374, 2, 1, "Climbs down to his quarters."),
+  act(374, 390, 'WRITE_LOG', 1, 262, "Writes the night's log at the table.", 1),
+  act(390, 408, 'STOKE', 1, 243, "Coaxes the stove and sets the kettle on.", 1),
+  climb(408, 418, 1, 0, "Climbs down to the oil store."),
+  act(418, 434, 'CHECK_OIL', 0, 253, "Checks the casks and counts the oil cans.", -1),
+  climb(434, 444, 0, 1, "Returns up the spiral stair."),
+  act(444, 484, 'TIDY', 1, 252, "Sweeps the quarters and dusts the clock.", 1),
+  climb(484, 492, 1, 2, "Climbs to the watch room."),
+  act(492, 506, 'OIL_GEARS', 2, 250, "Oils the brass gears and checks the chain.", -1),
+  climb(506, 520, 2, 0, "Descends two flights to the store."),
+  act(520, 540, 'CHECK_OIL', 0, 253, "Measures out the day's ration of oil.", -1),
+  climb(540, 548, 0, 1, "Climbs back up to the quarters."),
+  act(548, 600, 'MEND', 1, 243, "Mends a lamp wick by the stove.", 1),
+  climb(600, 610, 1, 2, "Climbs up to the watch room."),
+  act(610, 630, 'INSPECT', 2, 250, "Inspects the gear teeth and drive chain.", -1),
+  climb(630, 638, 2, 3, "Climbs up into the lantern."),
+  act(638, 660, 'CLEAN_LENS', 3, 255, "Polishes the Fresnel lens with soft cloth.", -1),
+  climb(660, 668, 3, 2, "Steps down to the watch room."),
+  climb(668, 676, 2, 1, "Descends to his quarters."),
+  act(676, 720, 'MEND', 1, 243, "Tidies the bunk and mends his coat.", 1),
+  act(720, 746, 'LUNCH', 1, 259, "Eats a quiet lunch at the table.", 1),
+  act(746, 780, 'REST', 1, 243, "Rests by the stove; the clock ticks on.", 1),
+  climb(780, 790, 1, 0, "Goes down to the oil store."),
+  act(790, 820, 'SORT_OIL', 0, 253, "Sorts oil cans and tops up the casks.", -1),
+  climb(820, 830, 0, 1, "Climbs up to the quarters."),
+  act(830, 920, 'CARVE', 1, 243, "Carves a new wick float from cork.", 1),
+  climb(920, 928, 1, 2, "Climbs to the watch room."),
+  act(928, 948, 'INSPECT', 2, 250, "Listens to the gears and counts chain links.", -1),
+  climb(948, 956, 2, 1, "Returns to the quarters."),
+  act(956, 982, 'WRITE_LOG', 1, 262, "Records the day's readings in the logbook.", 1),
+  climb(982, 992, 1, 0, "Climbs down to check the oil."),
+  act(992, 1004, 'CHECK_OIL', 0, 253, "Sets aside oil for the night's long burn.", -1),
+  climb(1004, 1014, 0, 1, "Climbs back up the spiral stair."),
+  act(1014, 1028, 'WRITE_LOG', 1, 262, "Notes the oil stock in the logbook.", 1),
+  climb(1028, 1046, 1, 3, "Climbs to the lantern room at dusk."),
+  act(1046, 1064, 'LIGHT_LAMP', 3, 255, "Trims the wick and lights the lamp.", -1),
+  climb(1064, 1074, 3, 2, "Steps down to the watch room."),
+  act(1074, 1086, 'WIND', 2, 253, "Winds the clockwork; the weight climbs fast.", 1),
+  climb(1086, 1094, 2, 1, "Climbs down to his quarters."),
+  act(1094, 1116, 'SUPPER', 1, 259, "Supper by the warm stove.", 1),
+  act(1116, 1140, 'READ', 1, 243, "Reads the almanac while the lamp burns.", 1),
+  climb(1140, 1148, 1, 2, "Climbs up for the evening watch."),
+  act(1148, 1240, 'NIGHT_WATCH', 2, 250, "Keeps watch over the turning gears.", -1),
+  climb(1240, 1248, 2, 1, "Returns down the stair."),
+  act(1248, 1270, 'BANK_STOVE', 1, 243, "Banks the stove for the night.", 1),
+  act(1270, 1278, 'WALK_BUNK', 1, 236, "Crosses to his bunk and turns in.", -1),
+  act(1278, 1440, 'SLEEP', 1, 236, "Asleep in his bunk. The lamp burns above.")
+];
+const BADGES = {
+  SLEEP: 'ASLEEP', WAKE: 'WAKING', CLIMB: 'CLIMBING STAIR', EXTINGUISH: 'EXTINGUISHING',
+  WIND: 'WINDING CLOCKWORK', WRITE_LOG: 'WRITING LOG', STOKE: 'STOKING STOVE',
+  CHECK_OIL: 'CHECKING OIL', TIDY: 'TIDYING QUARTERS', OIL_GEARS: 'OILING GEARS', MEND: 'MENDING',
+  INSPECT: 'INSPECTING', CLEAN_LENS: 'POLISHING LENS', LUNCH: 'LUNCH', REST: 'RESTING',
+  SORT_OIL: 'SORTING OIL', CARVE: 'CARVING CORK', LIGHT_LAMP: 'LIGHTING LAMP', SUPPER: 'SUPPER',
+  READ: 'READING', NIGHT_WATCH: 'NIGHT WATCH', BANK_STOVE: 'BANKING STOVE', WALK_BUNK: 'TO BUNK'
+};
+
+/* ---- Spiral stair geometry (shared by drawing and keeper path) ----------- */
+function stairXAtY(y) {
+  const ys = [FEET[0], FEET[1], FEET[2], FEET[3]]; // 204, 162, 125, 83
+  if (y >= ys[0] || y <= ys[3]) return STAIR_CX;
+  for (let i = 0; i < 3; i++) {
+    if (y <= ys[i] && y >= ys[i + 1]) {
+      const u = (ys[i] - y) / (ys[i] - ys[i + 1]);
+      return STAIR_CX + STAIR_A * Math.sin(Math.PI * (i + u));
+    }
+  }
+  return STAIR_CX;
+}
+function keeperAt(tod) {
+  const mins = tod * 60;
+  let idx = 0;
+  while (idx < SCHEDULE.length - 1 && mins >= SCHEDULE[idx].e) idx++;
+  const b = SCHEDULE[idx];
+  const dur = b.e - b.s;
+  const t = clamp((mins - b.s) / dur, 0, 1);
+  const prev = SCHEDULE[(idx - 1 + SCHEDULE.length) % SCHEDULE.length];
+  const next = SCHEDULE[(idx + 1) % SCHEDULE.length];
+  if (b.type === 'CLIMB') {
+    const y0 = FEET[b.from], y1 = FEET[b.to];
+    const y = y0 + (y1 - y0) * t;
+    const x = stairXAtY(y);
+    const y2 = y0 + (y1 - y0) * Math.min(1, t + 0.01);
+    const x2 = stairXAtY(y2);
+    let level = b.to, best = 1e9;
+    for (let l = 0; l < 4; l++) { const d = Math.abs(FEET[l] - y); if (d < best) { best = d; level = l; } }
+    return {
+      x, feetY: y, level, onStairs: true, action: 'CLIMB', badge: BADGES.CLIMB, log: b.log,
+      face: x2 >= x ? 1 : -1, sleeping: false, walking: false, climbing: true,
+      frame: Math.floor((y0 - y) / 2.3) & 1, progress: t, activeCallout: 5
+    };
+  }
+  const arrivalX = prev.type === 'CLIMB' ? STAIR_CX : (prev.x != null ? prev.x : STAIR_CX);
+  const targetX = b.x;
+  const walkDur = Math.min(2.2, dur * 0.28);
+  const tm = t * dur;
+  let x = targetX, walking = false, face = b.face || 1, moveStart = targetX, moveEnd = targetX;
+  if (tm < walkDur && arrivalX !== targetX) {
+    const u = tm / walkDur;
+    x = lerp(arrivalX, targetX, u); walking = true; face = targetX >= arrivalX ? 1 : -1;
+    moveStart = arrivalX; moveEnd = targetX;
+  } else if (next.type === 'CLIMB' && (dur - tm) < walkDur && targetX !== STAIR_CX) {
+    const u = 1 - (dur - tm) / walkDur;
+    x = lerp(targetX, STAIR_CX, u); walking = true; face = STAIR_CX >= targetX ? 1 : -1;
+    moveStart = targetX; moveEnd = STAIR_CX;
+  }
+  let frame = 0;
+  if (walking) {
+    const span = Math.abs(moveEnd - moveStart);
+    frame = Math.floor(Math.abs(x - moveStart) / 2.2) & 1;
+    if (span < 0.001) frame = 0;
+  }
+  return {
+    x, feetY: FEET[b.level], level: b.level, onStairs: false, action: b.type,
+    badge: BADGES[b.type] || b.type, log: b.log, face, sleeping: b.type === 'SLEEP',
+    walking, climbing: false, frame, progress: t, activeCallout: b.level + 1
+  };
+}
+
+/* --------------------------------------------------------------------------
+   SEEDED WORLD DATA
+   -------------------------------------------------------------------------- */
+function makeWorld(seed) {
+  const rnd = mulberry32((seed >>> 0) || 1);
+  const stars = [];
+  for (let i = 0; i < 120; i++) {
+    stars.push({
+      x: Math.floor(rnd() * W), y: 4 + Math.floor(rnd() * 142),
+      mag: Math.pow(rnd(), 1.8), tw: rnd() * TAU, n: 60 + Math.floor(rnd() * 60)
+    });
+  }
+  const clouds = [];
+  for (let i = 0; i < 7; i++) {
+    const w = 34 + Math.floor(rnd() * 42), h = 8 + Math.floor(rnd() * 8);
+    const puffs = [];
+    const n = 4 + Math.floor(rnd() * 3);
+    for (let j = 0; j < n; j++) {
+      puffs.push({ dx: (rnd() - 0.5) * w * 0.82, dy: (rnd() - 0.5) * h * 0.55, rx: 6 + rnd() * w * 0.2, ry: 3 + rnd() * h * 0.42 });
+    }
+    // integer laps per day keep cloud positions seamless across midnight
+    clouds.push({ baseX: rnd() * 650, y: 25 + rnd() * 95, w, h, puffs, loops: rnd() < 0.32 ? 2 : 1 });
+  }
+  clouds.sort((a, b) => a.y - b.y);
+  const specks = [];
+  for (let i = 0; i < 150; i++) {
+    specks.push({ x: 118 + Math.floor(rnd() * 318), y: 207 + Math.floor(rnd() * 24), type: Math.floor(rnd() * 4) });
+  }
+  const waveRows = [];
+  for (let y = 170; y <= 227; y += 3) {
+    const dashes = [];
+    const n = 6 + Math.floor(rnd() * 3);
+    for (let j = 0; j < n; j++) {
+      dashes.push({
+        phase: rnd(), cycles: 14 + Math.floor(rnd() * 22), len: 2 + Math.floor(rnd() * 7),
+        off: rnd(), dir: rnd() < 0.5 ? 1 : -1, cap: rnd() < 0.3, osc: 70 + Math.floor(rnd() * 50)
+      });
+    }
+    waveRows.push({ y, dashes });
+  }
+  return { stars, clouds, specks, waveRows };
+}
+
+/* --------------------------------------------------------------------------
+   STATE ASSEMBLY
+   -------------------------------------------------------------------------- */
+function buildState(tod, speed, paused, dragging) {
+  const sky = sampleSky(tod);
+  const dayFrac = tod / 24;
+  const mins = tod * 60;
+  const wind = windAt(tod);
+  const windDir = windDirAt(tod);
+  const windInt = windIntegral(tod);
+  const cloudShift = windInt / (WIND_MEAN * 24) * 650; // exactly 650px * speed per day
+  const sunAlt = sunAltAt(tod);
+  const daylight = smoothstep(-0.20, 0.16, sunAlt);
+  const nightFactor = 1 - daylight;
+  const lampOn = lampOnAt(tod);
+  const weight = weightState(tod);
+  const beam = beamState(tod, lampOn);
+  const keeper = keeperAt(tod);
+  const cel = celestialAt(tod);
+  const effectiveSpeed = (paused || dragging) ? 0 : speed;
+  const rpm = RPM_AT_1X * effectiveSpeed;
+  return {
+    tod, dayFrac, mins, speed, paused, dragging, effectiveSpeed, sky, wind, windDir, windInt,
+    cloudShift, sunAlt, daylight, nightFactor, lampOn, weight, beam, keeper, cel, rpm
+  };
+}
+
+/* --------------------------------------------------------------------------
+   SKY / SEA BUFFERS
+   -------------------------------------------------------------------------- */
+const SKY_BOUNDS = [0, 0.22, 0.45, 0.68, 0.88];
+const SEA_BOUNDS = [0, 0.26, 0.54, 0.78];
+const skyImg = new ImageData(W, HORIZON);
+const seaImg = new ImageData(W, H - HORIZON);
+
+function renderGradient(img, yStart, yEnd, palA, palB, f, bounds) {
+  const d = img.data;
+  const rows = yEnd - yStart;
+  let p = 0;
+  for (let yy = 0; yy < rows; yy++) {
+    const t = rows > 1 ? yy / (rows - 1) : 0;
+    let b = 0;
+    while (b + 1 < bounds.length && t >= bounds[b + 1]) b++;
+    const nextStart = b + 1 < bounds.length ? bounds[b + 1] : 1;
+    const span = nextStart - bounds[b];
+    const frac = (b + 1 < bounds.length) ? clamp((t - bounds[b]) / span, 0, 1) : 0;
+    const hasNext = b + 1 < bounds.length;
+    for (let x = 0; x < W; x++) {
+      const bay = BAYER[(x & 3) + ((yy & 3) << 2)] / 16;
+      const bay2 = BAYER[((x + 2) & 3) + (((yy + 2) & 3) << 2)] / 16;
+      const name0 = bay < f ? palB[b] : palA[b];
+      const c0 = PAL_RGB[name0];
+      let col = c0;
+      if (hasNext && frac > bay2) {
+        const name1 = bay < f ? palB[b + 1] : palA[b + 1];
+        col = PAL_RGB[name1];
+      }
+      d[p++] = col[0]; d[p++] = col[1]; d[p++] = col[2]; d[p++] = 255;
+    }
+  }
+}
+
+/* --------------------------------------------------------------------------
+   SKY, STARS, SUN, MOON, CLOUDS, HEADLAND
+   -------------------------------------------------------------------------- */
+function drawSky(st) {
+  renderGradient(skyImg, 0, HORIZON, st.sky.A.sky, st.sky.B.sky, st.sky.f, SKY_BOUNDS);
+  g.putImageData(skyImg, 0, 0);
+}
+function drawStars(st) {
+  if (st.nightFactor <= 0.015) return;
+  for (const s of WORLD.stars) {
+    if (s.y > HORIZON - 12) continue;
+    const tw = 0.5 + 0.5 * Math.sin(st.dayFrac * TAU * s.n + s.tw);
+    const b = st.nightFactor * (0.34 + 0.66 * s.mag) * (0.56 + 0.44 * tw);
+    if (b < 0.11) continue;
+    let c = b > 0.62 ? 'WHITE' : b > 0.38 ? 'DAWN1' : b > 0.22 ? 'STONE_MID' : 'NIGHT4';
+    if (s.mag > 0.86 && st.nightFactor > 0.42 && s.y < 150) c = b > 0.36 ? 'WHITE' : 'DAWN1';
+    px(s.x, s.y, c);
+    if (s.mag > 0.82 && b > 0.58) {
+      px(s.x - 1, s.y, 'NIGHT4'); px(s.x + 1, s.y, 'NIGHT4');
+      px(s.x, s.y - 1, 'NIGHT4'); px(s.x, s.y + 1, 'NIGHT4');
+    }
+  }
+}
+function drawSun(st) {
+  const s = st.cel.sun;
+  if (!s.vis) return;
+  const x = Math.round(s.x), y = Math.round(s.y), r = 10;
+  const low = clamp(1 - s.alt * 2.4, 0, 1);
+  // Ordered-dither halo, two rings.
+  for (let yy = y - 18; yy <= y + 18; yy++) {
+    for (let xx = x - 18; xx <= x + 18; xx++) {
+      if (xx < 0 || xx >= W || yy < 0 || yy >= HORIZON) continue;
+      const d = Math.hypot(xx - x, yy - y);
+      if (d <= r + 1.5 || d > r + 7.5) continue;
+      const q = 1 - (d - r - 1.5) / 6;
+      const b = bayerAt(xx + tickShift(st, 40), yy);
+      if (q * 0.56 > b) px(xx, yy, low > 0.55 ? 'ORANGE' : (q > 0.6 ? 'GOLD' : 'AMBER'));
+    }
+  }
+  for (let yy = -r; yy <= r; yy++) {
+    const hw = Math.sqrt(r * r - yy * yy);
+    const xa = Math.ceil(x - hw), xb = Math.floor(x + hw);
+    for (let xx = xa; xx <= xb; xx++) {
+      const edge = (xx - x) * (xx - x) + yy * yy >= (r - 1.2) * (r - 1.2);
+      let c;
+      if (edge) c = low > 0.5 ? 'ORANGE' : (yy > 2 ? 'ORANGE' : 'AMBER');
+      else if (yy < -3) c = low > 0.65 ? 'GOLD' : (low > 0.25 ? 'DAWN0' : 'DAWN1');
+      else if (yy < 3) c = low > 0.6 ? 'AMBER' : 'GOLD';
+      else c = low > 0.5 ? 'ORANGE' : 'AMBER';
+      px(xx, y + yy, c);
+    }
+  }
+  // crisp highlight
+  px(x - 3, y - 4, 'WHITE'); px(x - 2, y - 5, 'WHITE'); px(x - 4, y - 3, 'DAWN1'); px(x - 3, y - 3, 'DAWN1');
+}
+function drawMoon(st) {
+  const m = st.cel.moon;
+  if (!m.vis) return;
+  const x = Math.round(m.x), y = Math.round(m.y), r = 8;
+  const halo = 0.14 + 0.3 * st.nightFactor;
+  for (let yy = y - 14; yy <= y + 14; yy++) {
+    for (let xx = x - 14; xx <= x + 14; xx++) {
+      if (xx < 0 || xx >= W || yy < 0 || yy >= HORIZON) continue;
+      const d = Math.hypot(xx - x, yy - y);
+      if (d <= r + 1.2 || d > r + 6.2) continue;
+      const q = 1 - (d - r - 1.2) / 5;
+      const b = bayerAt(xx + tickShift(st, 30), yy);
+      if (q * halo > b) px(xx, yy, q > 0.55 ? 'STONE_MID' : 'NIGHT4');
+    }
+  }
+  for (let yy = -r; yy <= r; yy++) {
+    const hw = Math.sqrt(r * r - yy * yy);
+    const xa = Math.ceil(x - hw), xb = Math.floor(x + hw);
+    for (let xx = xa; xx <= xb; xx++) {
+      const dx = xx - x, dy = yy - y;
+      const edge = dx * dx + dy * dy >= (r - 1.2) * (r - 1.2);
+      let c = 'STONE_LIGHT';
+      if (edge) c = (dx + dy > 2) ? 'STONE_MID' : 'STONE';
+      else if (dx + dy > 4.5) c = 'STONE_MID';
+      else if (dx + dy < -3.5) c = 'WHITE';
+      px(xx, y + yy, c);
+    }
+  }
+  // craters, fixed relative to the disc
+  circle(x - 2, y - 2, 1.6, 'STONE_MID'); px(x - 3, y - 3, 'STONE_MID');
+  circle(x + 3, y + 1, 1.4, 'STONE_MID'); px(x + 2, y + 2, 'STONE_MID');
+  circle(x - 1, y + 3, 1.2, 'STONE_MID');
+  px(x + 1, y - 4, 'STONE_LIGHT'); px(x - 4, y, 'STONE_LIGHT');
+}
+function cloudColor(st, layer, x, y) {
+  return mixName(st.sky.A.cloud[layer], st.sky.B.cloud[layer], st.sky.f, x, y);
+}
+function drawClouds(st) {
+  const wrap = 650;
+  for (const c of WORLD.clouds) {
+    // windShift advances 650px per day at mean wind, multiplied by an integer lap count
+    const cx = Math.round(mod(c.baseX + st.cloudShift * c.loops, wrap) - 85);
+    if (cx < -95 || cx > W + 95) continue;
+    const y0 = Math.round(c.y);
+    // shadow layer
+    for (const p of c.puffs) {
+      const col = cloudColor(st, 0, Math.round(cx + p.dx), Math.round(y0 + p.dy) + 3);
+      ellipse(cx + p.dx, y0 + p.dy + 2.6, p.rx, p.ry * 0.8, col);
+    }
+    // flat-ish base
+    const colB = cloudColor(st, 1, cx, y0 + 2);
+    rect(cx - c.w * 0.32, y0 + c.h * 0.12, c.w * 0.64, Math.max(2, c.h * 0.34), colB);
+    // body puffs
+    for (const p of c.puffs) {
+      const col = cloudColor(st, 1, Math.round(cx + p.dx), Math.round(y0 + p.dy));
+      ellipse(cx + p.dx, y0 + p.dy, p.rx, p.ry, col);
+    }
+    // highlight puffs
+    for (let i = 0; i < c.puffs.length; i++) {
+      const p = c.puffs[i];
+      const col = cloudColor(st, 2, Math.round(cx + p.dx) + 1, Math.round(y0 + p.dy) - 2);
+      ellipse(cx + p.dx - 1.2, y0 + p.dy - 1.4, p.rx * 0.62, Math.max(1.2, p.ry * 0.55), col);
+    }
+    // pixel dithering along the underside (palette shift, no alpha)
+    for (let xx = Math.round(cx - c.w * 0.4); xx <= Math.round(cx + c.w * 0.4); xx++) {
+      if (xx < 0 || xx >= W) continue;
+      const yy = Math.round(y0 + c.h * 0.48);
+      if (yy < 0 || yy >= HORIZON) continue;
+      if (bayerAt(xx, yy) < 0.38) px(xx, yy, cloudColor(st, 0, xx, yy));
+    }
+  }
+}
+
+/* ---- Distant headland ----------------------------------------------------- */
+const HEAD_PTS = [[0, 153], [10, 151], [22, 146], [34, 141], [44, 145], [56, 140], [68, 144], [82, 143], [94, 148], [108, 152], [122, 157], [136, 160], [150, 163], [162, 166]];
+const HEAD_TOP = new Array(W).fill(HORIZON + 1);
+(function buildHeadTop() {
+  for (let x = 0; x <= 162; x++) {
+    for (let i = 0; i + 1 < HEAD_PTS.length; i++) {
+      const a = HEAD_PTS[i], b = HEAD_PTS[i + 1];
+      if (x >= a[0] && x <= b[0]) {
+        const u = (x - a[0]) / (b[0] - a[0] || 1);
+        HEAD_TOP[x] = Math.round(lerp(a[1], b[1], u));
+        break;
+      }
+    }
+  }
+})();
+function drawHeadland(st) {
+  const A = st.sky.A, B = st.sky.B, f = st.sky.f;
+  for (let x = 0; x <= 162; x++) {
+    const ty = HEAD_TOP[x];
+    if (ty >= HORIZON) continue;
+    const rim = mixName(A.far[2], B.far[2], f, x, ty);
+    px(x, ty, rim);
+    for (let y = ty + 1; y < HORIZON; y++) {
+      const depth = y - ty;
+      const body = mixName(A.far[1], B.far[1], f, x, y);
+      const dark = mixName(A.far[0], B.far[0], f, x, y + 5);
+      let c = body;
+      // slope shading + deep dithered strata
+      const slope = (HEAD_TOP[Math.min(162, x + 1)] - ty) > 0 ? 0.24 : -0.22;
+      if (depth > 3 && bayerAt(x, y) < clamp(0.2 + depth / 34 + slope, 0, 0.8)) c = dark;
+      px(x, y, c);
+    }
+  }
+  // tiny trees / beacon mast on the ridge, dark silhouettes
+  const trees = [[24, 4], [27, 3], [58, 5], [61, 3], [64, 4], [88, 3]];
+  const treeCol = mixName(A.far[0], B.far[0], f, 20, 140);
+  for (const t of trees) {
+    const tx = t[0], ty = HEAD_TOP[tx];
+    vline(tx, ty - 1, ty, treeCol);
+    px(tx, ty - t[1] + 1, treeCol); px(tx - 1, ty - t[1] + 2, treeCol); px(tx + 1, ty - t[1] + 2, treeCol);
+    px(tx, ty - t[1] + 2, treeCol); px(tx, ty - t[1] + 3, treeCol);
+  }
+}
+
+/* ---- Sea, reflections, waves ---------------------------------------------- */
+function drawSea(st) {
+  renderGradient(seaImg, HORIZON, H, st.sky.A.sea, st.sky.B.sea, st.sky.f, SEA_BOUNDS);
+  g.putImageData(seaImg, 0, HORIZON);
+  const hc = mixName(st.sky.A.sea[0], st.sky.B.sea[0], st.sky.f, 0, 0);
+  hline(0, W - 1, HORIZON, hc);
+  const hc2 = mixName(st.sky.A.sea[1], st.sky.B.sea[1], st.sky.f, 0, 0);
+  hline(0, W - 1, HORIZON + 1, hc2);
+}
+function osc(st, n, ph) { return Math.sin(st.dayFrac * TAU * n + ph); }
+// Quantised tick index. The tiny bias keeps exact multiples stable despite float modulo drift.
+function tickShift(st, n) { return Math.floor(st.dayFrac * n + 1e-6); }
+
+function drawReflectionCol(st, x, energy, widthMax, colors, seed, topY = HORIZON + 5) {
+  if (energy <= 0.05) return;
+  const maxY = 228;
+  const fx = Math.round(x);
+  for (let y = topY, k = 0; y <= maxY; y += 3, k++) {
+    const depth = (y - topY) / (maxY - topY);
+    const gate = osc(st, 36 + (k % 4) * 7, k * 0.63 + seed);
+    // rows drop out toward the edges; broken rhythm, never a solid ladder
+    if (gate < 0.12 - energy * 0.58) continue;
+    const wob = osc(st, 52 + (k % 3) * 11, k * 1.17 + seed) * (0.7 + st.wind * 0.06) * (0.35 + depth * 0.9);
+    const width = Math.max(1, Math.round((1 + depth * widthMax) * (0.4 + 0.6 * Math.abs(osc(st, 41 + (k % 5) * 3, k * 1.7 + seed))) * (0.55 + 0.45 * energy)));
+    const cx = Math.round(fx + wob);
+    const col = colors[(k + seed) % colors.length];
+    const phase = k % 3;
+    if (width <= 2 || phase === 0) {
+      hlineClip(cx - width, cx + width, y, col);
+    } else if (phase === 1) {
+      hlineClip(cx - width, cx - 1, y, col);
+      hlineClip(cx + 2, cx + width, y, colors[(k + seed + 1) % colors.length]);
+    } else {
+      const seg = Math.max(1, Math.round(width * 0.7));
+      hlineClip(cx - width, cx - width + seg, y, col);
+      hlineClip(cx - 1, cx + width, y, colors[(k + seed + 1) % colors.length]);
+    }
+    if (k % 2 === 0) px(cx + Math.round(wob * 0.4), y - 1, colors[0]);
+    if (width > 3 && k % 3 === 0) px(cx - (wob >= 0 ? 1 : -1), y + 1, colors[colors.length - 1]);
+  }
+}
+function drawSeaReflections(st) {
+  if (st.cel.sun.vis && st.cel.sun.y < HORIZON - 2) {
+    const energy = clamp(0.32 + (1 - st.cel.sun.alt) * 0.62, 0, 1);
+    drawReflectionCol(st, st.cel.sun.x, energy, 11, ['GOLD', 'GOLD_LIGHT', 'AMBER', 'DAWN1'], 3);
+  }
+  if (st.cel.moon.vis && st.cel.moon.y < HORIZON - 2) {
+    const energy = clamp(0.2 + st.nightFactor * 0.62 * (0.45 + 0.55 * st.cel.moon.alt), 0, 1);
+    drawReflectionCol(st, st.cel.moon.x, energy, 7, ['STONE_LIGHT', 'DAWN1', 'WHITE', 'STONE'], 7);
+  }
+  if (st.lampOn && st.beam.hitX != null) {
+    const energy = clamp(0.28 + 0.45 * st.beam.side + 0.15 * st.beam.flash, 0, 1);
+    drawReflectionCol(st, st.beam.hitX + st.beam.hitArm * 2, energy, 11, ['GOLD_LIGHT', 'GOLD', 'AMBER', 'DAWN1'], 13);
+  }
+}
+function drawWaves(st) {
+  const day = st.dayFrac;
+  const windBoost = 0.72 + st.wind * 0.034;
+  for (const row of WORLD.waveRows) {
+    const depth = clamp((row.y - 170) / 58, 0, 1);
+    const amp = 0.45 + st.wind * 0.105;
+    for (const d of row.dashes) {
+      const prog = mod(d.phase + day * d.cycles * d.dir, 1);
+      const x = Math.round(prog * (W + 50) - 25);
+      const len = Math.max(2, Math.round(d.len * windBoost * (0.6 + depth * 0.8)));
+      if (x + len < 0 || x > W) continue;
+      const yy = Math.round(row.y + Math.sin(day * TAU * d.osc + d.off * TAU) * amp * (0.35 + depth * 0.85));
+      let col;
+      if (depth < 0.22) col = (d.off > 0.55) ? 'AQUA' : 'SEA0';
+      else if (depth < 0.52) col = (d.off > 0.62) ? 'AQUA' : 'SEA0';
+      else col = (d.off > 0.72) ? 'SEA0' : 'SEA1';
+      hlineClip(x, x + len, yy, col);
+      if (len > 4 && depth > 0.15) hlineClip(x + 1, x + len - 2, yy + 2, depth > 0.5 ? 'SEA4' : 'SEA3');
+      if (d.cap && st.wind > 10.5 && len >= 4) {
+        px(x + Math.floor(len * 0.4), yy - 1, 'FOAM');
+        if (len > 6) px(x + Math.floor(len * 0.4) + 1, yy - 2, 'FOAM');
+        if (st.wind > 16 && len > 7) px(x + Math.floor(len * 0.4) - 1, yy - 1, 'AQUA');
+      }
+      // occasional second crest pixel for choppy water
+      if (st.wind > 13 && d.off > 0.6 && len > 5) hlineClip(x + 2, x + 2 + Math.floor(len / 2), yy + 1, 'FOAM');
+    }
+  }
+  // low horizon glints
+  for (let k = 0; k < 16; k++) {
+    const gx = Math.round(mod(k * 41 + day * (k % 2 ? 1 : -1) * 2, W));
+    const gy = HORIZON + 3 + (k % 3);
+    if (bayerAt(k, gy) > 0.35) px(gx, gy, k % 3 === 0 ? 'FOAM' : 'AQUA');
+  }
+}
+
+/* --------------------------------------------------------------------------
+   ROCK ISLAND
+   -------------------------------------------------------------------------- */
+const ROCK_TOP_PTS = [[112, 240], [120, 228], [134, 221], [148, 214], [163, 208], [181, 205], [204, 204], [230, 204], [300, 204], [318, 204], [336, 203], [356, 202], [376, 203], [393, 208], [409, 213], [424, 222], [434, 232], [440, 244]];
+const ROCK_PTS = ROCK_TOP_PTS.concat([[440, 249], [112, 249]]);
+const ROCK_TOP = new Array(W).fill(999);
+(function buildRockTop() {
+  for (let x = 112; x <= 440; x++) {
+    for (let i = 0; i + 1 < ROCK_TOP_PTS.length; i++) {
+      const a = ROCK_TOP_PTS[i], b = ROCK_TOP_PTS[i + 1];
+      if (x >= a[0] && x <= b[0]) {
+        const u = (x - a[0]) / (b[0] - a[0] || 1);
+        ROCK_TOP[x] = lerp(a[1], b[1], u);
+        break;
+      }
+    }
+  }
+})();
+function rockTopAt(x) {
+  x = Math.round(x);
+  if (x < 112 || x > 440) return 999;
+  return ROCK_TOP[x];
+}
+function drawRock(st) {
+  poly(ROCK_PTS, 'INK');
+  const inner = ROCK_TOP_PTS.map(p => [clamp(p[0], 113, 439), p[1] + 1.2]).concat([[439, 247], [113, 247]]);
+  poly(inner, 'STONE_DARK');
+  const seedX = SEED & 1023;
+  // Lit ridge + strata, column by column: palette-shift bands with ordered-dither edges.
+  for (let x = 113; x <= 439; x++) {
+    const ty = Math.round(rockTopAt(x));
+    if (ty >= HORIZON) continue;
+    let ridge = 5 + Math.floor(hash2(x * 13 + seedX, 7) * 7); // 5..11 px thick
+    if (x > 336) ridge = Math.max(4, ridge - 2);
+    if (x > 180 && x < 305) ridge = Math.min(ridge, 6); // keeps the plinth seated in rock
+    for (let d = 0; d < ridge; d++) {
+      const yy = ty + 1 + d;
+      let c;
+      if (d === 0) c = ((x + seedX) % 5 < 2) ? 'STONE' : 'STONE_MID';
+      else if (d <= 2 && hash2(x * 3 + 1, seedX + 3) > 0.68) c = 'STONE';
+      else c = 'STONE_MID';
+      if (d === 1 && x > 128 && x < 210 && hash2(x * 7 + seedX, 13) > 0.78) c = 'STONE_LIGHT';
+      if (d >= ridge - 2) {
+        const u = (d - (ridge - 2) + 1) / 3;
+        if (bayerAt(x, yy) < u) c = 'STONE_DARK';
+      }
+      px(x, yy, c);
+    }
+    // second, darker rock tier just under the lit crown
+    for (let d = ridge; d < ridge + 4; d++) {
+      const yy = ty + 1 + d;
+      if (yy > 229) break;
+      const q = 1 - (d - ridge) / 4;
+      if (bayerAt(x, yy + 2) < q * 0.35) px(x, yy, 'WOOD_DARK');
+    }
+    // wavy sediment lines in the body (broken, never a full stripe)
+    const s1 = Math.round(ty + ridge + 4 + 1.8 * Math.sin(x * 0.075 + seedX * 0.013 + 1.4));
+    if (s1 < 229 && hash2(x * 3, seedX + 41) > 0.34) {
+      px(x, s1, hash2(x, seedX + 91) > 0.86 ? 'STONE_MID' : 'WOOD_DARK');
+      if (hash2(x * 5, seedX + 43) > 0.78 && s1 + 1 < 229) px(x, s1 + 1, 'INK');
+    }
+    const s2 = Math.round(ty + ridge + 9 + 2.1 * Math.sin(x * 0.055 + seedX * 0.01 + 3.1));
+    if (s2 < 229 && s2 > ty + ridge + 5 && hash2(x * 7, seedX + 47) > 0.42) {
+      px(x, s2, hash2(x, seedX + 53) > 0.8 ? 'STONE_MID' : 'WOOD_DARK');
+    }
+    // sunlit left outcrop: dithered lighter facets
+    if (x >= 124 && x <= 174) {
+      for (let d = ridge; d < ridge + 7; d++) {
+        const yy = ty + 1 + d;
+        if (yy > 228) break;
+        const q = 1 - (d - ridge) / 7;
+        if (bayerAt(x + 1, yy + 3) < q * 0.5) px(x, yy, q > 0.62 ? 'STONE' : 'STONE_MID');
+      }
+    }
+    // deep right-hand shadow bands, dithered into the body
+    if (x > 336) {
+      for (let d = ridge; d < ridge + 15; d++) {
+        const yy = ty + 1 + d;
+        if (yy > 229) break;
+        const q = 1 - (d - ridge) / 15;
+        if (bayerAt(x, yy + 1) < q * 0.62) px(x, yy, 'DUSK0');
+        if (bayerAt(x + 1, yy) < q * 0.3) px(x, yy, 'NIGHT0');
+      }
+    } else if (x > 300 && x < 336) {
+      // shaded gap beside the cottage
+      for (let d = ridge; d < ridge + 8; d++) {
+        const yy = ty + 1 + d;
+        if (yy <= 228 && bayerAt(x, yy) < 0.3) px(x, yy, 'WOOD_DARK');
+      }
+    }
+  }
+  // Cracks: ink fissures with a lit lip on the outer outcrops
+  const cracks = [
+    [[152, 214], [158, 220], [155, 225], [160, 232]],
+    [[172, 209], [178, 216], [175, 222], [180, 227]],
+    [[128, 230], [133, 226], [137, 228], [140, 234]],
+    [[166, 216], [170, 223], [167, 229], [171, 234]],
+    [[390, 212], [384, 219], [388, 226], [383, 232]],
+    [[407, 219], [402, 224], [405, 229], [400, 236]],
+    [[420, 223], [416, 227], [418, 231]],
+    [[372, 210], [376, 216], [373, 222]],
+    [[318, 208], [323, 214], [320, 220]],
+    [[276, 209], [280, 214], [277, 218]]
+  ];
+  for (const c of cracks) {
+    polyLine(c, 'INK', 1);
+    if (c[0][0] < 200 || c[0][0] > 380) {
+      for (let i = 0; i + 1 < c.length; i++) line(c[i][0] + 1, c[i][1], c[i + 1][0] + 1, c[i + 1][1], 'STONE_MID', 1);
+    }
+  }
+  // Seeded specks: highlight, shadow, moss, barnacles
+  for (const s of WORLD.specks) {
+    const ty = rockTopAt(s.x);
+    if (s.y <= ty + 2 || s.y > 229) continue;
+    if (s.x > 183 && s.x < 300) continue;                 // under the tower plinth
+    if (s.x > 314 && s.x < 384 && s.y < 214) continue;    // behind cottage
+    if (s.type === 0) px(s.x, s.y, hash2(s.x, s.y) > 0.45 ? 'STONE' : 'STONE_MID');
+    else if (s.type === 1) px(s.x, s.y, hash2(s.x + 4, s.y) > 0.5 ? 'STONE_LIGHT' : 'WOOD_DARK');
+    else if (s.type === 2 && s.y > 217) {
+      px(s.x, s.y, 'LEAF_DARK'); px(s.x + 1, s.y, 'COPPER_DARK');
+      if (hash2(s.x + 9, s.y) > 0.55) px(s.x, s.y + 1, 'LEAF_DARK');
+    } else if (s.y > 219) px(s.x, s.y, hash2(s.x, s.y) > 0.5 ? 'FOAM' : 'AQUA');
+  }
+  // Mossy, barnacled waterline dithered patches
+  for (let x = 120; x <= 160; x++) {
+    const ty = Math.round(rockTopAt(x));
+    for (let y = ty + 7; y <= 229; y++) {
+      const q = clamp((y - (ty + 9)) / 10, 0, 1);
+      if (bayerAt(x, y) < q * 0.46) px(x, y, bayerAt(x + 2, y) < 0.32 ? 'COPPER_DARK' : 'LEAF_DARK');
+      if (q > 0.55 && bayerAt(x + 1, y) < 0.12) px(x, y, 'STONE_MID');
+    }
+  }
+  for (let x = 394; x <= 437; x++) {
+    const ty = Math.round(rockTopAt(x));
+    for (let y = ty + 5; y <= 229; y++) {
+      const q = clamp((y - (ty + 7)) / 9, 0, 1);
+      if (bayerAt(x, y) < q * 0.4) px(x, y, bayerAt(x + 1, y) < 0.32 ? 'COPPER_DARK' : 'LEAF_DARK');
+      if (q > 0.5 && bayerAt(x + 3, y) < 0.1) px(x, y, 'COPPER');
+    }
+  }
+  // bright rim flecks on the left outcrop
+  for (let x = 126; x <= 170; x++) {
+    if (hash2(x * 5 + seedX, 3) > 0.62) px(x, Math.round(rockTopAt(x)) + 1, 'STONE_LIGHT');
+  }
+}
+
+/* --------------------------------------------------------------------------
+   FOAM AND BREAKING WAVES
+   -------------------------------------------------------------------------- */
+function drawFoam(st) {
+  const day = st.dayFrac;
+  // Two breakers with integer cycles/day (continuous across midnight).
+  const sides = [
+    { dir: 1, cycles: 48, phase: 0.08, startX: 88, impactX: 136, y: 229, seed: 1 },
+    { dir: -1, cycles: 56, phase: 0.36, startX: 462, impactX: 414, y: 228, seed: 2 }
+  ];
+  for (const b of sides) {
+    const p = mod(day * b.cycles + b.phase + SEED * 0.001, 1);
+    const windScale = 0.55 + st.wind * 0.055;
+    if (p < 0.74) {
+      const u = p / 0.74;
+      const cx = Math.round(lerp(b.startX, b.impactX, Math.pow(u, 1.25)));
+      const cy = Math.round(b.y - 2 - 5 * Math.sin(u * Math.PI) * (0.6 + windScale * 0.35));
+      const len = Math.round((5 + 10 * u + st.wind * 0.25));
+      const dir = b.dir;
+      for (let i = -Math.floor(len / 2); i <= Math.floor(len / 2); i++) {
+        const x = cx + i;
+        const arc = Math.round(cy - Math.abs(i) * 0.28 + Math.sin(i * 0.9 + day * TAU * 70 + b.seed) * 0.9);
+        if (x < 0 || x >= W) continue;
+        px(x, arc, (i + Math.floor(len / 2)) % 4 === 0 ? 'FOAM' : 'AQUA');
+        if (i % 3 === 0) px(x, arc + 1, 'SEA0');
+        if (st.wind > 11 && i % 4 === 1) px(x, arc - 1, 'FOAM');
+      }
+      // trailing foam line
+      for (let k = 1; k <= 4; k++) {
+        const tx = cx - dir * (len / 2 + k * 2);
+        if (tx < 0 || tx >= W) continue;
+        px(tx, cy + 2 + (k & 1), k % 2 ? 'SEA0' : 'AQUA');
+      }
+    } else {
+      // splash at the rock
+      const t = (p - 0.74) / 0.26;
+      const burst = Math.sin(t * Math.PI);
+      const height = Math.round((4 + st.wind * 0.45) * burst);
+      const ix = b.impactX + b.dir * 2;
+      const count = 18;
+      for (let k = 0; k < count; k++) {
+        const h1 = hash2(k * 17 + b.seed * 31, 5 + (SEED & 255));
+        const h2 = hash2(k * 7 + 3, b.seed * 13 + 1);
+        const dx = Math.round((h1 - 0.5) * (12 + burst * 10)) + b.dir * Math.round(t * 5);
+        const dy = Math.round(-height * (0.35 + h2 * 0.85) + t * t * 5);
+        const x = ix + dx, y = b.y + 1 + dy;
+        if (x < 0 || x >= W || y < 190 || y >= HUD_Y) continue;
+        if (h1 + (1 - t) * 0.3 > 0.3) px(x, y, (k % 5 === 0) ? 'FOAM' : (k % 3 === 0 ? 'AQUA' : 'FOAM'));
+        if (k % 6 === 0) px(x, y + 1, 'AQUA');
+      }
+    }
+    // Rock-hugging lapping foam, dithered and pulsing
+    const x0 = b.dir === 1 ? 112 : 392;
+    const x1 = b.dir === 1 ? 158 : 442;
+    for (let x = x0; x <= x1; x++) {
+      const ty = Math.round(rockTopAt(x));
+      for (let y = Math.max(214, ty + 6); y <= 229; y++) {
+        const lap = 0.5 + 0.5 * Math.sin(day * TAU * (b.cycles + 12) + x * 0.33 + b.seed * 2);
+        const q = clamp((y - (ty + 5)) / 12, 0, 1) * (0.24 + lap * 0.34 + st.wind * 0.008);
+        if (bayerAt(x + b.seed, y) < q) px(x, y, lap > 0.72 ? 'FOAM' : 'AQUA');
+      }
+    }
+  }
+}
+
+/* --------------------------------------------------------------------------
+   TOWER GEOMETRY & BACKGROUNDS
+   -------------------------------------------------------------------------- */
+function hwAt(y) {
+  if (y <= 89) return 38;
+  if (y >= 204) return 52;
+  return 38 + (y - 89) * (52 - 38) / (204 - 89);
+}
+function innerHalfAt(y) { return hwAt(y) - WALL; }
+function innerBounds(y) {
+  const h = innerHalfAt(y);
+  return [Math.ceil(CX - h), Math.floor(CX + h)];
+}
+function drawBgWatch(st) {
+  for (let y = 89; y <= 124; y++) {
+    const [Li, Ri] = innerBounds(y);
+    rect(Li, y, Ri - Li + 1, 1, 'NIGHT1');
+    const row = y - 89, course = Math.floor(row / 5);
+    for (let x = Li; x <= Ri; x++) {
+      let c = null;
+      if (row % 5 === 4) c = 'NIGHT0';
+      else if ((x + (course % 2) * 6) % 12 === 0) c = 'NIGHT0';
+      else if (row < 8 && bayerAt(x, y) < 0.28) c = 'NIGHT2';
+      else if (hash2(x, y + (SEED & 31)) > 0.94) c = 'DUSK0';
+      if (c) px(x, y, c);
+    }
+    // dark dither hugging the cut edge
+    for (let k = 0; k < 3; k++) {
+      if (bayerAt(Li + k, y) < 0.62 - k * 0.16) px(Li + k, y, 'NIGHT0');
+      if (bayerAt(Ri - k, y + 2) < 0.62 - k * 0.16) px(Ri - k, y, 'NIGHT0');
+    }
+  }
+  // riveted copper back-plate behind the train (kept quiet so the brass reads clearly)
+  rect(227, 91, 30, 32, 'INK');
+  for (let y = 92; y <= 121; y++) {
+    const t = (y - 92) / 29;
+    for (let x = 228; x <= 255; x++) {
+      let c = t < 0.35 ? 'NIGHT1' : 'DUSK0';
+      if (bayerAt(x, y) < (t < 0.35 ? 0.28 : 0.4)) c = t < 0.35 ? 'DUSK0' : 'NIGHT1';
+      if ((x - 228) % 9 === 0) c = 'COPPER_DEEP';
+      if ((y - 92) % 10 === 0) c = 'INK';
+      px(x, y, c);
+    }
+  }
+  for (const p of [[230, 94], [253, 94], [230, 118], [253, 118]]) { px(p[0], p[1], 'COPPER'); px(p[0] + 1, p[1], 'COPPER_LIGHT'); }
+  hline(228, 255, 92, 'COPPER_DEEP'); hline(228, 255, 121, 'INK');
+  // ceiling shadow line
+  hline(208, 272, 89, 'INK');
+}
+function drawBgQuarters(st) {
+  for (let y = 128; y <= 161; y++) {
+    const [Li, Ri] = innerBounds(y);
+    const upper = y <= 146;
+    rect(Li, y, Ri - Li + 1, 1, upper ? 'DUSK0' : 'WOOD_DARK');
+    if (upper) {
+      for (let x = Li; x <= Ri; x++) {
+        const stripe = mod(x - Li + 2, 8) < 2;
+        if (stripe && bayerAt(x, y) < 0.55) px(x, y, 'DUSK1');
+        if (y === 129 && bayerAt(x, y) < 0.35) px(x, y, 'NIGHT1');
+      }
+    } else {
+      // wainscot planks with grooves and subtle grain
+      for (let x = Li; x <= Ri; x++) {
+        if ((x - Li) % 9 === 0) px(x, y, 'INK');
+        else if (hash2(x * 3, y + (SEED & 15)) > 0.9) px(x, y, 'WOOD');
+        if (y === 148) px(x, y, (x % 5 === 0) ? 'WOOD' : 'WOOD_DARK');
+      }
+    }
+    // side depth dithering
+    for (let k = 0; k < 3; k++) {
+      if (bayerAt(Li + k, y) < 0.55 - k * 0.14) px(Li + k, y, 'INK');
+      if (bayerAt(Ri - k, y + 1) < 0.5 - k * 0.14) px(Ri - k, y, upper ? 'NIGHT1' : 'INK');
+    }
+  }
+  // wainscot top rail
+  for (let x = 201; x <= 281; x++) {
+    const [Li, Ri] = innerBounds(147);
+    if (x < Li || x > Ri) continue;
+    px(x, 147, (x % 7 === 0) ? 'WOOD_LIGHT' : 'WOOD');
+    px(x, 148, 'WOOD_DARK');
+  }
+  hline(204, 277, 128, 'INK');
+}
+function drawBgOil(st) {
+  for (let y = 165; y <= 203; y++) {
+    const [Li, Ri] = innerBounds(y);
+    rect(Li, y, Ri - Li + 1, 1, 'BRICK_DARK');
+    const row = y - 165, course = Math.floor(row / 6);
+    for (let x = Li; x <= Ri; x++) {
+      let c = null;
+      if (row % 6 === 5) c = 'DUSK0';
+      else if ((x + (course % 2) * 6) % 13 === 0) c = 'DUSK0';
+      else if (hash2(x + (SEED & 63), y) > 0.9) c = 'WOOD_DARK';
+      else if (row < 5 && bayerAt(x, y) < 0.32) c = 'DUSK0';
+      if (c) px(x, y, c);
+    }
+    // deep side shadows and floor damp
+    for (let k = 0; k < 4; k++) {
+      if (bayerAt(Li + k, y) < 0.66 - k * 0.14) px(Li + k, y, 'INK');
+      if (bayerAt(Ri - k, y + 3) < 0.6 - k * 0.14) px(Ri - k, y, 'INK');
+    }
+    if (y >= 200 && bayerAt(0, y) >= 0) {
+      for (let x = Li; x <= Ri; x++) if (bayerAt(x, y + 4) < 0.28) px(x, y, 'DUSK0');
+    }
+  }
+  hline(199, 282, 165, 'INK');
+}
+
+/* --------------------------------------------------------------------------
+   TOWER SHELL (exterior masonry, cut faces and wall thickness)
+   -------------------------------------------------------------------------- */
+function drawTowerShell(st) {
+  const top = 89, bot = 203;
+  for (let y = top; y <= bot; y++) {
+    const L = Math.round(CX - hwAt(y)), R = Math.round(CX + hwAt(y));
+    const [Li, Ri] = innerBounds(y);
+    const band = y >= 137 && y <= 149;
+    const blk = Math.floor((y - top) / 7);
+    // ---- left wall: x = L (outline), L+1..L+4 exterior, L+5..Li-1 cut face
+    px(L, y, 'INK');
+    for (let x = L + 1; x <= Li - 1; x++) {
+      const idx = x - L; // 1..7
+      let c;
+      if (idx <= 4) {
+        if (band) c = idx <= 2 ? 'BRICK' : 'BRICK_DARK';
+        else if (y >= 196) c = idx <= 2 ? 'STONE_MID' : 'STONE_DARK';
+        else c = idx <= 2 ? 'STONE_LIGHT' : 'STONE';
+        if (y % 7 === 3) c = band ? 'BRICK_DARK' : 'STONE_DARK';
+        else if ((x + (blk % 2) * 4) % 9 === 0) c = band ? 'BRICK_DARK' : (idx <= 2 ? 'STONE' : 'STONE_MID');
+        if (y === top && bayerAt(x, y) < 0.5) c = band ? 'BRICK' : 'STONE_LIGHT';
+      } else {
+        // exposed cut face, 3 px thick, hatched like stone section
+        c = idx === 5 ? 'STONE_MID' : 'STONE_LIGHT';
+        if ((y + idx * 2) % 5 === 0 && idx !== 5) c = 'STONE';
+        if (idx === 7 && y % 6 === 1) c = 'STONE';
+      }
+      px(x, y, c);
+    }
+    // ---- right wall: R-1..Ri+4 exterior, Ri+3..Ri+1 cut, Ri+0 interior; R outline
+    px(R, y, 'INK');
+    for (let x = Ri + 1; x <= R - 1; x++) {
+      const idx = R - x; // 1 rightmost exterior .. 7 inner cut edge
+      let c;
+      if (idx <= 4) {
+        if (band) c = idx <= 2 ? 'RED_DARK' : 'BRICK_DARK';
+        else if (y >= 196) c = idx <= 2 ? 'STONE_DARK' : 'STONE_MID';
+        else c = idx <= 2 ? 'STONE_MID' : 'STONE';
+        if (y % 7 === 3) c = band ? 'RED_DARK' : 'STONE_DARK';
+        else if ((x + (blk % 2) * 4) % 9 === 0) c = band ? 'RED_DARK' : (idx <= 2 ? 'STONE_DARK' : 'STONE_MID');
+      } else {
+        c = idx === 5 ? 'STONE_MID' : 'STONE_LIGHT';
+        if ((y + idx * 2) % 5 === 0 && idx !== 5) c = 'STONE';
+        if (idx === 6 && y % 6 === 2) c = 'STONE';
+      }
+      px(x, y, c);
+    }
+  }
+}
+
+/* --------------------------------------------------------------------------
+   GEARS, CHAIN, DRIVE WEIGHT
+   -------------------------------------------------------------------------- */
+const GEARS = [
+  { T: 16, R: 8,   x: 237, y: 99,  dir: 1,  phase: 0.293 },
+  { T: 12, R: 6,   x: 249, y: 108, dir: -1, phase: -2.718 },
+  { T: 9,  R: 4.5, x: 241, y: 117, dir: 1,  phase: -2.736 },
+  { T: 8,  R: 4,   x: 232, y: 113, dir: -1, phase: 0.071 }
+];
+function gearPts(cx, cy, teeth, ang, root, tip) {
+  const pts = [], pitch = TAU / teeth;
+  for (let i = 0; i < teeth; i++) {
+    const a = ang + i * pitch;
+    pts.push([cx + Math.cos(a - 0.30 * pitch) * root, cy + Math.sin(a - 0.30 * pitch) * root]);
+    pts.push([cx + Math.cos(a - 0.16 * pitch) * tip, cy + Math.sin(a - 0.16 * pitch) * tip]);
+    pts.push([cx + Math.cos(a + 0.16 * pitch) * tip, cy + Math.sin(a + 0.16 * pitch) * tip]);
+    pts.push([cx + Math.cos(a + 0.30 * pitch) * root, cy + Math.sin(a + 0.30 * pitch) * root]);
+  }
+  return pts;
+}
+function drawGear(cx, cy, R, T, ang, dir, st) {
+  const tip = R + 1.3, root = R - 0.4;
+  const brass = dir > 0 ? 'GOLD' : 'AMBER';
+  // ink outline pass, then brass body with clearly cut teeth
+  poly(gearPts(cx, cy, T, ang, root + 0.65, tip + 0.65), 'INK');
+  poly(gearPts(cx, cy, T, ang, root, tip), brass);
+  // small glints on two upper-left teeth only
+  for (let i = 0; i < T; i++) {
+    const a = ang + i * TAU / T;
+    if (Math.cos(a) + Math.sin(a) < -1.2) px(cx + Math.cos(a - 0.06) * (tip - 0.2), cy + Math.sin(a - 0.06) * (tip - 0.2), 'GOLD_LIGHT');
+  }
+  // recessed inner web + spokes, dark so the teeth stay legible
+  const recess = Math.max(1.4, R - 2.1);
+  circle(cx, cy, recess, 'WOOD_DARK');
+  ring(cx, cy, Math.max(1, Math.round(recess)), 'AMBER');
+  if (R >= 4) {
+    const spokeLen = Math.max(2, R - 1.7);
+    const spokes = R >= 6 ? 4 : 2;
+    for (let k = 0; k < spokes; k++) {
+      const a = ang + k * TAU / spokes + (spokes === 2 ? Math.PI / 4 : 0);
+      line(cx + Math.cos(a) * 1.1, cy + Math.sin(a) * 1.1, cx + Math.cos(a) * spokeLen, cy + Math.sin(a) * spokeLen, 'GOLD', 1);
+    }
+  }
+  // hub
+  circle(cx, cy, 2.1, 'INK');
+  circle(cx, cy, 1.3, 'GOLD_LIGHT');
+  px(cx, cy, 'INK');
+}
+function drawGearTrain(st) {
+  // faint warm spill from the lantern stairwell goes on the back wall first
+  if (st.lampOn) ditherGlow(234, 90, 14, 'AMBER', 0.05 + st.nightFactor * 0.09, tickShift(st, 120) & 3);
+  // axle/belt linking the train to the chain drum
+  line(253, 104, 260, 94, 'INK', 3);
+  line(253, 104, 260, 94, 'COPPER_DARK', 1);
+  px(254, 103, 'COPPER_LIGHT'); px(258, 98, 'COPPER');
+  // chain drum at the top of the run
+  const drumAng = TAU * (st.tod / 24 * 48) * -1;
+  circle(260, 91, 4, 'INK');
+  circle(260, 91, 3, 'WOOD_DARK');
+  ring(260, 91, 2, 'GOLD');
+  px(261 + Math.round(Math.cos(drumAng) * 2), 91 + Math.round(Math.sin(drumAng) * 2), 'GOLD_LIGHT');
+  line(261, 91, 261 + Math.cos(drumAng) * 2, 91 + Math.sin(drumAng) * 2, 'WOOD_DARK', 1);
+  px(261, 91, 'INK');
+  // Four meshing gears on the same drive shaft as the lens gear (24 teeth).
+  // turns/day = LENS_TURNS_PER_DAY * 24 / teeth, so speed is inverse to tooth count;
+  // the sign flips at every mesh, so adjacent gears counter-rotate.
+  //   16T: 36/day  12T: 48/day  9T: 64/day  8T: 72/day  (lens 24T: 24/day)
+  const order = [3, 2, 1, 0];
+  for (const i of order) {
+    const gr = GEARS[i];
+    const turnsPerDay = LENS_TURNS_PER_DAY * 24 / gr.T;
+    const ang = gr.dir * TAU * (st.tod / 24 * turnsPerDay) + gr.phase;
+    drawGear(gr.x, gr.y, gr.R, gr.T, ang, gr.dir, st);
+  }
+  // wall crank (turns while the keeper winds)
+  const crankAng = st.weight.winding ? TAU * st.dayFrac * 360 : -0.7;
+  const kx = 255, ky = 115;
+  line(kx, ky, kx + Math.cos(crankAng) * 3, ky + Math.sin(crankAng) * 3, 'INK', 3);
+  line(kx, ky, kx + Math.cos(crankAng) * 3, ky + Math.sin(crankAng) * 3, 'COPPER_LIGHT', 1);
+  circle(kx, ky, 2, 'INK'); px(kx, ky, 'GOLD_LIGHT');
+}
+function drawWeightAndChain(st) {
+  const topY = Math.round(st.weight.topY);
+  const chainTop = 95;
+  // two chains pass down through two floors along x=258..264
+  for (let y = chainTop; y < topY; y++) {
+    const p = (y - chainTop) % 4;
+    px(258, y, 'INK'); px(259, y, p < 2 ? 'STONE_MID' : 'COPPER'); px(260, y, 'INK');
+    px(262, y, 'INK'); px(263, y, p >= 2 ? 'STONE_MID' : 'COPPER'); px(264, y, 'INK');
+  }
+  // brass guide eyelets where the chains pass through the two floor slabs
+  for (const gy of [125, 162]) {
+    rect(257, gy, 9, 2, 'INK');
+    px(258, gy, 'GOLD'); px(259, gy, 'GOLD_LIGHT'); px(261, gy, 'GOLD');
+    px(263, gy, 'GOLD'); px(264, gy, 'GOLD');
+  }
+  // weight: cast-iron cylinder with brass bands, hangs at x=257..264
+  const wx = 257, w = 8, h = 14;
+  rect(wx - 1, topY - 1, w + 2, h + 2, 'INK');
+  const widths = [4, 6, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 6, 4];
+  for (let r = 0; r < h; r++) {
+    const ww = widths[r] || 8;
+    const x0 = wx + Math.floor((w - ww) / 2);
+    rect(x0, topY + r, ww, 1, 'IRON');
+    px(x0, topY + r, 'STONE_DARK');
+    px(x0 + ww - 1, topY + r, 'INK');
+    if ((r >= 2 && r <= 3) || (r >= 10 && r <= 11)) {
+      hline(x0, x0 + ww - 1, topY + r, r === 3 || r === 11 ? 'AMBER' : 'GOLD');
+      px(x0 + 1, topY + r, 'GOLD_LIGHT');
+    }
+  }
+  // hook and shackle joining the two chains to the weight
+  px(259, topY - 2, 'INK'); px(260, topY - 2, 'GOLD'); px(261, topY - 2, 'GOLD_LIGHT'); px(262, topY - 2, 'GOLD'); px(263, topY - 2, 'INK');
+  px(260, topY - 3, 'INK'); px(261, topY - 3, 'GOLD'); px(262, topY - 3, 'INK');
+  px(261, topY - 4, 'INK');
+}
+
+/* --------------------------------------------------------------------------
+   WATCH ROOM, QUARTERS, OIL STORE CONTENTS
+   -------------------------------------------------------------------------- */
+function drawCask(cx, topY, botY, width, st) {
+  const h = botY - topY;
+  const halfMax = width / 2;
+  const mid = Math.round((topY + botY) / 2);
+  for (let y = topY; y <= botY; y++) {
+    const u = (y - topY) / h;
+    const bulge = 0.62 + 0.38 * Math.pow(Math.sin(Math.PI * clamp(u, 0, 1)), 0.55);
+    const half = Math.max(2, Math.round(halfMax * bulge));
+    hline(cx - half - 1, cx + half + 1, y, 'INK');
+    hline(cx - half, cx + half, y, 'WOOD');
+    px(cx - half, y, 'WOOD_LIGHT');
+    if (half > 3) px(cx - half + 1, y, 'WOOD_LIGHT');
+    px(cx + half, y, 'WOOD_DARK');
+    if (half > 3) px(cx + half - 1, y, 'WOOD_DARK');
+    // stave seam + wood grain
+    if ((y - topY) % 4 === 2) px(cx + (y % 3 === 0 ? 1 : -1), y, 'WOOD_DARK');
+    if (hash2(cx + y * 3, (SEED & 31) + 5) > 0.82) px(cx - 2, y, 'WOOD_LIGHT');
+    // iron hoops
+    if (y === topY + 3 || y === mid || y === botY - 3) {
+      hline(cx - half, cx + half, y, 'IRON');
+      px(cx - half + 1, y, 'STONE_MID');
+      if (half > 3) px(cx + 2, y, 'STONE_DARK');
+      if (y === mid && width > 10) { px(cx + half - 2, y, 'GOLD'); px(cx + half - 1, y, 'AMBER'); }
+    }
+  }
+  // rounded lid
+  hline(cx - Math.round(halfMax * 0.55), cx + Math.round(halfMax * 0.55), topY, 'WOOD_DARK');
+  hline(cx - Math.round(halfMax * 0.3), cx + Math.round(halfMax * 0.3), topY - 1, 'WOOD');
+  px(cx - 1, topY - 1, 'WOOD_LIGHT');
+  // tap on the large cask
+  if (width > 10) {
+    px(cx + halfMax - 2, botY - 6, 'IRON'); px(cx + halfMax - 1, botY - 6, 'IRON');
+    px(cx + halfMax - 2, botY - 5, 'GOLD'); px(cx + halfMax - 1, botY - 5, 'AMBER');
+  }
+}
+function drawCan(x, bottom, w, h, body, hi, label) {
+  const top = bottom - h + 1;
+  rect(x, top, w, h, body);
+  rect(x, top, w, 1, hi);
+  px(x, top + 1, hi);
+  vline(x + w - 1, top + 1, bottom, 'WOOD_DARK');
+  if (label && h >= 6) hline(x + 1, x + w - 2, top + 3, label);
+  if (w >= 4) { px(x + 1, top - 1, 'STONE_MID'); px(x + 2, top - 2, 'STONE_MID'); }
+  else px(x + w - 1, top - 1, 'STONE_MID');
+  px(x, bottom, 'INK');
+}
+function drawWatchContents(st) {
+  drawGearTrain(st);
+}
+function drawClock(st) {
+  // wall clock: x 233..244, y 129..147
+  rect(233, 129, 12, 19, 'INK');
+  rect(234, 130, 10, 17, 'WOOD_DARK');
+  px(235, 130, 'WOOD'); px(238, 129, 'WOOD_LIGHT'); px(241, 130, 'WOOD');
+  hline(236, 242, 129, 'WOOD');
+  // clean face: no ticks or specular dots competing with the hands
+  circle(239, 136, 5, 'INK');
+  circle(239, 136, 4, 'STONE_LIGHT');
+  circle(239, 136, 3, 'DAWN1');
+  // hands show simulated time (hour hand thick, minute hand long)
+  const hourAng = ((st.tod % 12) / 12) * TAU - Math.PI / 2;
+  const minAng = (st.tod % 1) * TAU - Math.PI / 2;
+  line(239, 136, 239 + Math.cos(hourAng) * 2.4, 136 + Math.sin(hourAng) * 2.4, 'INK', 2);
+  line(239, 136, 239 + Math.cos(minAng) * 3.7, 136 + Math.sin(minAng) * 3.7, 'INK', 1);
+  px(239, 136, 'RED'); px(240, 136, 'RED');
+  // pendulum window
+  rect(235, 142, 9, 5, 'INK');
+  rect(236, 142, 7, 4, 'DUSK0');
+  // pendulum: 120 cycles/day = 1.5 s period at 1x, continuous across midnight
+  const pa = TAU * st.dayFrac * 120;
+  const bobX = 239 + Math.round(Math.sin(pa) * 2.5);
+  const bobY = 145;
+  line(239, 141, bobX, bobY, 'GOLD', 1);
+  circle(bobX, bobY, 2, 'INK');
+  circle(bobX, bobY, 1, 'GOLD_LIGHT');
+  px(bobX, bobY, 'WHITE');
+  // small finial + base trim
+  px(239, 128, 'GOLD'); px(236, 147, 'COPPER_DARK'); px(242, 147, 'COPPER_DARK');
+}
+function drawBunk(st) {
+  // bunk x 231..245, floor at y=162
+  // legs + frame
+  rect(231, 157, 15, 5, 'INK');
+  rect(232, 157, 13, 2, 'WOOD_DARK');
+  px(232, 157, 'WOOD'); px(236, 157, 'WOOD'); px(240, 157, 'WOOD'); px(244, 157, 'WOOD');
+  rect(232, 159, 2, 3, 'WOOD_DARK'); rect(243, 159, 2, 3, 'WOOD_DARK');
+  px(232, 159, 'WOOD'); px(243, 159, 'WOOD');
+  // mattress with piping
+  rect(232, 151, 13, 6, 'INK');
+  rect(232, 152, 12, 4, 'STONE_LIGHT');
+  hline(232, 243, 155, 'STONE_MID');
+  hline(233, 235, 152, 'WHITE');
+  // pillow
+  rect(232, 149, 6, 3, 'INK');
+  rect(233, 150, 5, 3, 'WHITE');
+  px(233, 151, 'STONE_LIGHT'); px(237, 152, 'STONE_LIGHT');
+  // blanket
+  rect(238, 151, 8, 6, 'INK');
+  rect(238, 152, 7, 4, 'RED');
+  hline(238, 244, 152, 'DAWN0');
+  hline(240, 244, 153, 'DUSK3');
+  px(239, 154, 'RED_DARK'); px(242, 154, 'RED_DARK'); px(244, 155, 'RED_DARK');
+  vline(244, 152, 155, 'RED_DARK');
+  px(239, 152, 'DAWN0'); px(242, 152, 'RED');
+}
+function drawStove(st) {
+  const day = st.dayFrac;
+  // stovepipe x 249..251 up to ceiling
+  rect(248, 128, 5, 20, 'INK');
+  rect(249, 128, 3, 20, 'IRON');
+  vline(249, 128, 147, 'STONE_DARK');
+  hline(249, 251, 137, 'STONE_DARK'); hline(249, 251, 138, 'INK');
+  // body outline & iron shell
+  rect(246, 146, 11, 16, 'INK');
+  rect(247, 147, 9, 13, 'IRON');
+  // top plate
+  hline(247, 255, 147, 'STONE_DARK'); hline(248, 254, 146, 'STONE_MID');
+  px(250, 146, 'STONE_LIGHT');
+  // subtle cylindrical shading
+  vline(248, 148, 159, 'STONE_DARK');
+  vline(255, 149, 159, 'INK');
+  hline(247, 255, 159, 'INK');
+  // legs
+  rect(248, 160, 2, 2, 'WOOD_DARK'); rect(253, 160, 2, 2, 'WOOD_DARK');
+  px(248, 161, 'INK'); px(254, 161, 'INK');
+  // firebox
+  rect(249, 151, 6, 7, 'INK');
+  rect(250, 152, 4, 5, 'NIGHT0');
+  // animated fire (integer cycles per day, deterministic)
+  const fl = 0.5 + 0.28 * Math.sin(day * TAU * 613 + 0.7) + 0.22 * Math.sin(day * TAU * 829 + 2.1);
+  const fh = 2 + Math.floor(clamp(fl, 0, 1) * 3.4);
+  for (let dy = 0; dy < fh; dy++) {
+    const w = Math.max(1, 4 - Math.floor(dy * 0.8));
+    const ox = Math.sin(day * TAU * 431 + 0.4 + dy * 0.7) > 0 ? 0 : 1;
+    const x0 = 250 + ox + Math.floor((4 - w) / 2);
+    const yy = 156 - dy;
+    const c = dy === fh - 1 ? 'GOLD_LIGHT' : dy >= fh - 2 ? 'GOLD' : (dy === 0 ? 'ORANGE' : 'AMBER');
+    hline(x0, x0 + w - 1, yy, c);
+  }
+  px(250, 156, 'RED'); px(253, 156, 'ORANGE');
+  // grate bar + door handle
+  px(251, 157, 'IRON'); px(252, 157, 'IRON');
+  px(254, 154, 'GOLD'); px(254, 155, 'AMBER');
+  // stove lid detail / kettle hint
+  rect(248, 144, 4, 3, 'INK'); rect(249, 145, 2, 2, 'COPPER_DARK'); px(249, 145, 'COPPER_LIGHT');
+  px(255, 141, 'INK'); px(254, 141, 'INK');
+}
+function drawTable(st) {
+  // table x 264..279, top y=155, legs down to floor y=162
+  rect(264, 155, 16, 7, 'INK');
+  rect(265, 155, 14, 2, 'WOOD');
+  hline(265, 278, 155, 'WOOD_LIGHT');
+  px(267, 155, 'WOOD'); px(271, 155, 'WOOD'); px(276, 155, 'WOOD');
+  hline(265, 278, 156, 'WOOD_DARK');
+  // apron
+  hline(266, 277, 157, 'INK');
+  // legs
+  rect(266, 158, 2, 4, 'WOOD_DARK'); rect(276, 158, 2, 4, 'WOOD_DARK');
+  px(266, 158, 'WOOD'); px(276, 158, 'WOOD');
+  px(266, 161, 'INK'); px(277, 161, 'INK');
+  hline(268, 275, 160, 'WOOD_DARK');
+  // open logbook on the top
+  rect(268, 150, 10, 6, 'INK');
+  rect(269, 151, 3, 4, 'STONE_LIGHT');
+  rect(273, 151, 4, 4, 'WHITE');
+  hline(269, 276, 155, 'RED_DARK');
+  vline(272, 151, 155, 'STONE_DARK');
+  // ruled ink lines
+  px(269, 152, 'INK'); px(270, 152, 'INK'); px(274, 152, 'INK'); px(275, 152, 'INK');
+  px(269, 153, 'INK'); px(271, 153, 'INK'); px(274, 153, 'INK'); px(275, 154, 'INK');
+  px(270, 154, 'STONE_DARK'); px(275, 154, 'INK');
+  // ink bottle
+  rect(266, 151, 2, 5, 'IRON'); px(266, 151, 'STONE_MID'); px(266, 153, 'COAT_LIGHT');
+  // quill resting in ink
+  px(268, 150, 'STONE_LIGHT'); px(267, 150, 'STONE_LIGHT'); px(266, 149, 'STONE_LIGHT');
+}
+function drawQuartersContents(st) {
+  // warm halo goes onto the back wall/wainscot first; furniture then stays crisp
+  const flickShift = tickShift(st, 120) & 3;
+  const strength = 0.16 + st.nightFactor * 0.36;
+  ditherGlow(251, 154, 15, 'AMBER', strength, flickShift);
+  ditherGlow(251, 154, 8, 'GOLD', strength * 0.75, flickShift + 2);
+  if (st.lampOn) ditherGlow(241, 129, 11, 'AMBER', 0.09 * st.nightFactor, flickShift);
+  // framed chart on the wall
+  rect(257, 131, 8, 9, 'INK');
+  rect(258, 132, 6, 7, 'STONE_LIGHT');
+  px(259, 134, 'COPPER_DARK'); px(260, 135, 'COPPER_DARK'); px(261, 135, 'COPPER_DARK'); px(262, 134, 'COPPER_DARK');
+  px(259, 137, 'SEA1'); px(260, 137, 'SEA1'); px(261, 136, 'SEA1'); px(262, 136, 'SEA1');
+  px(262, 133, 'RED');
+  drawClock(st);
+  drawBunk(st);
+  drawStove(st);
+  drawTable(st);
+}
+function drawOilContents(st) {
+  // hanging lamp glow stipples the back wall before the casks and shelf go on top
+  const flickShift = tickShift(st, 90) & 3;
+  ditherGlow(244, 172, 14, 'AMBER', 0.16 + st.nightFactor * 0.3, flickShift);
+  ditherGlow(244, 172, 7, 'GOLD', 0.12 + st.nightFactor * 0.2, flickShift + 1);
+  // hanging oil lamp
+  vline(244, 165, 169, 'IRON');
+  px(243, 170, 'INK'); px(244, 170, 'GOLD'); px(245, 170, 'INK');
+  rect(242, 171, 5, 3, 'INK'); rect(243, 171, 3, 2, 'AMBER'); px(244, 171, 'GOLD_LIGHT'); px(244, 173, 'GOLD');
+  // casks
+  drawCask(236, 185, 203, 13, st);
+  drawCask(246, 191, 203, 8, st);
+  // oil stain on floor
+  hline(240, 247, 203, 'DUSK0'); hline(242, 245, 203, 'GOLD');
+  // shelf unit x 264..280, y 172..202
+  rect(264, 172, 17, 31, 'INK');
+  rect(265, 173, 15, 28, 'NIGHT0');
+  for (let y = 174; y <= 200; y++) for (let x = 266; x <= 278; x++) {
+    if (bayerAt(x, y) < 0.2) px(x, y, 'WOOD_DARK');
+  }
+  // uprights
+  vline(265, 173, 201, 'WOOD_DARK'); vline(266, 173, 201, 'WOOD');
+  vline(278, 173, 201, 'WOOD_DARK'); vline(279, 173, 200, 'WOOD');
+  // shelf boards
+  for (const by of [181, 188, 195, 200]) {
+    hline(266, 278, by, 'WOOD'); hline(266, 278, by + 1, 'WOOD_DARK');
+    for (let x = 267; x <= 278; x += 3) px(x, by, 'WOOD_LIGHT');
+  }
+  // top cap
+  hline(264, 280, 172, 'WOOD'); hline(265, 279, 173, 'WOOD_DARK');
+  // cans — bottom sits on board top minus 1
+  drawCan(267, 180, 3, 6, 'AMBER', 'GOLD', 'GOLD_LIGHT');
+  drawCan(271, 180, 4, 6, 'COPPER_DARK', 'COPPER_LIGHT', null);
+  drawCan(276, 180, 2, 5, 'RED', 'DAWN0', null);
+  drawCan(267, 187, 4, 6, 'GOLD', 'GOLD_LIGHT', 'AMBER');
+  drawCan(272, 187, 3, 5, 'COPPER', 'AQUA', null);
+  drawCan(275, 187, 3, 6, 'BRICK', 'ORANGE', 'RED_DARK');
+  drawCan(267, 194, 3, 5, 'COPPER_DARK', 'COPPER', 'AQUA');
+  drawCan(270, 194, 4, 6, 'AMBER', 'GOLD_LIGHT', 'DAWN0');
+  drawCan(275, 194, 3, 5, 'DUSK1', 'DUSK3', null);
+  drawCan(267, 199, 4, 4, 'GOLD', 'GOLD_LIGHT', null);
+  drawCan(272, 199, 5, 3, 'IRON', 'STONE_DARK', null);
+  // crate on the shelf bottom
+  drawCan(275, 199, 2, 4, 'WOOD', 'WOOD_LIGHT', null);
+  // floor line
+  hline(199, 284, 203, 'DUSK0');
+}
+
+/* --------------------------------------------------------------------------
+   SPIRAL STAIRCASE
+   -------------------------------------------------------------------------- */
+function drawStairs(st) {
+  // central newel post x=220..222 from lantern deck down to oil store
+  rect(219, 85, 5, 119, 'INK');
+  rect(220, 86, 3, 117, 'WOOD_DARK');
+  for (let y = 87; y <= 202; y++) { px(220, y, (y % 9 < 2) ? 'WOOD' : 'WOOD_DARK'); px(222, y, 'INK'); }
+  // newel finial
+  rect(220, 84, 2, 2, 'GOLD'); px(220, 84, 'GOLD_LIGHT');
+  // treads per flight
+  for (let flight = 0; flight < 3; flight++) {
+    const yA = FEET[flight], yB = FEET[flight + 1];
+    const railPts = [];
+    const steps = 10;
+    for (let j = 0; j < steps; j++) {
+      const u = (j + 0.85) / (steps + 0.7);
+      const ty = Math.round(yA + (yB - yA) * u);
+      const alpha = Math.PI * (flight + u);
+      const xe = Math.round(STAIR_CX + STAIR_A * Math.sin(alpha));
+      const xmin = Math.min(STAIR_CX, xe), xmax = Math.max(STAIR_CX, xe);
+      // tread block (top row at ty, shade below, ink underside)
+      hline(xmin - 1, xmax + 1, ty + 2, 'INK');
+      hline(xmin, xmax, ty + 1, 'WOOD_DARK');
+      hline(xmin, xmax, ty, 'WOOD');
+      if (xmax - xmin >= 4) {
+        for (let x = xmin + 1; x <= xmax - 1; x += 2) px(x, ty, 'WOOD_LIGHT');
+      }
+      px(xmax, ty, 'WOOD_LIGHT');
+      // baluster near the outer end
+      const bx = xe;
+      vline(bx, ty - 6, ty - 1, 'IRON');
+      px(bx, ty - 7, 'COPPER_LIGHT');
+      if (Math.abs(xe - STAIR_CX) > 4) px(bx + (xe > STAIR_CX ? -1 : 1), ty - 1, 'STONE_DARK');
+      railPts.push([bx, ty - 7]);
+    }
+    // stepped handrail connecting baluster tops
+    for (let i = 0; i + 1 < railPts.length; i++) {
+      const a = railPts[i], b = railPts[i + 1];
+      line(a[0], a[1], b[0], b[1], 'INK', 3);
+    }
+    for (let i = 0; i + 1 < railPts.length; i++) {
+      const a = railPts[i], b = railPts[i + 1];
+      line(a[0], a[1], b[0], b[1], 'WOOD', 1);
+      if (i % 2 === 0) px(a[0], a[1], 'WOOD_LIGHT');
+    }
+  }
+}
+
+/* --------------------------------------------------------------------------
+   FLOOR SLABS, TOWER BASE, LANTERN, ROOF AND WEATHERVANE
+   -------------------------------------------------------------------------- */
+function drawSlabSeg(x0, x1, top, h = 3) {
+  if (x1 < x0) return;
+  // top surface
+  for (let x = x0; x <= x1; x++) px(x, top, (x % 6 === 1) ? 'WOOD_LIGHT' : 'WOOD');
+  // cut body
+  hline(x0, x1, top + 1, 'WOOD_DARK');
+  for (let x = x0 + 1; x <= x1; x += 4) px(x, top + 1, 'WOOD');
+  // underside ink
+  hline(x0, x1, top + h - 1, 'INK');
+  // dark ends
+  vline(x0, top, top + h - 1, 'INK'); vline(x1, top, top + h - 1, 'INK');
+}
+function drawSlabs(st) {
+  // watch / quarters slab at y 125..127
+  for (const sy of [125, 162]) {
+    const [Li, Ri] = innerBounds(sy);
+    const gapL = STAIR_CX - STAIR_A - 1, gapR = STAIR_CX + STAIR_A + 1;
+    drawSlabSeg(Li, gapL - 1, sy, 3);
+    drawSlabSeg(gapR + 1, Ri, sy, 3);
+  }
+  // oil-store floor lip (base itself drawn separately)
+  const [Li0, Ri0] = innerBounds(203);
+  hline(Li0, Ri0, 203, 'INK');
+  // stair opening shadow on the slabs
+  for (const sy of [125, 162]) {
+    const gapL = STAIR_CX - STAIR_A - 1, gapR = STAIR_CX + STAIR_A + 1;
+    px(gapL - 1, sy, 'INK'); px(gapR + 1, sy, 'INK');
+  }
+}
+function drawTowerBase(st) {
+  // massive stone plinth x 184..296, y 204..213
+  rect(184, 204, 112, 10, 'INK');
+  rect(185, 205, 110, 8, 'STONE_DARK');
+  // lit top course
+  for (let x = 186; x <= 294; x++) {
+    px(x, 205, (x % 7 < 3) ? 'STONE' : 'STONE_MID');
+    if (bayerAt(x, 206) < 0.45) px(x, 206, 'STONE_MID');
+  }
+  // stone blocks
+  for (let row = 0; row < 3; row++) {
+    const y = 207 + row * 2;
+    for (let x = 186; x <= 294; x++) {
+      if (row === 2) { if (bayerAt(x, y) < 0.55) px(x, y, 'WOOD_DARK'); else px(x, y, 'STONE_DARK'); }
+      else if (hash2(x + row * 17, 5 + (SEED & 31)) > 0.84) px(x, y, 'STONE_MID');
+    }
+  }
+  const joints = [193, 207, 222, 240, 258, 273, 287];
+  for (const jx of joints) {
+    for (let y = 207; y <= 212; y++) if (y % 2 === 0 || jx !== 240) px(jx, y, 'INK');
+  }
+  hline(196, 284, 209, 'INK');
+  // damp moss & foam at base corners
+  for (let x = 185; x <= 199; x++) {
+    for (let y = 209; y <= 213; y++) if (bayerAt(x, y) < 0.45 - (x - 185) * 0.03) px(x, y, bayerAt(x + 1, y) < 0.4 ? 'LEAF_DARK' : 'COPPER_DARK');
+  }
+  // low arched door suggestion in plinth
+  rect(232, 206, 16, 7, 'INK'); rect(233, 207, 14, 6, 'WOOD_DARK');
+  hline(234, 245, 207, 'WOOD'); vline(240, 208, 212, 'INK');
+  px(243, 210, 'GOLD'); px(238, 210, 'GOLD');
+}
+function drawWeathervane(st) {
+  // cardinal cross
+  const pvx = 240, pvy = 11;
+  px(pvx, pvy - 3, 'COPPER_LIGHT'); px(pvx, pvy - 2, 'COPPER_DARK');
+  px(pvx, pvy + 2, 'COPPER_DARK'); px(pvx, pvy + 3, 'COPPER_DARK');
+  // rod down to the vent cap
+  vline(pvx, pvy, 16, 'INK'); px(pvx, 12, 'COPPER_LIGHT'); px(pvx, 14, 'COPPER');
+  // wind-driven vane: compass angle projected into side view + slight gust wobble
+  const rad = (st.windDir - 90) * Math.PI / 180;
+  const wob = (st.wind * 0.012) * Math.sin(st.dayFrac * TAU * 36 + 1.1);
+  const vx = Math.cos(rad + wob), vy = Math.sin(rad + wob) * 0.38;
+  const tipX = Math.round(pvx + vx * 13), tipY = Math.round(pvy + vy * 13);
+  const tailX = Math.round(pvx - vx * 9), tailY = Math.round(pvy - vy * 9);
+  line(tailX, tailY, tipX, tipY, 'INK', 3);
+  line(tailX, tailY, tipX, tipY, 'COPPER_LIGHT', 1);
+  // arrowhead & tail fin
+  const pxr = -vy, pyr = vx; // perpendicular-ish
+  const nx = vx, ny = vy;
+  const len = Math.hypot(nx, ny) || 1;
+  const ax = tipX, ay = tipY;
+  line(ax, ay, Math.round(ax - vx * 4 + pxr * 4), Math.round(ay - vy * 4 + pyr * 4), 'INK', 2);
+  line(ax, ay, Math.round(ax - vx * 4 - pxr * 4), Math.round(ay - vy * 4 - pyr * 4), 'INK', 2);
+  line(ax, ay, Math.round(ax - vx * 4), Math.round(ay - vy * 4), 'GOLD_LIGHT', 1);
+  // tail feather block
+  rect(Math.round(tailX - 1), Math.round(tailY - 1), 3, 3, 'INK');
+  px(Math.round(tailX), Math.round(tailY), 'GOLD');
+  // pivot ball
+  circle(pvx, pvy, 2, 'INK'); px(pvx, pvy, 'GOLD_LIGHT'); px(pvx - 1, pvy, 'GOLD');
+  // tiny rooster silhouette riding the vane? (gold comb, keeps the antique feel)
+  const mx = Math.round(pvx + vx * 3 - (vx >= 0 ? 1 : -1) * 0), my = Math.round(pvy + vy * 3);
+  px(mx, my - 2, 'GOLD'); px(mx + 1, my - 2, 'GOLD_LIGHT'); px(mx + 2, my - 2, 'GOLD');
+  px(mx, my - 1, 'AMBER'); px(mx + 1, my - 1, 'COPPER_LIGHT'); px(mx + 2, my - 1, 'AMBER');
+  px(mx + 3, my - 1, 'GOLD_LIGHT');
+}
+
+/* ---- Lantern room, lens, roof, gallery ------------------------------------ */
+function barrelHalf(y) {
+  return 4 + 8 * Math.max(0, 1 - Math.abs(y - 66) / 12);
+}
+function drawLens(st) {
+  const lensAng = st.beam.lensAng;
+  const on = st.lampOn;
+  // back shadow
+  rect(226, 51, 29, 31, 'INK');
+  rect(227, 52, 27, 29, 'COPPER_DEEP');
+  for (let y = 53; y <= 79; y++) {
+    for (let x = 228; x <= 252; x++) {
+      if ((x - 228) % 6 === 0) px(x, y, 'COPPER_DARK');
+      else if (bayerAt(x, y) < 0.2) px(x, y, 'NIGHT1');
+    }
+  }
+  hline(226, 254, 51, 'COPPER_DARK'); hline(226, 254, 81, 'INK');
+  // pedestal
+  rect(233, 79, 15, 5, 'INK');
+  rect(234, 79, 13, 2, 'COPPER_DARK');
+  rect(236, 81, 9, 3, 'COPPER_DARK');
+  hline(237, 243, 79, 'COPPER_LIGHT');
+  px(238, 82, 'GOLD'); px(242, 82, 'GOLD'); px(240, 83, 'GOLD_LIGHT');
+  px(235, 83, 'INK'); px(245, 83, 'INK');
+  // lens barrel: rows 54..78 with stepped Fresnel prism rings
+  for (let y = 54; y <= 78; y++) {
+    const hw = Math.round(barrelHalf(y));
+    hline(240 - hw - 1, 240 + hw + 1, y, 'INK');
+    for (let x = 240 - hw; x <= 240 + hw; x++) {
+      const rim = Math.min(x - (240 - hw), (240 + hw) - x); // 0 at outer edge
+      const band = (y - 54) % 4;
+      let c;
+      if (on) {
+        if (rim === 0) c = 'WOOD_DARK';
+        else if (rim === 1 && hw >= 8) c = band === 1 ? 'GOLD_LIGHT' : (band === 0 ? 'AMBER' : 'GOLD');
+        else if (band === 0) c = 'WOOD_DARK';
+        else if (band === 1) c = 'GOLD_LIGHT';
+        else if (band === 2) c = 'GOLD';
+        else c = 'AMBER';
+      } else {
+        if (rim === 0) c = 'WOOD_DARK';
+        else if (rim === 1) c = 'COPPER';
+        else if (band === 0) c = 'COPPER_DEEP';
+        else if (band === 1) c = 'COPPER_LIGHT';
+        else if (band === 2) c = 'COPPER';
+        else c = 'COPPER_DARK';
+      }
+      // taper shading toward the caps
+      if (y < 58 || y > 74) {
+        if (on && (c === 'GOLD_LIGHT' || c === 'GOLD')) c = 'GOLD';
+        if (on && c === 'AMBER' && y > 74) c = 'ORANGE';
+      }
+      px(x, y, c);
+    }
+  }
+  // central lamp chimney / flame (drawn above the glass bands)
+  rect(238, 63, 5, 15, 'COPPER_DEEP');
+  px(238, 63, 'INK'); px(242, 63, 'INK');
+  rect(237, 78, 7, 2, 'GOLD'); px(240, 77, 'COPPER_DARK');
+  if (on) {
+    // flame (integer cycles/day)
+    const fl = 0.5 + 0.3 * Math.sin(st.dayFrac * TAU * 613 + 0.2) + 0.2 * Math.sin(st.dayFrac * TAU * 911 + 1.4);
+    const fh = 4 + Math.floor(clamp(fl, 0, 1) * 3);
+    for (let dy = 0; dy < fh; dy++) {
+      const yy = 73 - dy;
+      const w = dy < fh - 2 ? 3 : (dy === fh - 1 ? 1 : 2);
+      const x0 = 240 - Math.floor(w / 2);
+      hline(x0, x0 + w - 1, yy, dy >= fh - 2 ? 'WHITE' : (dy === 0 ? 'AMBER' : 'GOLD_LIGHT'));
+    }
+    px(240, 73, 'AMBER'); px(239, 72, 'GOLD'); px(241, 70, 'WHITE');
+    px(238, 64, 'GOLD_LIGHT'); px(242, 65, 'GOLD_LIGHT'); px(238, 66, 'GOLD');
+    // burner
+    hline(238, 242, 76, 'GOLD'); px(239, 76, 'WHITE');
+  } else {
+    vline(240, 72, 75, 'INK'); px(240, 71, 'WOOD_DARK'); px(239, 71, 'COPPER_DARK');
+  }
+  // rotating ribs: x = 240 + 8.5*sin(lensAng + k*120deg), continuous with the drive
+  for (let k = 0; k < 3; k++) {
+    const a = lensAng + k * TAU / 3;
+    const ribX = Math.round(240 + Math.sin(a) * 8.5);
+    if (Math.abs(ribX - 240) < 2) continue;
+    const facing = Math.cos(a);
+    for (let y = 55; y <= 77; y++) {
+      if (Math.abs(ribX - 240) >= Math.round(barrelHalf(y)) - 1) continue;
+      px(ribX, y, on ? (facing > 0.25 ? 'WHITE' : 'GOLD_LIGHT') : 'COPPER_LIGHT');
+    }
+  }
+  // bright bullseye panel: facing angle slides it across the barrel; width peaks on flash
+  const faceAbs = Math.abs(Math.cos(lensAng));
+  const bx = Math.round(240 + Math.sin(lensAng) * 8.0);
+  const bw = 2 + Math.round(faceAbs * 2.2);
+  for (let y = 59; y <= 75; y++) {
+    const hw = Math.round(barrelHalf(y)) - 2;
+    for (let x = bx - Math.floor(bw / 2); x <= bx + Math.floor((bw + 1) / 2); x++) {
+      if (Math.abs(x - 240) >= hw) continue;
+      if (Math.abs(x - 240) <= 1 && y >= 67 && y <= 74) continue; // keep flame visible
+      const c = on ? ('GOLD_LIGHT') : ((x + y) % 3 === 0 ? 'COPPER_LIGHT' : 'COPPER');
+      px(x, y, c);
+      if (on && faceAbs > 0.6 && (x + y) % 2 === 0) px(x, y, 'WHITE');
+    }
+  }
+  // day glints & glass sheen
+  if (!on) {
+    for (let i = 0; i < 7; i++) {
+      const x = 231 + i * 3, y = 57 + (i % 3) * 2;
+      if (bayerAt(x, y) > 0.25) px(x, y, 'SKYDAY3');
+    }
+  }
+  // brass caps
+  for (const cy of [53, 78]) {
+    rect(233, cy, 15, 3, 'INK');
+    hline(234, 246, cy + 1, cy === 53 ? 'GOLD' : 'AMBER');
+    px(235, cy + 1, 'GOLD_LIGHT'); px(240, cy + 1, 'GOLD_LIGHT'); px(245, cy + 1, 'WOOD_DARK');
+  }
+  px(235, 52, 'GOLD_LIGHT'); px(244, 52, 'GOLD_LIGHT'); px(240, 53, 'GOLD_LIGHT');
+  // warm halo inside lantern (dithered)
+  if (on) {
+    const shift = tickShift(st, 120) & 3;
+    ditherGlow(240, 66, 19, 'AMBER', 0.20 + st.nightFactor * 0.14, shift);
+    ditherGlow(240, 66, 10, 'GOLD_LIGHT', 0.14 + st.beam.flash * 0.22, shift + 1);
+  }
+}
+function drawLantern(st) {
+  const day = st.dayFrac;
+  // side glazing (left x 214..223, right x 257..266; y 51..79)
+  const skyA = st.sky.A, skyB = st.sky.B, f = st.sky.f;
+  for (const bay of [[214, 223], [257, 266]]) {
+    for (let y = 51; y <= 79; y++) {
+      for (let x = bay[0]; x <= bay[1]; x++) {
+        let c = mixName(skyA.sky[1], skyB.sky[1], f, x, y);
+        if (bayerAt(x + 1, y) < 0.3) c = mixName(skyA.sky[2], skyB.sky[2], f, x, y);
+        // diagonal glass glint
+        if (mod(x + y, 13) < 2) c = mixName(skyA.sky[3], skyB.sky[3], f, x, y);
+        if (y > 73 && bayerAt(x, y) < 0.4) c = mixName(skyA.sea[1], skyB.sea[1], f, x, y);
+        if (st.lampOn && bayerAt(x + y, y) < 0.07 + st.nightFactor * 0.05) c = (bayerAt(x, y) < 0.4) ? 'GOLD' : 'AMBER';
+        px(x, y, c);
+      }
+    }
+    // leaded diamond lattice
+    for (let y = 51; y <= 79; y++) {
+      const d = (y - 51) % 8;
+      const cx = bay[0] + ((d < 4 ? d : 8 - d) + 1) % (bay[1] - bay[0] + 1);
+      px(cx, y, 'COPPER_DARK');
+    }
+    hline(bay[0], bay[1], 65, 'COPPER_DARK');
+  }
+  // centre bay back panel + lens
+  drawLens(st);
+  // frame: top lintel y 48..50, sill y 80..82, corner posts & mullions
+  rect(209, 48, 62, 4, 'INK'); rect(210, 49, 60, 2, 'COPPER_DARK');
+  hline(210, 269, 49, 'COPPER'); for (let x = 212; x <= 268; x += 4) px(x, 49, 'COPPER_LIGHT');
+  rect(209, 80, 62, 4, 'INK'); rect(210, 81, 60, 2, 'COPPER_DARK');
+  hline(210, 269, 81, 'COPPER');
+  for (let x = 212; x <= 268; x += 5) px(x, 82, 'GOLD');
+  // corner posts
+  for (const px0 of [209, 266]) {
+    rect(px0, 48, 5, 35, 'INK');
+    rect(px0 + 1, 49, 3, 33, 'COPPER_DARK');
+    vline(px0 + 1, 50, 81, 'COPPER');
+    for (let y = 54; y <= 78; y += 6) px(px0 + 2, y, 'COPPER_LIGHT');
+    vline(px0 + 4, 50, 81, 'INK');
+  }
+  // centre mullions x 224..225 & 255..256
+  for (const mx of [223, 254]) {
+    rect(mx, 50, 3, 32, 'INK');
+    rect(mx + 1, 51, 1, 30, 'COPPER_DARK');
+    for (let y = 53; y <= 79; y += 5) px(mx + 1, y, 'COPPER_LIGHT');
+  }
+  // transom bars
+  hline(213, 224, 53, 'COPPER_DARK'); hline(255, 267, 53, 'COPPER_DARK');
+  hline(213, 224, 78, 'COPPER_DARK'); hline(255, 267, 78, 'COPPER_DARK');
+  px(214, 53, 'COPPER_LIGHT'); px(266, 53, 'COPPER_LIGHT');
+
+  // ---- dome roof (copper, banded patina) ----
+  const domeCX = 240, domeBaseY = 43, domeRX = 34, domeRY = 19;
+  for (let y = 24; y <= domeBaseY; y++) {
+    const dy = (domeBaseY - y) / domeRY;
+    const hw = Math.round(domeRX * Math.sqrt(Math.max(0, 1 - dy * dy)));
+    hline(domeCX - hw - 1, domeCX + hw + 1, y, 'INK');
+    for (let x = domeCX - hw; x <= domeCX + hw; x++) {
+      const u = hw > 0 ? (x - domeCX) / hw : 0; // -1 left .. 1 right
+      let c;
+      if (u < -0.55) c = 'COPPER';
+      else if (u < -0.15) c = 'COPPER_DARK';
+      else if (u < 0.3) c = 'COPPER_DEEP';
+      else c = 'COPPER_DEEP';
+      // patina patchwork, ordered-dither bands
+      const pat = hash2(x * 5 + (SEED & 63), y * 3);
+      if (u < 0.35 && pat > 0.8) c = 'COPPER_LIGHT';
+      else if (u >= 0.3 && pat > 0.82) c = 'COPPER_DARK';
+      // horizontal copper bands
+      if (y === 31 || y === 38) c = u < 0 ? 'COPPER_LIGHT' : 'COPPER_DEEP';
+      else if (y === 32 || y === 39) c = 'INK';
+      px(x, y, c);
+    }
+  }
+  // dome ribs from apex to base
+  for (const off of [-27, -18, -9, 0, 9, 18, 27]) {
+    line(domeCX + off * 0.12, 25, domeCX + off, domeBaseY, off < 0 ? 'COPPER_LIGHT' : 'INK', 1);
+    if (off !== 0) line(domeCX + off * 0.12 + 1, 26, domeCX + off + 1, domeBaseY - 1, off < 0 ? 'COPPER' : 'COPPER_DEEP', 1);
+  }
+  // top cap for the dome
+  hline(236, 244, 24, 'COPPER_LIGHT'); hline(234, 246, 25, 'COPPER'); hline(237, 243, 25, 'COPPER_LIGHT');
+  // cornice slab y 43..47
+  rect(203, 43, 75, 5, 'INK');
+  rect(204, 44, 73, 3, 'COPPER_DARK');
+  hline(204, 276, 44, 'COPPER'); hline(204, 276, 46, 'COPPER_DEEP');
+  for (let x = 206; x <= 274; x += 4) {
+    px(x, 45, 'COPPER_LIGHT'); px(x + 1, 45, 'COPPER_DARK'); px(x + 2, 46, 'INK');
+  }
+  px(204, 44, 'GOLD_LIGHT'); px(276, 44, 'INK');
+  // dentils under cornice
+  for (let x = 206; x <= 274; x += 4) { px(x, 47, 'GOLD'); px(x + 1, 47, 'AMBER'); }
+
+  // ---- vent / louvred lantern on top ----
+  rect(235, 20, 11, 5, 'INK');
+  rect(236, 20, 9, 4, 'COPPER_DARK');
+  for (let y = 21; y <= 23; y++) for (let x = 237; x <= 243; x += 2) px(x, y, 'INK');
+  hline(236, 244, 20, 'COPPER_LIGHT');
+  // vent roof cone
+  rect(234, 17, 13, 3, 'INK'); rect(236, 16, 9, 1, 'COPPER'); rect(238, 15, 5, 1, 'COPPER_LIGHT');
+  px(240, 14, 'GOLD'); px(239, 17, 'COPPER_LIGHT'); px(243, 17, 'COPPER');
+  // weathervane
+  drawWeathervane(st);
+
+  // ---- gallery deck (top row y=83) with stair opening 212..230 ----
+  const gapL = STAIR_CX - STAIR_A - 1, gapR = STAIR_CX + STAIR_A + 1;
+  drawSlabSeg(198, gapL - 1, 83, 6);
+  drawSlabSeg(gapR + 1, 282, 83, 6);
+  // gallery corbels beneath deck edges
+  for (const bx of [200, 206, 273, 279]) {
+    px(bx, 89, 'INK'); px(bx + 1, 89, 'INK'); px(bx + 2, 90, 'INK');
+    px(bx, 90, 'COPPER_DARK'); px(bx + 1, 90, 'COPPER_DARK'); px(bx, 91, 'COPPER_DEEP');
+  }
+  // railings on both side galleries
+  for (const side of [[198, 211], [270, 283]]) {
+    const x0 = side[0], x1 = side[1];
+    for (let x = x0; x <= x1; x++) {
+      px(x, 71, (x % 2 === 0) ? 'COPPER_LIGHT' : 'COPPER_DARK');
+      px(x, 72, 'COPPER_DEEP');
+      px(x, 77, 'COPPER_DARK');
+      if (x % 6 === 2) px(x, 76, 'INK');
+    }
+    for (let x = x0 + 2; x <= x1 - 1; x += 5) {
+      vline(x, 73, 82, 'IRON');
+      vline(x + 1, 73, 82, 'INK');
+      px(x, 73, 'COPPER_LIGHT');
+      px(x, 79, 'STONE_DARK');
+    }
+    px(x0, 71, 'INK'); px(x1, 71, 'INK');
+  }
+  // gallery end posts
+  for (const x of [198, 211, 270, 283]) {
+    rect(x - 1, 69, 3, 14, 'INK');
+    vline(x, 70, 82, 'COPPER_DARK'); px(x, 70, 'GOLD_LIGHT'); px(x, 80, 'COPPER_LIGHT');
+  }
+}
+
+/* --------------------------------------------------------------------------
+   KEEPER SPRITE (13 rows tall; feet baseline at feetY)
+   -------------------------------------------------------------------------- */
+function drawKeeperSleeping(st) {
+  const k = st.keeper;
+  const breath = osc(st, 90, 0) > 0 ? 1 : 0;
+  // head on the pillow at x 233..238, y 147..152
+  rect(232, 147, 7, 6, 'INK');
+  rect(233, 148, 5, 1, 'COAT'); rect(234, 147, 3, 1, 'COAT');
+  rect(232, 149, 7, 1, 'COAT'); px(238, 149, 'COAT_LIGHT');
+  rect(233, 150, 5, 3, 'SKIN');
+  px(235, 151, 'INK'); px(237, 151, 'INK'); px(234, 152, 'ORANGE'); px(236, 152, 'SKIN');
+  // gentle blanket mound over the bunk
+  ellipse(241, 153 - breath * 0.4, 5.6, 3.2 + breath * 0.3, 'INK');
+  ellipse(241, 152.5 - breath * 0.4, 5, 2.5 + breath * 0.3, 'RED');
+  hline(237, 243, 150 - breath, 'DAWN0'); hline(238, 241, 151 - breath, 'DUSK3');
+  px(244, 154, 'RED_DARK'); px(239, 154, 'RED_DARK');
+  // floating pixel Zs
+  for (let i = 0; i < 2; i++) {
+    const ph = mod(st.dayFrac * 60 + i * 0.5, 1);
+    if (ph > 0.78) continue;
+    const zx = Math.round(241 + ph * 5), zy = Math.round(145 - ph * 8);
+    const c = ph < 0.35 ? 'STONE_LIGHT' : 'STONE_MID';
+    px(zx, zy, c); px(zx + 1, zy, c); px(zx + 2, zy, c);
+    px(zx + 1, zy + 1, c); px(zx, zy + 2, c); px(zx + 1, zy + 2, c); px(zx + 2, zy + 2, c);
+  }
+}
+function drawKeeper(st) {
+  const k = st.keeper;
+  if (k.sleeping) { drawKeeperSleeping(st); return; }
+  const x = Math.round(k.x), fy = Math.round(k.feetY), y0 = fy - 12;
+  const face = k.face >= 0 ? 1 : -1;
+  const action = k.action;
+  const frame = k.frame & 1;
+  const moving = k.walking || k.climbing;
+
+  // subtle grounding shadow on a floor
+  if (!k.onStairs) {
+    for (let i = -3; i <= 3; i++) if (bayerAt(x + i, fy + 1) < 0.55) px(x + i, fy + 1, 'INK');
+  }
+
+  // legs & boots (rows y0+10, y0+11, fy)
+  if (k.climbing) {
+    const step = frame ? 1 : -1;
+    rect(x - 2, y0 + 10, 2, 2, 'DUSK0'); rect(x - 2 + step, fy, 2, 1, 'WOOD_DARK');
+    rect(x + 1, y0 + 10, 2, 2, 'DUSK0'); rect(x + 1 - step, fy, 2, 1, 'WOOD_DARK');
+    px(x - 2, y0 + 11, 'INK'); px(x + 2, y0 + 11, 'INK');
+  } else if (k.walking) {
+    const step = frame ? 1 : -1;
+    rect(x - 2 + (step > 0 ? 1 : 0), y0 + 10, 2, 3, 'DUSK0');
+    rect(x + 1 - (step > 0 ? 1 : 0), y0 + 10, 2, 3, 'DUSK0');
+    rect(x - 2 + (step > 0 ? 1 : 0), fy, 2, 1, 'WOOD_DARK');
+    rect(x + 1 - (step > 0 ? 1 : 0), fy, 2, 1, 'WOOD_DARK');
+  } else {
+    rect(x - 2, y0 + 10, 2, 3, 'DUSK0'); rect(x + 1, y0 + 10, 2, 3, 'DUSK0');
+    rect(x - 2, fy, 2, 1, 'WOOD_DARK'); rect(x + 1, fy, 2, 1, 'WOOD_DARK');
+  }
+  px(x - 2, y0 + 10, 'NIGHT1'); px(x + 2, y0 + 10, 'NIGHT1');
+
+  // torso coat (rows y0+6..y0+9)
+  rect(x - 2, y0 + 6, 5, 4, 'COAT');
+  vline(x - 2, y0 + 6, y0 + 9, 'COAT_LIGHT');
+  px(x - 1, y0 + 6, 'COAT_LIGHT');
+  px(x + 1, y0 + 7, 'GOLD'); px(x + 1, y0 + 8, 'GOLD');
+  hline(x - 2, x + 2, y0 + 9, 'INK');
+  px(x - 1, y0 + 9, 'WOOD_DARK'); px(x, y0 + 9, 'GOLD'); px(x + 1, y0 + 9, 'WOOD_DARK');
+
+  // head: cap, brim, face
+  rect(x - 2, y0, 5, 2, 'COAT');
+  px(x - 1, y0, 'COAT_LIGHT'); px(x + 1, y0 + 1, 'GOLD'); px(x + face, y0 + 1, 'COAT_LIGHT');
+  hline(x - 3, x + 3, y0 + 2, 'INK');
+  px(x - 2 + (face > 0 ? 1 : 0), y0 + 2, 'COAT_LIGHT');
+  rect(x - 2, y0 + 3, 5, 3, 'SKIN');
+  vline(x - 2 - (face < 0 ? 1 : 0), y0 + 3, y0 + 5, 'SKIN');
+  px(x - 2 * face, y0 + 3, 'WOOD_LIGHT'); // hair at the back
+  px(x - 2 * face, y0 + 4, 'WOOD_LIGHT');
+  px(x + face, y0 + 4, 'INK'); // eye
+  px(x + face * 2, y0 + 5, 'WOOD_LIGHT'); // moustache
+  if (face > 0) px(x + 3, y0 + 4, 'SKIN'); else px(x - 3, y0 + 4, 'SKIN');
+
+  // arm & hand by action
+  let handX = x + face * 3, handY = y0 + 8;
+  let armDone = false;
+  const shoulderX = x + face * 2, shoulderY = y0 + 7;
+  const arm = (tx, ty, handColor = 'SKIN') => {
+    line(shoulderX, shoulderY, tx, ty, 'COAT', 2);
+    line(shoulderX, shoulderY - 1, tx, ty - 1, 'COAT_LIGHT', 1);
+    px(tx, ty, handColor); px(tx + (tx >= shoulderX ? 1 : -1), ty, handColor);
+    armDone = true;
+  };
+  const writeTap = osc(st, 240, 0) > 0 ? 1 : 0;
+  const windTap = Math.round(osc(st, 300, 0) * 1.2);
+  const pokeTap = Math.round(osc(st, 160, 0) * 1.1);
+  const polishTap = Math.round(osc(st, 110, 0) * 2);
+  if (action === 'WRITE_LOG') {
+    arm(x + face * 6 + writeTap, y0 + 4);
+  } else if (action === 'WIND') {
+    arm(x + 5, y0 + 7 + windTap);
+  } else if (action === 'STOKE' || action === 'BANK_STOVE') {
+    arm(x + face * 6 + pokeTap, y0 + 7);
+  } else if (action === 'LIGHT_LAMP' || action === 'EXTINGUISH' || action === 'CLEAN_LENS') {
+    const tx = x + face * 6 + (action === 'CLEAN_LENS' ? polishTap : 0);
+    arm(tx, y0 + 3 + (action === 'LIGHT_LAMP' ? (osc(st, 180, 0) > 0 ? 0 : 1) : 0), action === 'LIGHT_LAMP' ? 'GOLD_LIGHT' : 'SKIN');
+  } else if (action === 'CHECK_OIL' || action === 'SORT_OIL') {
+    arm(x + face * 5, y0 + 7 + (osc(st, 100, 1) > 0 ? 0 : 1));
+  } else if (action === 'OIL_GEARS' || action === 'INSPECT' || action === 'NIGHT_WATCH') {
+    arm(x + face * 5, y0 + 7 + (action === 'INSPECT' ? windTap : 0));
+  } else if (k.climbing) {
+    const up = frame ? 0 : 1;
+    arm(x + face * 3, y0 + 3 + up, 'SKIN');
+    if (!frame) px(x - face * 3, y0 + 8, 'SKIN'); // trailing hand
+  }
+  if (!armDone) {
+    // relaxed arm swings gently while walking
+    const swing = k.walking ? (frame ? 1 : -1) : 0;
+    rect(shoulderX, shoulderY, 1, 3, 'COAT_LIGHT');
+    px(shoulderX + swing, y0 + 9, 'SKIN');
+    px(shoulderX - face, y0 + 8, 'COAT');
+  }
+  // hand-held lantern at night (opposite the working arm)
+  if (st.lampOn) {
+    const lx = x - face * 3 - (face > 0 ? 1 : 0), ly = y0 + 10;
+    px(lx, ly, 'INK'); px(lx, ly + 1, 'GOLD'); px(lx, ly + 2, 'AMBER'); px(lx + 1, ly + 1, 'GOLD_LIGHT');
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 3; j++) {
+      if (bayerAt(lx + i, ly + j) < 0.16) px(lx + i, ly + j, 'AMBER');
+    }
+  }
+  // little glint on the cap badge
+  px(x + face, y0 + 1, 'GOLD_LIGHT');
+}
+
+/* --------------------------------------------------------------------------
+   COTTAGE & CHIMNEY SMOKE
+   -------------------------------------------------------------------------- */
+function drawCottage(st) {
+  const lit = st.lampOn;
+  const day = st.dayFrac;
+  // stone walls x 320..378, y 183..207
+  rect(320, 181, 59, 27, 'INK');
+  for (let y = 182; y <= 206; y++) {
+    for (let x = 321; x <= 377; x++) {
+      let c = 'STONE';
+      if (y < 186) c = 'STONE_LIGHT';
+      else if (x > 366) c = (bayerAt(x, y) < 0.55) ? 'STONE_MID' : 'STONE';
+      if (y % 5 === 2) c = 'STONE_DARK';
+      else if ((x + (Math.floor((y - 182) / 5) % 2) * 5) % 11 === 0) c = 'STONE_MID';
+      else if (hash2(x + (SEED & 31), y) > 0.9) c = 'STONE_LIGHT';
+      // shadow under the eaves
+      if (y < 188 && bayerAt(x, y) < (188 - y) * 0.16) c = 'STONE_MID';
+      px(x, y, c);
+    }
+  }
+  // timber frame
+  vline(321, 184, 206, 'WOOD_DARK'); vline(322, 184, 206, 'WOOD');
+  vline(377, 184, 206, 'WOOD_DARK'); vline(376, 184, 206, 'WOOD_DARK');
+  hline(323, 375, 198, 'WOOD_DARK'); hline(323, 375, 199, 'WOOD');
+  // stone base course
+  hline(321, 377, 206, 'STONE_MID'); hline(321, 377, 207, 'INK');
+  // door x 345..354, y 191..206
+  rect(344, 190, 12, 17, 'INK');
+  rect(345, 191, 10, 15, 'WOOD_DARK');
+  for (let x = 347; x <= 353; x += 3) vline(x, 192, 205, 'WOOD');
+  hline(346, 354, 195, 'WOOD'); hline(346, 354, 202, 'INK');
+  px(352, 199, 'GOLD'); px(352, 200, 'GOLD_LIGHT');
+  rect(343, 206, 14, 2, 'STONE_LIGHT'); hline(343, 356, 207, 'STONE_DARK');
+  // windows (x 326..337 and 360..371, y 188..199)
+  for (const wx of [326, 360]) {
+    const wy = 188, ww = 12, wh = 12;
+    rect(wx - 1, wy - 1, ww + 2, wh + 2, 'INK');
+    // stone sill & lintel
+    hline(wx - 2, wx + ww + 1, wy + wh + 1, 'STONE_LIGHT');
+    hline(wx - 2, wx + ww + 1, wy - 2, 'STONE_MID');
+    for (let yy = 0; yy < wh; yy++) {
+      for (let xx = 0; xx < ww; xx++) {
+        let c;
+        if (lit) {
+          const glow = Math.sin(day * TAU * 70 + xx * 0.5 + yy * 0.3) > 0.2;
+          c = (xx + yy) % 5 === 0 ? 'GOLD_LIGHT' : (glow ? 'GOLD' : 'AMBER');
+          if (yy > 7) c = 'AMBER';
+          if (yy === 0) c = 'DAWN1';
+        } else {
+          c = mixName(st.sky.A.sky[1], st.sky.B.sky[1], st.sky.f, wx + xx, wy + yy);
+          if ((xx + yy) % 7 === 0) c = 'SKYDAY3';
+          if (yy > 7 && bayerAt(xx, yy) < 0.4) c = 'SEA3';
+        }
+        px(wx + xx, wy + yy, c);
+      }
+    }
+    // mullions
+    vline(wx + 5, wy, wy + wh - 1, 'INK'); vline(wx + 6, wy, wy + wh - 1, 'WOOD_DARK');
+    hline(wx, wx + ww - 1, wy + 5, 'INK'); hline(wx, wx + ww - 1, wy + 6, 'WOOD_DARK');
+    // curtains
+    px(wx, wy, 'RED_DARK'); px(wx + 1, wy, 'RED'); px(wx + 1, wy + 1, 'RED_DARK');
+    px(wx + ww - 1, wy, 'RED_DARK'); px(wx + ww - 2, wy, 'RED'); px(wx + ww - 2, wy + 1, 'RED_DARK');
+    if (lit) {
+      // dither light halo on wall
+      for (let yy = wy - 5; yy <= wy + wh + 4; yy++) for (let xx = wx - 5; xx <= wx + ww + 4; xx++) {
+        if (xx < 323 || xx > 376) continue;
+        const inside = xx >= wx - 1 && xx <= wx + ww && yy >= wy - 1 && yy <= wy + wh;
+        if (inside) continue;
+        const d = Math.max(Math.abs(xx - (wx + ww / 2)) / (ww / 2 + 5), Math.abs(yy - (wy + wh / 2)) / (wh / 2 + 5));
+        if (d < 1 && bayerAt(xx, yy) < (1 - d) * 0.5) px(xx, yy, 'AMBER');
+      }
+    }
+  }
+  // chimney x 364..370, y 160..184
+  rect(363, 160, 9, 25, 'INK');
+  for (let y = 161; y <= 183; y++) {
+    for (let x = 364; x <= 370; x++) {
+      let c = 'BRICK';
+      if (x === 370) c = 'BRICK_DARK';
+      else if (y % 4 === 1) c = 'BRICK_DARK';
+      else if ((x + (Math.floor(y / 4) % 2) * 2) % 4 === 0) c = 'BRICK_DARK';
+      else if (hash2(x, y + (SEED & 15)) > 0.8) c = 'WOOD_LIGHT';
+      px(x, y, c);
+    }
+  }
+  rect(362, 158, 11, 3, 'INK'); rect(363, 159, 9, 1, 'STONE'); px(363, 159, 'STONE_LIGHT'); px(369, 159, 'STONE_MID');
+  // roof gable: eaves 314..384 at y 183, peak (349,160)
+  const roofPts = [[311, 184], [349, 159], [387, 184], [387, 189], [349, 166], [311, 189]];
+  poly(roofPts, 'INK');
+  const roofIn = [[314, 184], [349, 162], [384, 184], [384, 187], [349, 165], [314, 187]];
+  poly(roofIn, 'BRICK_DARK');
+  // shingle bands
+  for (let y = 164; y <= 187; y++) {
+    for (let x = 313; x <= 385; x++) {
+      const rel = (x - 349) / 35;
+      const top = 160 + Math.abs(rel) * 24;
+      if (y < top) continue;
+      if (y > top + 5) continue;
+      if ((y - 160) % 4 === 0) px(x, y, 'INK');
+      else if ((x + (Math.floor(y / 4) % 2) * 3) % 7 === 0) px(x, y, 'RED_DARK');
+      else if (rel < -0.15 && hash2(x, y) > 0.6) px(x, y, 'BRICK');
+    }
+  }
+  hline(314, 384, 186, 'RED_DARK'); hline(314, 384, 187, 'INK');
+  // ridge highlight
+  line(315, 183, 349, 162, 'BRICK', 1); px(322, 178, 'WOOD_LIGHT'); px(334, 170, 'BRICK');
+  // little bush by the door
+  for (let i = 0; i < 11; i++) {
+    const bx = 316 + i + (i % 3), by = 204 - Math.floor(i / 3) - (i % 4 === 0 ? 1 : 0);
+    px(bx, by, i % 4 === 0 ? 'COPPER_DARK' : 'LEAF_DARK');
+    px(bx, by + 1, 'LEAF_DARK');
+  }
+  px(316, 200, 'COPPER'); px(320, 198, 'COPPER');
+  // warm spill on the rock in front of the windows
+  if (lit) {
+    for (const wx of [326, 360]) {
+      for (let x = wx - 2; x <= wx + 14; x++) {
+        for (let y = 207; y <= 212; y++) {
+          const q = 1 - Math.abs(x - (wx + 6)) / 10;
+          if (q > 0 && bayerAt(x, y) < q * 0.5) px(x, y, 'AMBER');
+        }
+      }
+    }
+  }
+}
+function drawSmoke(st) {
+  const N = 12, cycles = 96; // 1.875 s loop at 1x, integer cycles per day
+  const dirRad = (st.windDir - 90) * Math.PI / 180;
+  const windX = Math.cos(dirRad); // projected horizontal component of the wind
+  const windLean = clamp(st.wind / 16, 0.25, 1.25);
+  const baseX = 367, baseY = 156;
+  for (let i = 0; i < N; i++) {
+    const age = mod(st.dayFrac * cycles + i / N, 1);
+    const rise = age * (22 + st.wind * 1.25);
+    const drift = windX * Math.pow(age, 1.22) * (14 + st.wind * 2.4)
+      + Math.sin(age * 8 + i * 1.3 + st.dayFrac * TAU * 20) * (1.1 + age * 2.0);
+    const px0 = Math.round(baseX + drift);
+    const py0 = Math.round(baseY - rise);
+    const size = 1.5 + age * 3.1 + st.wind * 0.035;
+    const fade = age > 0.7 + 1e-9 ? clamp(1 - (age - 0.7) / 0.3, 0, 1) : 1;
+    const body = age < 0.55 - 1e-9 ? 'STONE_DARK' : 'DUSK0';
+    const light = age < 0.32 - 1e-9 ? 'STONE_MID' : (age < 0.62 - 1e-9 ? 'STONE_DARK' : 'DUSK1');
+    const R = Math.ceil(size) + 1;
+    for (let oy = -R; oy <= R; oy++) {
+      for (let ox = -R - 1; ox <= R + 1; ox++) {
+        const d = Math.hypot(ox * 0.86, oy);
+        if (d > size) continue;
+        // lean the puff with the wind (top offsets more than bottom)
+        const lean = Math.round(windX * windLean * (-oy) * 0.6);
+        const xx = px0 + ox + lean, yy = py0 + oy;
+        if (xx < 0 || xx >= W || yy < 0 || yy >= H) continue;
+        if (fade < 1 && bayerAt(xx, yy) > fade) continue;
+        // lit crown on the upper windward side, darker belly
+        const crown = oy < -0.15 * size && ox < 0.2 * size && d > size * 0.35;
+        const belly = oy > size * 0.45;
+        let c = body;
+        if (crown && bayerAt(xx + 2, yy) < 0.68) c = light;
+        if (belly && bayerAt(xx, yy + 1) < 0.4) c = 'DUSK0';
+        px(xx, yy, c);
+      }
+    }
+    // wind-torn wisp trailing off the older puffs
+    if (age > 0.34 + 1e-9 && Math.abs(windX) > 0.3) {
+      const wx = px0 - Math.round(windX * (2 + size * 0.9));
+      const wy = py0 + Math.round(Math.sin(age * 14 + i) * 1.5);
+      px(wx, wy, body); px(wx - Math.round(windX * 2), wy + 1, body);
+      if (age < 0.7) px(wx + 1, wy - 1, light);
+    }
+  }
+}
+
+/* --------------------------------------------------------------------------
+   TOWER MASTER DRAW
+   -------------------------------------------------------------------------- */
+function drawTower(st) {
+  drawBgWatch(st);
+  drawBgQuarters(st);
+  drawBgOil(st);
+  drawTowerShell(st);
+  drawWatchContents(st);
+  drawQuartersContents(st);
+  drawOilContents(st);
+  drawStairs(st);
+  drawSlabs(st);
+  drawTowerBase(st);
+  drawLantern(st);
+  drawWeightAndChain(st);
+  drawKeeper(st);
+  // warm halo from the lantern onto the roof cornice / gallery at night
+  if (st.lampOn) {
+    const shift = tickShift(st, 120) & 3;
+    ditherGlow(240, 86, 16, 'AMBER', 0.12 + 0.12 * st.nightFactor, shift);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   BEAM LIGHTING PASS — palette shifts inside the beam plus dithered ray core
+   -------------------------------------------------------------------------- */
+function applyBeamLighting(st) {
+  const b = st.beam;
+  if (!st.lampOn || b.reach <= 34) return;
+  const img = g.getImageData(0, 0, W, H);
+  const d = img.data;
+  const side = b.side, flash = b.flash, reach = b.reach, slope = b.slope;
+  const wIdx = IDX.WHITE, glIdx = IDX.GOLD_LIGHT;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const dx = x + 0.5 - CX;
+      const ad = dx < 0 ? -dx : dx;
+      if (ad < 30 || ad > reach) continue;
+      const yc = BEAM_Y + slope * dx;
+      const hw = 1.6 + ad * 0.108 + flash * 2.4;
+      const dy = y + 0.5 - yc;
+      const ady = dy < 0 ? -dy : dy;
+      if (ady > hw) continue;
+      const rel = ady / hw;
+      const end = (reach - ad) / (16 + reach * 0.24);
+      if (end <= 0) continue;
+      const ef = end > 1 ? 1 : end;
+      const bv = BAYER[(x & 3) + ((y & 3) << 2)] / 16;
+      const energy = (1 - rel * rel) * Math.min(1, ef * 1.7) * (0.74 + 0.34 * side + 0.55 * flash);
+      if (energy <= bv * 0.92) continue;
+      const p = (y * W + x) * 4;
+      const key = (d[p] << 16) | (d[p + 1] << 8) | d[p + 2];
+      let idx = RGB_IDX.get(key);
+      if (idx === undefined) idx = nearestPalIdx(d[p], d[p + 1], d[p + 2]);
+      let ni;
+      if (rel < 0.34 && ef > 0.36 && energy > 0.4) ni = LIGHT2[idx];
+      else ni = LIGHT1[idx];
+      // sparse bright core: hard-pixel ray body, no gradients
+      if (rel < 0.23 && ef > 0.22 && bv < 0.135) ni = (bv < 0.052) ? wIdx : glIdx;
+      const c = PAL_RGB[PAL_NAMES[ni]];
+      d[p] = c[0]; d[p + 1] = c[1]; d[p + 2] = c[2];
+    }
+  }
+  g.putImageData(img, 0, 0);
+}
+function drawFlash(st) {
+  if (!st.lampOn) return;
+  const f = st.beam.flash;
+  if (f < 0.025) return;
+  const cx = CX, cy = BEAM_Y;
+  // dither bloom
+  const shift = tickShift(st, 240) & 3;
+  ditherGlow(cx, cy, 11 + Math.round(f * 12), 'GOLD_LIGHT', 0.22 + f * 0.5, shift);
+  ditherGlow(cx, cy, 7 + Math.round(f * 7), 'WHITE', f * 0.55, shift + 1);
+  // hard-pixel rays in eight directions
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+  for (let i = 0; i < dirs.length; i++) {
+    const dx = dirs[i][0], dy = dirs[i][1];
+    const len = Math.round((i < 4 ? 7 : 5) + f * (i < 4 ? 15 : 10));
+    for (let k = 11; k <= len + 8; k++) {
+      if (i >= 4 && k % 2 === 0) continue;
+      const x = cx + dx * k, y = cy + dy * Math.round(k * (i < 4 ? 1 : 0.72));
+      if (x < 208 || x > 272 || y < 47 || y > 86) continue;
+      px(x, y, k < 15 ? 'WHITE' : (i % 2 ? 'GOLD_LIGHT' : 'DAWN1'));
+    }
+  }
+  // bright lens core cross
+  if (f > 0.35) {
+    hline(cx - 2, cx + 2, cy - 1, 'WHITE'); px(cx, cy - 2, 'WHITE'); px(cx, cy, 'WHITE');
+  }
+}
+
+/* --------------------------------------------------------------------------
+   OVERLAY UI — bitmap fonts only, panels on the 480x270 buffer
+   -------------------------------------------------------------------------- */
+function drawPanel(x, y, w, h, active = false) {
+  rect(x - 1, y - 1, w + 2, h + 2, 'INK');
+  rect(x, y, w, h, 'INK');
+  hline(x, x + w - 1, y, active ? 'COPPER_LIGHT' : 'STONE_DARK');
+  hline(x, x + w - 1, y + h - 1, active ? 'COPPER_DARK' : 'NIGHT2');
+  vline(x, y, y + h - 1, active ? 'COPPER_LIGHT' : 'STONE_DARK');
+  vline(x + w - 1, y, y + h - 1, active ? 'COPPER_DARK' : 'NIGHT2');
+  px(x, y, 'COPPER_LIGHT'); px(x + w - 1, y, 'COPPER_LIGHT');
+  px(x, y + h - 1, 'COPPER_DARK'); px(x + w - 1, y + h - 1, 'COPPER_DARK');
+  if (active) {
+    hline(x + 1, x + w - 2, y + 1, 'COPPER_DEEP');
+  } else {
+    hline(x + 1, x + w - 2, y + 1, 'NIGHT1');
+  }
+}
+
+/* ---- title plate with tiny lighthouse icon -------------------------------- */
+function drawMiniLighthouse() {
+  // x 165..185, y 13..36
+  // light rays
+  line(175, 17, 166, 13, 'GOLD'); px(168, 14, 'GOLD_LIGHT'); px(170, 15, 'GOLD_LIGHT');
+  line(175, 17, 184, 13, 'GOLD'); px(182, 14, 'GOLD'); px(180, 15, 'GOLD_LIGHT');
+  line(175, 17, 165, 18, 'AMBER'); line(175, 17, 185, 18, 'AMBER');
+  px(170, 16, 'DAWN1'); px(180, 16, 'DAWN1');
+  // roof + lantern + gallery
+  hline(172, 178, 15, 'COPPER'); px(175, 14, 'COPPER_LIGHT'); hline(171, 179, 16, 'COPPER_DARK');
+  rect(173, 17, 5, 3, 'GOLD_LIGHT'); px(173, 17, 'INK'); px(177, 17, 'INK'); px(175, 18, 'WHITE');
+  hline(170, 180, 20, 'INK'); hline(171, 179, 20, 'COPPER');
+  // tapered tower
+  for (let y = 21; y <= 31; y++) {
+    const hw = 3 + Math.floor((y - 21) / 4);
+    const L = 175 - hw, R = 175 + hw;
+    px(L - 1, y, 'INK'); px(R + 1, y, 'INK');
+    hline(L, R, y, (y >= 25 && y <= 27) ? 'RED' : 'STONE_LIGHT');
+    if (y >= 25 && y <= 27) px(R, y, 'RED_DARK'); else { px(R, y, 'STONE'); px(L, y, 'WHITE'); }
+  }
+  hline(171, 180, 21, 'INK');
+  // base, rock, sea
+  hline(169, 181, 32, 'INK'); hline(170, 180, 31, 'STONE_MID'); hline(171, 180, 32, 'STONE_DARK');
+  hline(168, 182, 34, 'SEA1'); hline(166, 184, 35, 'SEA2');
+  px(170, 34, 'AQUA'); px(178, 34, 'AQUA'); px(181, 35, 'FOAM');
+  // tiny stars/sparkle
+  px(166, 23, 'DAWN1'); px(184, 24, 'STONE_MID'); px(168, 28, 'NIGHT4');
+}
+function drawTitle(st) {
+  drawPanel(6, 5, 190, 39);
+  text('GREYFINCH SHOAL · PLATE IV', 12, 9, 'COPPER_LIGHT', FONT3);
+  text('CAPE AURELIA', 12, 15, 'GOLD_LIGHT', FONT5, 2, 'WOOD_DARK');
+  text('LIGHTHOUSE · EST. 1874', 12, 33, 'DAWN1', FONT5, 1);
+  drawMiniLighthouse();
+}
+/* ---- status readout ------------------------------------------------------- */
+function timeString(tod) {
+  const total = Math.floor(tod * 3600 + 1e-6) % 86400;
+  return pad2(Math.floor(total / 3600)) + ':' + pad2(Math.floor(total / 60) % 60) + ':' + pad2(total % 60);
+}
+function drawStatus(st) {
+  drawPanel(328, 5, 146, 47);
+  text('LIVE STATION READOUT', 334, 9, 'COPPER_LIGHT', FONT3);
+  // live indicator dot
+  const blink = st.paused ? 1 : (tickShift(st, 120) & 1);
+  const dotC = st.paused ? 'ORANGE' : (blink ? 'GOLD_LIGHT' : 'AMBER');
+  rect(464, 9, 3, 3, 'INK'); px(465, 10, dotC); px(464, 10, dotC); px(466, 10, dotC); px(465, 9, dotC); px(465, 11, dotC);
+  hline(333, 469, 15, 'COPPER_DEEP');
+  // row 1 labels
+  text('LOCAL TIME', 334, 18, 'STONE_MID', FONT3);
+  text('WIND', 404, 18, 'STONE_MID', FONT3);
+  text(timeString(st.tod), 334, 25, 'WHITE', FONT5);
+  const windStr = pad2(Math.round(st.wind)) + ' KN ' + compass8(st.windDir);
+  text(windStr, 404, 25, 'AQUA', FONT5);
+  // row 2 labels
+  text('LAMP', 334, 34, 'STONE_MID', FONT3);
+  text('LENS RATE', 404, 34, 'STONE_MID', FONT3);
+  text(st.lampOn ? 'ON' : 'OFF', 334, 40, st.lampOn ? 'GOLD_LIGHT' : 'STONE_MID', FONT5);
+  if (st.lampOn) { px(350, 42, 'AMBER'); px(351, 41, 'GOLD'); px(352, 40, 'GOLD_LIGHT'); px(352, 41, 'AMBER'); }
+  text(st.rpm.toFixed(1) + ' RPM', 404, 40, 'COPPER_LIGHT', FONT5);
+}
+
+/* ---- callouts ------------------------------------------------------------- */
+const CALLOUTS = [
+  { n: 1, title: 'OIL STORE', sub: 'CASKS · SHELVES · OIL CANS', side: 'L', y: 164, elbows: [[168, 176], [202, 184]], target: [202, 184] },
+  { n: 2, title: "KEEPER'S QUARTERS", sub: 'BUNK · STOVE · TABLE · CLOCK', side: 'L', y: 116, elbows: [[168, 128], [207, 144]], target: [207, 144] },
+  { n: 3, title: 'WATCH ROOM', sub: 'GEARS · CHAIN · DRIVE WEIGHT', side: 'L', y: 74, elbows: [[164, 86], [210, 105]], target: [210, 105] },
+  { n: 4, title: 'LANTERN ROOM', sub: 'FRESNEL LENS & LAMP', side: 'R', y: 54, elbows: [[334, 66], [269, 65]], target: [269, 65] },
+  { n: 5, title: 'SPIRAL STAIR', sub: 'WINDS THROUGH ALL FOUR FLOORS', side: 'R', y: 106, elbows: [[304, 118], [272, 158], [227, 173]], target: [227, 173] }
+];
+function calloutWidth(c) {
+  return Math.max(17 + textW(c.title, FONT5), 5 + textW(c.sub, FONT3)) + 7;
+}
+function drawCallout(st, c) {
+  const w = calloutWidth(c);
+  const x = c.side === 'L' ? 8 : 474 - w;
+  const y = c.y, h = 24;
+  const active = st.keeper.activeCallout === c.n;
+  const edgeX = c.side === 'L' ? x + w : x;
+  const points = [[edgeX, y + 12]].concat(c.elbows);
+  // leader line with ink underlay and bright core
+  for (let i = 0; i + 1 < points.length; i++) {
+    line(points[i][0], points[i][1], points[i + 1][0], points[i + 1][1], 'INK', 3);
+  }
+  for (let i = 0; i + 1 < points.length; i++) {
+    line(points[i][0], points[i][1], points[i + 1][0], points[i + 1][1], active ? 'GOLD_LIGHT' : 'COPPER_LIGHT', 1);
+  }
+  // target pip
+  const tx = c.target[0], ty = c.target[1];
+  circle(tx, ty, 3, 'INK'); circle(tx, ty, 2, active ? 'GOLD_LIGHT' : 'GOLD'); px(tx, ty, 'INK');
+  // elbow nodes
+  for (let i = 1; i < points.length - 1; i++) px(points[i][0], points[i][1], active ? 'WHITE' : 'COPPER_LIGHT');
+  // plate
+  drawPanel(x, y, w, h, active);
+  // left accent
+  vline(x + 1, y + 3, y + h - 4, active ? 'GOLD' : 'COPPER_DARK');
+  // number badge
+  rect(x + 5, y + 4, 9, 9, 'INK');
+  rect(x + 6, y + 5, 7, 7, active ? 'GOLD_LIGHT' : 'GOLD');
+  hline(x + 6, x + 12, y + 5, active ? 'WHITE' : 'GOLD_LIGHT');
+  hline(x + 6, x + 12, y + 11, 'AMBER');
+  text(String(c.n), x + 8, y + 6, 'INK', FONT5);
+  // title & subtitle
+  text(c.title, x + 17, y + 5, active ? 'GOLD_LIGHT' : 'WHITE', FONT5);
+  text(c.sub, x + 5, y + 15, active ? 'DAWN1' : 'STONE_LIGHT', FONT3);
+  // live pip marking the floor the keeper is on
+  if (active) {
+    const b = (tickShift(st, 120) & 1) ? 'AQUA' : 'GOLD_LIGHT';
+    px(x + w - 6, y + 5, b); px(x + w - 5, y + 6, b); px(x + w - 6, y + 7, b); px(x + w - 7, y + 6, b);
+  }
+}
+function drawCallouts(st) {
+  for (const c of CALLOUTS) drawCallout(st, c);
+}
+
+/* ---- timeline + keeper's log footer -------------------------------------- */
+const TRACK_X0 = 14, TRACK_W = 224;
+const HOUR_COLS = [];
+(function buildHourCols() {
+  for (let h = 0; h < 24; h++) {
+    const s = sampleSky(h + 0.5);
+    HOUR_COLS.push(mixName(s.A.sky[3], s.B.sky[3], s.f, 4 + h, 9));
+  }
+})();
+function speedLabel(v) {
+  if (v < 1) return v.toFixed(2).replace(/0$/, '') + 'X';
+  return v.toFixed(1) + 'X';
+}
+function wrapLog(str, maxChars) {
+  const words = String(str).toUpperCase().split(/\s+/);
+  const lines = []; let cur = '';
+  for (const w of words) {
+    if (!cur.length) cur = w;
+    else if (cur.length + 1 + w.length <= maxChars) cur += ' ' + w;
+    else { lines.push(cur); cur = w; }
+  }
+  if (cur.length) lines.push(cur);
+  return lines.slice(0, 2);
+}
+function drawHud(st) {
+  // full-width footer plate
+  rect(0, HUD_Y, W, H - HUD_Y, 'INK');
+  hline(0, W - 1, HUD_Y, 'STONE_DARK');
+  hline(0, W - 1, HUD_Y + 1, 'NIGHT1');
+  px(0, HUD_Y, 'COPPER_LIGHT'); px(W - 1, HUD_Y, 'COPPER_LIGHT');
+  vline(247, 235, 267, 'STONE_DARK'); px(247, 235, 'COPPER_LIGHT'); px(247, 267, 'COPPER_DARK');
+
+  // ---------- left: timeline scrubber ----------
+  text('TIMELINE', 12, 235, 'GOLD_LIGHT', FONT5);
+  text('SPEED ' + speedLabel(st.speed), 88, 235, st.paused ? 'STONE_MID' : 'COPPER_LIGHT', FONT5);
+  const stateStr = st.paused ? 'PAUSED' : (st.dragging ? 'SCRUB' : 'RUN');
+  const stateCol = st.paused ? 'ORANGE' : (st.dragging ? 'GOLD_LIGHT' : 'AQUA');
+  text(stateStr, 240 - textW(stateStr, FONT5), 235, stateCol, FONT5);
+  // track frame
+  rect(11, 244, 230, 11, 'INK');
+  hline(11, 240, 244, 'STONE_DARK'); hline(11, 240, 254, 'STONE_DARK');
+  vline(11, 244, 254, 'STONE_DARK'); vline(240, 244, 254, 'STONE_DARK');
+  // 24-hour colour strip: each hour is one palette colour taken from the sky keys
+  for (let h = 0; h < 24; h++) {
+    const xs = Math.round(TRACK_X0 + h / 24 * TRACK_W);
+    const xe = Math.round(TRACK_X0 + (h + 1) / 24 * TRACK_W) - 1;
+    rect(xs, 246, xe - xs + 1, 7, HOUR_COLS[h]);
+    // subtle top band so the strip reads as a banded diagram, not a gradient
+    if (h % 3 === 0) hline(xs, xe, 246, HOUR_COLS[h]);
+  }
+  // hour ticks (0,6,12,18,24)
+  for (const h of [0, 6, 12, 18, 24]) {
+    const tx = Math.round(TRACK_X0 + h / 24 * TRACK_W);
+    vline(tx, 245, 253, 'INK');
+    px(tx, 245, 'GOLD_LIGHT');
+  }
+  // handle
+  const hx = Math.round(TRACK_X0 + (st.tod / 24) * TRACK_W);
+  rect(hx - 2, 241, 5, 15, 'INK');
+  rect(hx - 1, 242, 3, 13, 'GOLD_LIGHT');
+  hline(hx - 1, hx + 1, 242, 'WHITE');
+  hline(hx - 1, hx + 1, 253, 'GOLD');
+  px(hx, 254, 'AMBER'); px(hx, 240, 'GOLD_LIGHT');
+  // tick labels
+  const tickLabels = [['00', 14], ['06', 66], ['12', 122], ['18', 178], ['24', 232]];
+  for (const tl of tickLabels) text(tl[0], tl[1], 257, 'STONE_MID', FONT3);
+  // keyboard hint
+  text('SPACE PAUSE · < > SPEED · DRAG STRIP', 14, 264, 'STONE_MID', FONT3);
+
+  // ---------- right: keeper's log ----------
+  text("KEEPER'S LOG", 252, 235, 'GOLD_LIGHT', FONT5);
+  const badge = st.keeper.badge;
+  text(badge, 474 - textW(badge, FONT3), 236, 'COPPER_LIGHT', FONT3);
+  hline(250, 473, 243, 'STONE_DARK');
+  const lines = wrapLog(st.keeper.log, 36);
+  for (let i = 0; i < lines.length; i++) {
+    text(lines[i], 252, 247 + i * 8, i === 0 ? 'DAWN1' : 'STONE_LIGHT', FONT5);
+  }
+  // duty progress
+  text('DUTY', 252, 264, 'STONE_MID', FONT3);
+  const barX = 274, barW = 158, barY = 262;
+  rect(barX - 1, barY, barW + 2, 7, 'INK');
+  hline(barX, barX + barW - 1, barY, 'STONE_DARK');
+  hline(barX, barX + barW - 1, barY + 6, 'NIGHT2');
+  vline(barX - 1, barY, barY + 6, 'STONE_DARK'); vline(barX + barW, barY, barY + 6, 'NIGHT2');
+  rect(barX, barY + 1, barW, 5, 'NIGHT1');
+  const fillW = Math.round(barW * clamp(st.keeper.progress, 0, 1));
+  if (fillW > 0) {
+    rect(barX, barY + 1, fillW, 5, 'COPPER');
+    hline(barX, barX + fillW - 1, barY + 1, 'COPPER_LIGHT');
+    hline(barX, barX + fillW - 1, barY + 5, 'COPPER_DARK');
+    px(barX + fillW - 1, barY + 2, 'AQUA');
+  }
+  const pct = Math.round(clamp(st.keeper.progress, 0, 1) * 100) + '%';
+  text(pct, 474 - textW(pct, FONT3), 264, 'COPPER_LIGHT', FONT3);
+}
+function drawUI(st) {
+  drawTitle(st);
+  drawStatus(st);
+  drawCallouts(st);
+  drawHud(st);
+}
+
+/* --------------------------------------------------------------------------
+   MASTER RENDER
+   -------------------------------------------------------------------------- */
+let WORLD = null;
+let SEED = 1874;
+
+function renderAll(st) {
+  // world
+  drawSky(st);
+  drawStars(st);
+  drawSun(st);
+  drawMoon(st);
+  drawClouds(st);
+  drawHeadland(st);
+  drawSea(st);
+  drawSeaReflections(st);
+  drawWaves(st);
+  drawRock(st);
+  drawFoam(st);
+  drawTower(st);
+  drawCottage(st);
+  drawSmoke(st);
+  // beam palette-shift pass + hard-pixel flash
+  applyBeamLighting(st);
+  drawFlash(st);
+  // overlay UI
+  drawUI(st);
+  // integer nearest-neighbour blit to the visible backing store
+  vctx.imageSmoothingEnabled = false;
+  vctx.drawImage(low, 0, 0, view.width, view.height);
+}
+
+/* --------------------------------------------------------------------------
+   BOOTSTRAP, URL PARAMS, INPUT, LOOP
+   -------------------------------------------------------------------------- */
+const qs = new URLSearchParams(location.search);
+let seedParam = 1874;
+if (qs.has('seed')) {
+  const n = parseInt(qs.get('seed'), 10);
+  if (Number.isFinite(n)) seedParam = (n >>> 0);
+}
+let tod = 19.2; // default 19:12 — dusk, lamp lit, keeper at the watch room, beam sweeping down
+if (qs.has('t')) {
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(qs.get('t').trim());
+  if (m && +m[1] < 24 && +m[2] < 60 && (m[3] === undefined || +m[3] < 60)) {
+    tod = +m[1] + (+m[2]) / 60 + (m[3] ? +m[3] / 3600 : 0);
+  }
+}
+let paused = qs.get('paused') === '1';
+let dragging = false;
+let speedIdx = 2; // 1x
+let lastTime = performance.now();
+
+SEED = seedParam;
+WORLD = makeWorld(SEED);
+
+function renderCurrent() {
+  const speed = SPEED_STEPS[speedIdx];
+  const st = buildState(tod, speed, paused, dragging);
+  renderAll(st);
+  return st;
+}
+
+function fromClient(e) {
+  const r = view.getBoundingClientRect();
+  return {
+    x: (e.clientX - r.left) / r.width * W,
+    y: (e.clientY - r.top) / r.height * H
+  };
+}
+function inTimeline(p) {
+  return p.x >= 8 && p.x <= 244 && p.y >= 238 && p.y <= 262;
+}
+function setTodFromX(x) {
+  const h = clamp((x - TRACK_X0) / TRACK_W * 24, 0, 23.9999);
+  tod = h;
+}
+view.addEventListener('pointerdown', (e) => {
+  const p = fromClient(e);
+  if (inTimeline(p)) {
+    dragging = true;
+    setTodFromX(p.x);
+    try { view.focus({ preventScroll: true }); } catch (_) {}
+    try { view.setPointerCapture(e.pointerId); } catch (_) {}
+    e.preventDefault();
+    renderCurrent();
+  }
+});
+view.addEventListener('pointermove', (e) => {
+  const p = fromClient(e);
+  if (dragging) {
+    setTodFromX(p.x);
+    e.preventDefault();
+    renderCurrent();
+  } else {
+    view.style.cursor = inTimeline(p) ? 'ew-resize' : 'default';
+  }
+});
+function endDrag(e) {
+  if (!dragging) return;
+  dragging = false;
+  try { view.releasePointerCapture(e.pointerId); } catch (_) {}
+  renderCurrent();
+}
+view.addEventListener('pointerup', endDrag);
+view.addEventListener('pointercancel', endDrag);
+view.addEventListener('lostpointercapture', () => { if (dragging) { dragging = false; renderCurrent(); } });
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' || e.key === ' ') {
+    e.preventDefault();
+    paused = !paused;
+    renderCurrent();
+  } else if (e.code === 'ArrowRight' || e.key === 'ArrowRight') {
+    e.preventDefault();
+    speedIdx = Math.min(SPEED_STEPS.length - 1, speedIdx + 1);
+    renderCurrent();
+  } else if (e.code === 'ArrowLeft' || e.key === 'ArrowLeft') {
+    e.preventDefault();
+    speedIdx = Math.max(0, speedIdx - 1);
+    renderCurrent();
+  }
+});
+window.addEventListener('resize', fitCanvas);
+document.addEventListener('visibilitychange', () => { lastTime = performance.now(); });
+
+function frame(now) {
+  const dt = Math.min(0.1, Math.max(0, (now - lastTime) / 1000));
+  lastTime = now;
+  if (!paused && !dragging) {
+    tod += (24 / DAY_SECONDS) * dt * SPEED_STEPS[speedIdx];
+    tod = mod(tod, 24);
+  }
+  renderCurrent();
+  requestAnimationFrame(frame);
+}
+
+fitCanvas();
+renderCurrent();
+requestAnimationFrame((t) => { lastTime = t; requestAnimationFrame(frame); });
+
+// expose a tiny read-only debug hook for verification (does not drive the scene)
+window.__lighthouse = {
+  getState: () => {
+    const speed = SPEED_STEPS[speedIdx];
+    const st = buildState(tod, speed, paused, dragging);
+    return {
+      tod: st.tod, time: timeString(st.tod), wind: st.wind, windDir: st.windDir, windCompass: compass8(st.windDir),
+      cloudShift: st.cloudShift, skyBlend: st.sky.f, nightFactor: st.nightFactor,
+      sun: st.cel.sun.vis ? { x: st.cel.sun.x, y: st.cel.sun.y } : null,
+      moon: st.cel.moon.vis ? { x: st.cel.moon.x, y: st.cel.moon.y } : null,
+      lampOn: st.lampOn, rpm: st.rpm, speed: st.speed, paused: st.paused, dragging: st.dragging,
+      keeper: { action: st.keeper.action, level: st.keeper.level, x: st.keeper.x, feetY: st.keeper.feetY, onStairs: st.keeper.onStairs, log: st.keeper.log, badge: st.keeper.badge, activeCallout: st.keeper.activeCallout, frame: st.keeper.frame },
+      weightFrac: st.weight.frac, weightTopY: st.weight.topY, winding: st.weight.winding, weightDescentTurns: st.weight.descentTurns,
+      lensAngle: st.beam.lensAng, beamSide: st.beam.side, beamFlash: st.beam.flash, beamSlope: st.beam.slope, beamReach: st.beam.reach, beamHitX: st.beam.hitX,
+      seed: SEED
+    };
+  },
+  setTime: (h) => { tod = mod(h, 24); renderCurrent(); },
+  getPaletteSize: () => PAL_NAMES.length,
+  getSchedule: () => SCHEDULE.map(b => Object.assign({}, b)),
+  getGears: () => GEARS.map(g => ({ teeth: g.T, radius: g.R, x: g.x, y: g.y, direction: g.dir, turnsPerDay: LENS_TURNS_PER_DAY * 24 / g.T })),
+  getConstants: () => ({ width: W, height: H, daySeconds: DAY_SECONDS, lensTurnsPerDay: LENS_TURNS_PER_DAY, lensRpmAt1x: RPM_AT_1X, lampOnMin: LAMP_ON_MIN, lampOffMin: LAMP_OFF_MIN, paletteSize: PAL_NAMES.length, speeds: SPEED_STEPS.slice() }),
+  getPalette: () => Object.assign({}, PAL),
+  keeperAtTime: (h) => { const k = keeperAt(mod(h, 24)); return { action: k.action, level: k.level, x: k.x, feetY: k.feetY, onStairs: k.onStairs, walking: k.walking, climbing: k.climbing, log: k.log, badge: k.badge, activeCallout: k.activeCallout }; },
+  weightAtTime: (h) => { const w = weightState(mod(h, 24)); return { frac: w.frac, topY: w.topY, winding: w.winding, descentTurns: w.descentTurns }; },
+  lampAtTime: (h) => lampOnAt(mod(h, 24)),
+  envAtTime: (h) => { const t = mod(h, 24); const wind = windAt(t); return { tod: t, wind, windDir: windDirAt(t), cloudShift: windIntegral(t) / (WIND_MEAN * 24) * 650, nightFactor: 1 - smoothstep(-0.20, 0.16, sunAltAt(t)) }; }
+};
+
+})();
+</script>
+</body>
+</html>
