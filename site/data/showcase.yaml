@@ -352,7 +352,7 @@ models:
       clock: "/showcase/builds/clock/qwen3.8-flash-openrouter.html"
 
   - id: deepseek-v4.1-flash-1017
-    label: "DeepSeek V4.1 Flash"
+    label: "DeepSeek V4.1 Flash 1017"
     detail: "Ollama Cloud · 1017"
     results:
       fluid: "/showcase/builds/fluid/deepseek-v4.1-flash-1017.html"
