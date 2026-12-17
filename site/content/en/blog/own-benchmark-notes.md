@@ -1,9 +1,9 @@
 ---
 title: "Our own benchmark: trying to make Qwen4 fail"
-date: 2026-12-18
+date: 2026-12-17
 description: "60 private tasks, hidden tests, WSL and an agent loop: Qwen4 35B-A3B scored 83%, LFM3-1.7B scored 5%. Why a hard time limit is a bad metric and what we learned about difficulty."
 tags: ["benchmark", "agents", "qwen4", "local-llm"]
-draft: true
+draft: false
 ---
 
 We wanted a simple answer to a simple question: how well does a model work as an agent when there are many different tasks and little time? Using an existing benchmark is a bad idea: public tasks eventually end up in training data, and the next models will be trained on them too. So we decided to build our own set: private tasks, hidden tests, an agent loop, and no manual review.
