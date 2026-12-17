@@ -368,7 +368,7 @@ models:
     detail: "Ollama Cloud · 1214 · 5/7"
     results:
       fluid: "/showcase/builds/fluid/deepseek-v4.1-flash-1214.html"
-      lighthouse: "/showcase/builds/lighthouse/deepseek-v4.1-flash-1214.html"
+      lighthouse: "/showcase/builds/lighthouse/deepseek-v4.1-flash-1214.html?v=2"
       sand: "/showcase/builds/sand/deepseek-v4.1-flash-1214.html"
       orbit: "/showcase/builds/orbit/deepseek-v4.1-flash-1214.html"
       clock: "/showcase/builds/clock/deepseek-v4.1-flash-1214.html"
