@@ -210,10 +210,10 @@ function fitCanvas() {
   const dpr = window.devicePixelRatio || 1;
   const aw = window.innerWidth, ah = window.innerHeight;
   const fitK = Math.min(aw / W, ah / H);
-  // Whole-number CSS scaling whenever the window can hold at least 1:1.
-  const k = fitK >= 1 ? Math.floor(fitK) : fitK;
-  const cssW = Math.max(1, Math.floor(W * k));
-  const cssH = Math.max(1, Math.floor(H * k));
+  // Fill the available viewport; fractional scaling avoids dark margins in the iframe.
+  const k = Math.max(0.2, fitK);
+  const cssW = Math.max(1, Math.round(W * k));
+  const cssH = Math.max(1, Math.round(H * k));
   view.style.width = cssW + 'px';
   view.style.height = cssH + 'px';
   const bw = Math.max(1, Math.round(W * k * dpr));
