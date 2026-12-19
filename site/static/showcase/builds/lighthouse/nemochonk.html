@@ -997,10 +997,10 @@
 
   function resize() {
     const raw = Math.min(window.innerWidth / W, window.innerHeight / H);
-    // Integer upscaling wherever the window permits it; tiny windows are fitted.
-    const scale = raw >= 1 ? Math.floor(raw) : raw;
-    canvas.style.width = (W * scale) + 'px';
-    canvas.style.height = (H * scale) + 'px';
+    // Fill the available viewport; fractional scaling avoids dark margins in the iframe.
+    const scale = Math.max(0.2, raw);
+    canvas.style.width = Math.round(W * scale) + 'px';
+    canvas.style.height = Math.round(H * scale) + 'px';
   }
   window.addEventListener('resize', resize);
 

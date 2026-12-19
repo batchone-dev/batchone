@@ -57,6 +57,8 @@
 
 Важно при проверке: headless-вкладка должна быть `Page.bringToFront` / видимой, иначе `requestAnimationFrame` не идёт и canvas выглядит пустым.
 
+Для P2 The Last Lighthouse отдельно проверять масштаб canvas внутри iframe: целочисленный `Math.floor` оставляет чёрные поля по краям, нужен дробный scale под размер stage.
+
 ## Что показал агентский пилот
 
 Lighthouse one-shot был пустым: состояние `running: true` заставляло `start()` выйти до `requestAnimationFrame`. Агент воспроизвёл ошибку, исправил запуск, затем поправил масштаб тумана и проверил canvas через `getImageData`, DPR 2 и mobile. Это подтверждает: для Showcase нужен цикл «сгенерировал → открыл видимую вкладку → проверил пиксели → поправил».
