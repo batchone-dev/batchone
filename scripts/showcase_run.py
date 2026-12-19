@@ -166,7 +166,7 @@ def main() -> int:
     ap.add_argument("--parallel", type=int, default=None, help="parallel runs; default 3 for ollama-cloud, 1 otherwise")
     ap.add_argument("--port-base", type=int, default=8840)
     ap.add_argument("--timeout", type=int, default=21600, help="seconds per prompt; 0 = no timeout (default 21600 = 6h)")
-    ap.add_argument("--reasoning", default="max", help="reasoning level for this run; use the model’s documented maximum (xhigh/max/ultra)")
+    ap.add_argument("--reasoning", default="max", help="reasoning level for this run; first read the official model card and pass the exact name of the maximum level (xhigh/max/ultra/other); default max is not universal")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
