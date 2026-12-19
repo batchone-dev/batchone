@@ -7,4 +7,4 @@ draft: false
 
 One prompt, many models. Pick a prompt and a model; the result loads in the window below.
 
-The set includes cloud BF16 Qwen4, local Q4_K_XL and IQ3_S, and DeepSeek V4.1 Flash (1017 and 1214). [Methodology and full prompt texts]({{< relref "prompts.md" >}}).
+The set includes cloud BF16 Qwen4, local Q4_K_XL and IQ3_S, DeepSeek V4.1 Flash (1017 and 1214), plus NemoChonk 95B and Muse-Glimmer 30B. There is a separate blog note about the quality of the last two. [Methodology and full prompt texts]({{< relref "prompts.md" >}}).

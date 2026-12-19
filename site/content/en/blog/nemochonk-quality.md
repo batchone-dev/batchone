@@ -3,7 +3,7 @@ title: "NemoChonk and Muse-Glimmer on V100: two runs, one problem"
 date: 2026-12-19
 description: "NemoChonk 95B and Muse-Glimmer 30B on the local stack: P1–P5 finished, but both quality results are weak. Quant, engine or the models themselves — still unclear."
 tags: ["showcase", "nemochonk", "glimmer", "v100", "local-llm"]
-draft: true
+draft: false
 ---
 
 We ran two very different local models through Showcase P1–P5 — NemoChonk-Nano-95B-A7B-Preview (MoE, 95B total / 7B active) and Muse-Glimmer-1.5-30B (dense, 30B). Both ran on the X99 with a V100 16 GB and llama.cpp b13171-mix-8dc11a8 from 18.12.2026, both in UD-Q4_K_XL, with vision and without MTP. Both decoded at roughly 25–30 tok/s, and each prompt took about an hour.

@@ -3,7 +3,7 @@ title: "NemoChonk и Muse-Glimmer на V100: два прогона, одна п�
 date: 2026-12-19
 description: "NemoChonk 95B и Muse-Glimmer 30B на локальном стеке: P1–P5 завершены, но качество слабое у обеих. Квант, движок или модели — пока неясно."
 tags: ["showcase", "nemochonk", "glimmer", "v100", "local-llm"]
-draft: true
+draft: false
 ---
 
 Прогнали через Showcase P1–P5 две совсем разные локальные модели — NemoChonk-Nano-95B-A7B-Preview (MoE, 95B total / 7B active) и Muse-Glimmer-1.5-30B (dense, 30B). Обе крутились на X99 с V100 16 ГБ и llama.cpp b13171-mix-8dc11a8 от 18.12.2026, обе в UD-Q4_K_XL, с vision и без MTP. Скорость у обеих была примерно 25–30 tok/s, каждый промпт занимал около часа.
