@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Harrow Point Light - 1847</title>
+<style>
+html,body{margin:0;padding:0;width:100%;height:100%;background:#05070d;overflow:hidden}
+body{display:flex;align-items:center;justify-content:center}
+canvas{image-rendering:pixelated;image-rendering:crisp-edges;background:#05070d;cursor:default}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+'use strict';
+/* HARROW POINT LIGHT, CORNWALL - EST. 1847
+   Single-file pixel-art cutaway. Internal buffer 480x270, integer scaling.
+   Deterministic: seeded PRNG only, scene is a pure function of simulated time. */
+const W=480,H=270;
+const buffer=document.createElement('canvas'); buffer.width=W; buffer.height=H;
+const b=buffer.getContext('2d'); b.imageSmoothingEnabled=false;
+const cv=document.getElementById('c'); const ctx=cv.getContext('2d'); ctx.imageSmoothingEnabled=false;
+
+/* ---------- params ---------- */
+function getParam(name){
+  const m=new RegExp('[?&]'+name+'=([^&#]*)').exec(location.search);
+  return m?decodeURIComponent(m[1]):null;
+}
+let seed=1847; const sp=getParam('seed'); if(sp!==null && sp!=='' && !isNaN(+sp)) seed=(+sp|0)>>>0;
+let paused = getParam('paused')==='1';
+let simSec=6*3600; const tp=getParam('t');
+if(tp && /^\d{1,2}:\d{2}$/.test(tp)){
+  const parts=tp.split(':'); const hh=+parts[0], mm=+parts[1];
+  if(hh>=0&&hh<24&&mm>=0&&mm<60) simSec=hh*3600+mm*60;
+}
+const SPEEDS=[0.25,0.5,1,2,4,8]; let speedIdx=2;
+
+/* ---------- deterministic PRNG ---------- */
+function mulberry32(a){
+  return function(){
+    a|=0; a=a+0x6D2B79F5|0;
+    let t=Math.imul(a^a>>>15,1|a);
+    t=t+Math.imul(t^t>>>7,61|t)^t;
+    return ((t^t>>>14)>>>0)/4294967296;
+  };
+}
+const rng=mulberry32(seed);
+const windP1=rng()*6.283, windP2=rng()*6.283, windP3=rng()*6.283;
+const lensPhase=(seed%360)/360*6.283;
+const gearPhase=(seed%180)/180*3.1416;
+const stars=[]; for(let i=0;i<95;i++) stars.push({x:rng()*480,y:rng()*102,s:0.5+rng()*0.5,ph:rng()*6.283});
+const clouds=[]; for(let i=0;i<6;i++) clouds.push({x:rng()*520,y:16+rng()*58,w:30+rng()*38,h:7+rng()*5,ph:rng()*6.283});
+const headBump=[]; for(let i=0;i<14;i++) headBump.push(rng());
+const rockPhase=rng()*6.283, sunPhase=rng()*0.2;
+
+/* ---------- colour helpers ---------- */
+function rgb(c){return 'rgb('+c[0]+','+c[1]+','+c[2]+')';}
+function q16(v){return Math.max(0,Math.min(255,Math.round(v/16)*16));}
+function mix(a,bb,t){return [q16(a[0]+(bb[0]-a[0])*t),q16(a[1]+(bb[1]-a[1])*t),q16(a[2]+(bb[2]-a[2])*t)];}
+function hash2(x,y,salt){
+  let h=Math.imul(x|0,374761393)+Math.imul(y|0,668265263)+Math.imul(salt|0,974711);
+  h=Math.imul(h^(h>>>13),1274126177);
+  return ((h^(h>>>16))>>>0)/4294967296;
+}
+function mod(n,m){return ((n%m)+m)%m;}
+
+/* ---------- drawing helpers on buffer ---------- */
+function R(x,y,w,h,col){ b.fillStyle=col; b.fillRect(x|0,y|0,w|0,h|0); }
+function P(x,y,col){ b.fillStyle=col; b.fillRect(x|0,y|0,1,1); }
+function line(x1,y1,x2,y2,col){
+  let dx=Math.abs(x2-x1), dy=Math.abs(y2-y1), sx=x1<x2?1:-1, sy=y1<y2?1:-1, e=dx-dy;
+  for(;;){ P(x1,y1,col); if(x1===x2&&y1===y2) break; const ee=e*2; if(ee>-dy){e-=dy;x1+=sx;} if(ee<dx){e+=dx;y1+=sy;} }
+}
+function disc(cx,cy,r,col){
+  for(let dy=-r;dy<=r;dy++) for(let dx=-r;dx<=r;dx++) if(dx*dx+dy*dy<=r*r+ r*0.4) P(cx+dx,cy+dy,col);
+}
+
+/* ---------- bitmap pixel font 5x7 ---------- */
+const FONT={
+'A':[0x0E,0x11,0x11,0x1F,0x11,0x11,0x11],'B':[0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E],
+'C':[0x0E,0x11,0x10,0x10,0x10,0x11,0x0E],'D':[0x1C,0x12,0x11,0x11,0x11,0x12,0x1C],
+'E':[0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F],'F':[0x1F,0x10,0x10,0x1E,0x10,0x10,0x10],
+'G':[0x0E,0x11,0x10,0x17,0x11,0x11,0x0F],'H':[0x11,0x11,0x11,0x1F,0x11,0x11,0x11],
+'I':[0x0E,0x04,0x04,0x04,0x04,0x04,0x0E],'J':[0x07,0x02,0x02,0x02,0x02,0x12,0x0C],
+'K':[0x11,0x12,0x14,0x18,0x14,0x12,0x11],'L':[0x10,0x10,0x10,0x10,0x10,0x10,0x1F],
+'M':[0x11,0x1B,0x15,0x15,0x11,0x11,0x11],'N':[0x11,0x19,0x15,0x13,0x11,0x11,0x11],
+'O':[0x0E,0x11,0x11,0x11,0x11,0x11,0x0E],'P':[0x1E,0x11,0x11,0x1E,0x10,0x10,0x10],
+'Q':[0x0E,0x11,0x11,0x11,0x15,0x12,0x0D],'R':[0x1E,0x11,0x11,0x1E,0x14,0x12,0x11],
+'S':[0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E],'T':[0x1F,0x04,0x04,0x04,0x04,0x04,0x04],
+'U':[0x11,0x11,0x11,0x11,0x11,0x11,0x0E],'V':[0x11,0x11,0x11,0x11,0x11,0x0A,0x04],
+'W':[0x11,0x11,0x11,0x15,0x15,0x15,0x0A],'X':[0x11,0x11,0x0A,0x04,0x0A,0x11,0x11],
+'Y':[0x11,0x11,0x0A,0x04,0x04,0x04,0x04],'Z':[0x1F,0x01,0x02,0x04,0x08,0x10,0x1F],
+'0':[0x0E,0x11,0x13,0x15,0x19,0x11,0x0E],'1':[0x04,0x0C,0x04,0x04,0x04,0x04,0x0E],
+'2':[0x0E,0x11,0x01,0x02,0x04,0x08,0x1F],'3':[0x0E,0x11,0x01,0x06,0x01,0x11,0x0E],
+'4':[0x02,0x06,0x0A,0x12,0x1F,0x02,0x02],'5':[0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E],
+'6':[0x06,0x08,0x10,0x1E,0x11,0x11,0x0E],'7':[0x1F,0x01,0x02,0x04,0x08,0x08,0x08],
+'8':[0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E],'9':[0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C],
+' ':[0,0,0,0,0,0,0],'.':[0,0,0,0,0,0x0C,0x0C],',':[0,0,0,0,0x0C,0x04,0x08],
+'-':[0,0,0,0x0E,0,0,0],"'":[0x04,0x04,0x08,0,0,0,0],':':[0,0x0C,0x0C,0,0x0C,0x0C,0],
+'!':[0x04,0x04,0x04,0x04,0x04,0,0x04],'?':[0x0E,0x11,0x01,0x02,0x04,0,0x04],
+'/':[0x01,0x01,0x02,0x04,0x08,0x10,0x10],'(':[0x06,0x08,0x08,0x08,0x08,0x08,0x06],
+')':[0x18,0x02,0x02,0x02,0x02,0x02,0x18],'+':[0,0x04,0x04,0x0E,0x04,0x04,0],
+'%':[0x18,0x18,0x02,0x04,0x08,0x03,0x03],'&':[0x0C,0x12,0x15,0x04,0x15,0x12,0x0C]
+};
+function textW(s,sc){return s.length*6*sc-sc;}
+function drawText(x,y,s,col,sc){
+  sc=sc||1; s=String(s).toUpperCase();
+  for(let i=0;i<s.length;i++){
+    const g=FONT[s[i]]||FONT[' ']; const ox=x+i*6*sc;
+    for(let r=0;r<7;r++) for(let c=0;c<5;c++) if(g[r]&(0x10>>c)) R(ox+c*sc,y+r*sc,sc,sc,col);
+  }
+}
+function drawTextShadow(x,y,s,col,sc){
+  drawText(x+1,y+1,s,'#0a0d14',sc); drawText(x,y,s,col,sc);
+}
+
+/* ---------- time / weather (pure functions of simSec) ---------- */
+function hourOfDay(){return (simSec/3600)%24;}
+function fmtTime(){
+  const h=Math.floor(simSec/3600)%24, m=Math.floor(simSec/60)%60;
+  return (h<10?'0':'')+h+':'+(m<10?'0':'')+m;
+}
+function dayFactor(h){
+  if(h<5.5) return 0; if(h<7) return (h-5.5)/1.5; if(h<18) return 1;
+  if(h<19.5) return 1-(h-18)/1.5; return 0;
+}
+function lampOn(h){return h>=18.5||h<6.0;}
+function windKt(h){return Math.max(2,Math.min(24,Math.round(11+7*Math.sin(h*0.85+windP1)+4*Math.sin(h*2.1+windP2))));}
+function windDirDeg(h){return 210+55*Math.sin(h*0.45+windP3);}
+function compass(d){const dirs=['N','NE','E','SE','S','SW','W','NW']; return dirs[Math.round(((d%360)+360)%360/45)%8];}
+function pickByDay(arr,df){return arr[Math.round(df*4)];}
+const SKY=[
+ [0, [6,10,24],[13,21,46],[28,42,69]],
+ [5, [7,12,28],[16,28,51],[36,51,82]],
+ [6, [26,35,64],[74,58,85],[201,106,74]],
+ [7, [58,90,138],[122,160,192],[232,192,144]],
+ [10,[47,106,176],[111,176,224],[191,224,240]],
+ [13,[42,107,192],[95,176,232],[200,236,248]],
+ [17,[58,106,160],[138,168,200],[232,176,128]],
+ [18.5,[42,42,85],[122,74,106],[232,138,74]],
+ [19.5,[10,15,38],[22,34,56],[44,53,80]],
+ [21, [5,8,26],[12,20,44],[26,36,64]],
+ [24, [6,10,24],[13,21,46],[28,42,69]]
+];
+function interpKeys(keys,h){
+  for(let i=0;i<keys.length-1;i++){
+    const a=keys[i],bb=keys[i+1];
+    if(h>=a[0]&&h<=bb[0]){
+      const t=(h-a[0])/Math.max(0.001,bb[0]-a[0]);
+      return [mix(a[1],bb[1],t),mix(a[2],bb[2],t),mix(a[3],bb[3],t)];
+    }
+  }
+  return [keys[0][1].slice(),keys[0][2].slice(),keys[0][3].slice()];
+}
+const SEA=[
+ [0, [13,26,48],[4,10,22]],[5, [15,30,52],[5,12,24]],
+ [6, [160,96,70],[32,48,74]],[7, [110,150,190],[20,64,106]],
+ [10,[58,138,192],[20,64,106]],[13,[48,132,192],[18,58,102]],
+ [17,[110,150,190],[20,64,106]],[18.5,[200,120,70],[32,48,74]],
+ [19.5,[20,34,56],[6,12,26]],[21,[12,24,44],[4,10,22]],
+ [24,[13,26,48],[4,10,22]]
+];
+function seaAt(h){
+  for(let i=0;i<SEA.length-1;i++){const a=SEA[i],bb=SEA[i+1];
+    if(h>=a[0]&&h<=bb[0]){const t=(h-a[0])/Math.max(0.001,bb[0]-a[0]); return [mix(a[1],bb[1],t),mix(a[2],bb[2],t)];}}
+  return [SEA[0][1].slice(),SEA[0][2].slice()];
+}
+
+/* ---------- route along stair geometry ---------- */
+const ROUTE=[]; function addPt(x,y){ROUTE.push({x:x,y:y}); return ROUTE.length-1;}
+function addFlight(x1,y1,x2,y2,steps){
+  for(let i=1;i<=steps;i++) addPt(Math.round(x1+(x2-x1)*i/steps), Math.round(y1+(y2-y1)*i/steps));
+}
+const idxCottage=addPt(368,231), idxGround=addPt(230,231), idxOil=addPt(248,231);
+addFlight(248,231,304,199,6); /* flight 1 */
+const idxTable=addPt(268,199), idxStove=addPt(250,199), idxBed=addPt(224,199);
+addPt(304,199);
+addFlight(304,199,278,157,6); /* flight 2 */
+const idxWatch=addPt(232,157);
+addPt(278,157);
+addFlight(278,157,304,107,6); /* flight 3 */
+const idxLantern=addPt(262,107);
+const cum=[0]; for(let i=1;i<ROUTE.length;i++) cum.push(cum[i-1]+Math.hypot(ROUTE[i].x-ROUTE[i-1].x, ROUTE[i].y-ROUTE[i-1].y));
+const ROUTE_LEN=cum[cum.length-1];
+function routePosAt(s){
+  s=Math.max(0,Math.min(ROUTE_LEN,s));
+  let i=1; while(i<cum.length-1&&cum[i]<s) i++;
+  const segLen=Math.max(0.001,cum[i]-cum[i-1]), t=(s-cum[i-1])/segLen;
+  return {x:ROUTE[i-1].x+(ROUTE[i].x-ROUTE[i-1].x)*t, y:ROUTE[i-1].y+(ROUTE[i].y-ROUTE[i-1].y)*t};
+}
+const DEST={cottage:cum[idxCottage],door:cum[idxGround],oil:cum[idxOil],table:cum[idxTable],stove:cum[idxStove],bed:cum[idxBed],watch:cum[idxWatch],lantern:cum[idxLantern]};
+
+/* ---------- keeper schedule (minutes, covers 24h, chained) ---------- */
+const SCHED=[
+ {st:0,   en:135, at:'bed',     act:'sleep',    face:-1, log:['SLEEPING IN BUNK','NIGHT WATCH AT 02:30']},
+ {st:135, en:150, move:['bed','watch'], act:'climb', face:1, log:['NIGHT ROUND','CLIMBING TO WATCH ROOM']},
+ {st:150, en:180, at:'watch',   act:'wind',     face:1, log:['WINDING CLOCKWORK','DRIVE WEIGHT RISING']},
+ {st:180, en:195, move:['watch','bed'], act:'climb', face:-1, log:['NIGHT ROUND DONE','BACK TO BUNK']},
+ {st:195, en:330, at:'bed',     act:'sleep',    face:-1, log:['SLEEPING IN BUNK','DAWN ROUND AT 05:30']},
+ {st:330, en:345, move:['bed','lantern'], act:'climb', face:1, log:['DAWN ROUND','PUTTING OUT THE LAMP']},
+ {st:345, en:360, at:'lantern', act:'extinguish', face:1, log:['LAMP EXTINGUISHED','DAY WATCH BEGINS']},
+ {st:360, en:375, move:['lantern','stove'], act:'climb', face:-1, log:['DOWN TO QUARTERS','STOVE NEEDS TENDING']},
+ {st:375, en:405, at:'stove',   act:'stove',    face:1, log:['TENDING THE STOVE','KETTLE ON THE BOILER']},
+ {st:405, en:420, move:['stove','oil'], act:'climb', face:-1, log:['DOWN TO OIL STORE','CHECKING THE CASKS']},
+ {st:420, en:435, at:'oil',     act:'oil',      face:1, log:['CHECKING OIL LEVELS','CASKS ALL SEALED']},
+ {st:435, en:450, move:['oil','watch'], act:'climb', face:1, log:['UP TO WATCH ROOM','WINDING DUE SOON']},
+ {st:450, en:480, at:'watch',   act:'wind',     face:1, log:['WINDING CLOCKWORK','GEARS RUNNING TRUE']},
+ {st:480, en:495, move:['watch','table'], act:'climb', face:-1, log:['DOWN TO QUARTERS','LOG TO BE WRITTEN']},
+ {st:495, en:525, at:'table',   act:'write',    face:-1, log:['WRITING THE LOG','ENTERING LAST NIGHTS WATCH']},
+ {st:525, en:545, move:['table','cottage'], act:'walk', face:1, log:['WALKING TO COTTAGE','MORNING CHORES']},
+ {st:545, en:735, at:'cottage', act:'cottage',  face:1, log:['AT THE COTTAGE','MENDING AND GARDENING']},
+ {st:735, en:750, move:['cottage','watch'], act:'walk', face:1, log:['BACK TO THE LIGHT','WINDING DUE']},
+ {st:750, en:780, at:'watch',   act:'wind',     face:1, log:['WINDING CLOCKWORK','CHAIN TAUT AGAIN']},
+ {st:780, en:800, move:['watch','table'], act:'climb', face:-1, log:['DOWN TO QUARTERS','DINNER TIME']},
+ {st:800, en:830, at:'table',   act:'lunch',    face:-1, log:['EATING DINNER','BREAD AND COD SOUP']},
+ {st:830, en:1035, at:'bed',    act:'rest',     face:-1, log:['RESTING IN QUARTERS','AFTERNOON QUIET']},
+ {st:1035, en:1050, move:['bed','watch'], act:'climb', face:1, log:['UP TO WATCH ROOM','WINDING DUE SOON']},
+ {st:1050, en:1080, at:'watch', act:'wind',     face:1, log:['WINDING CLOCKWORK','LAST WIND BEFORE DUSK']},
+ {st:1080, en:1110, move:['watch','lantern'], act:'climb', face:1, log:['UP TO THE LAMP','DUSK IS COMING']},
+ {st:1110, en:1140, at:'lantern', act:'light',  face:1, log:['LIGHTING THE LAMP','BEAM IS TURNING']},
+ {st:1140, en:1155, move:['lantern','table'], act:'climb', face:-1, log:['DOWN TO QUARTERS','EVENING LOG DUE']},
+ {st:1155, en:1185, at:'table', act:'write',    face:-1, log:['WRITING THE LOG','EVENING ENTRY']},
+ {st:1185, en:1335, at:'bed',   act:'rest',     face:-1, log:['EVENING REST','LAMP TURNING ABOVE']},
+ {st:1335, en:1350, move:['bed','watch'], act:'climb', face:1, log:['EVENING ROUND','WINDING DUE SOON']},
+ {st:1350, en:1380, at:'watch', act:'wind',     face:1, log:['WINDING CLOCKWORK','NIGHT WATCH AHEAD']},
+ {st:1380, en:1395, move:['watch','bed'], act:'climb', face:-1, log:['BACK TO BUNK','LIGHTS OUT SOON']},
+ {st:1395, en:1440, at:'bed',   act:'sleep',    face:-1, log:['SLEEPING IN BUNK','NIGHT WATCH AT 02:30']}
+];
+function keeperState(tMin){
+  let seg=SCHED[SCHED.length-1];
+  for(let i=0;i<SCHED.length;i++) if(tMin>=SCHED[i].st&&tMin<SCHED[i].en){seg=SCHED[i];break;}
+  if(seg.move){
+    const p=(tMin-seg.st)/(seg.en-seg.st);
+    const s0=DEST[seg.move[0]], s1=DEST[seg.move[1]];
+    const s=s0+(s1-s0)*p, pos=routePosAt(s);
+    const a=routePosAt(Math.max(0,s-3)), c=routePosAt(Math.min(ROUTE_LEN,s+3));
+    return {x:pos.x,y:pos.y,face:(c.x>=a.x?1:-1),moving:true,act:seg.act,log:seg.log,s:s};
+  }
+  const s=DEST[seg.at];
+  const pp=routePosAt(s);
+  return {x:pp.x,y:pp.y,face:seg.face,moving:false,act:seg.act,log:seg.log,s:s};
+}
+function weightY(tMin){
+  const phase=mod(tMin-150,300);
+  if(phase<30) return 196+(118-196)*(phase/30);
+  return 118+(196-118)*((phase-30)/270);
+}
+function lensAngle(){return simSec*6.2831853/3600+lensPhase;}
+function gearAngles(){
+  const a0=simSec*6.2831853/900+gearPhase;
+  return [
+    {angle: a0*1, sign:1},
+    {angle:-a0*(12/10)+Math.PI/10, sign:-1},
+    {angle: a0*(12/8)+Math.PI/8, sign:1},
+    {angle:-a0*(12/7)+Math.PI/7, sign:-1}
+  ];
+}
+const GEARS=[
+ {cx:248,cy:140,r:13,teeth:12},{cx:274,cy:140,r:11,teeth:10},
+ {cx:274,cy:118,r:9, teeth:8},{cx:292,cy:118,r:6, teeth:7}
+];
+
+/* ---------- background ---------- */
+function drawSky(h,df){
+  const sk=interpKeys(SKY,h);
+  const bands=6;
+  for(let i=0;i<bands;i++){
+    const t=(i+0.5)/bands; let col;
+    if(t<0.5) col=mix(sk[0],sk[1],t*2); else col=mix(sk[1],sk[2],(t-0.5)*2);
+    R(0,Math.floor(i*H*0.45/bands),W,Math.ceil(H*0.45/bands)+1,rgb(col));
+  }
+  /* night stars */
+  const starF=1-df;
+  if(starF>0.15){
+    for(let i=0;i<stars.length;i++){
+      const st=stars[i], tw=0.5+0.5*Math.sin(simSec*2+st.ph);
+      if(tw<0.25&&starF<0.9) continue;
+      P(st.x,Math.floor(st.y), starF>0.6?'#f4f8ff':'#9fb4d8');
+      if(st.s>0.9&&tw>0.6) P(st.x+1,Math.floor(st.y),'#d8e6ff');
+    }
+  }
+  /* sun */
+  if(h>=6&&h<19){
+    const t=(h-6)/13, sx=Math.round(35+t*410), sy=Math.round(122-Math.sin(Math.PI*t)*88);
+    disc(sx+1,sy+1,11,'#b86a2a'); disc(sx,sy,10,'#ffd75e'); disc(sx,sy,7,'#fff2a8');
+  }
+  /* moon */
+  const mh=mod(h+13,24);
+  if(mh>=6&&mh<19){
+    const t=(mh-6)/13, mx=Math.round(35+t*410), my=Math.round(122-Math.sin(Math.PI*t)*82);
+    disc(mx,my,8,'#e8e8d4'); disc(mx-2,my-1,1,'#b8b8a4'); disc(mx+2,my+2,1,'#b8b8a4'); disc(mx+1,my-3,1,'#c8c8b4');
+    b._moonX=mx; b._moonY=my;
+  } else b._moonX=-99;
+}
+function drawClouds(h,df){
+  const kt=windKt(h);
+  const base=mix([64,76,104],[248,250,255],df);
+  let col=base;
+  if((h>5.3&&h<7.2)||(h>17.8&&h<19.6)) col=mix(base,[232,140,110],0.35);
+  const dark=mix(col,[40,46,66],0.35);
+  for(let i=0;i<clouds.length;i++){
+    const cl=clouds[i];
+    const cx=Math.floor(mod(cl.x+simSec*(0.015+kt*0.002),520)-20);
+    const cy=Math.floor(cl.y+Math.sin(simSec*0.2+cl.ph)*1.5);
+    for(let dy=0;dy<cl.h;dy++){
+      const wdt=Math.max(4,Math.round(cl.w*(0.55+0.45*Math.sin(Math.PI*(dy+0.5)/cl.h))));
+      R(cx-wdt/2,cy+dy,wdt,1, dy>=cl.h-2?rgb(dark):rgb(col));
+    }
+  }
+}
+function headTop(x){
+  let y=122-(16+11*Math.sin(x*0.035+headBump[0]*6)+7*Math.sin(x*0.11+2));
+  if(x>60&&x<100) y-=8; if(x>105&&x<135) y-=14;
+  return Math.max(78,Math.round(y));
+}
+function drawHeadland(df){
+  const col=pickByDay([[18,26,46],[34,48,74],[68,94,110],[108,128,118],[138,154,138]],df);
+  for(let x=0;x<145;x++){ const t=headTop(x); R(x,t,1,122-t,rgb(col)); }
+  for(let x=6;x<140;x+=7) if(hash2(x,1,7)>0.45) R(x,headTop(x)-2,2,2,rgb(pickByDay([[10,16,32],[20,32,52],[40,66,56],[70,96,72],[96,120,88]],df)));
+}
+function drawSea(h,df){
+  const se=seaAt(h);
+  for(let i=0;i<6;i++){
+    const t=(i+0.5)/6;
+    R(0,122+Math.floor(i*148/6),W,Math.ceil(148/6)+1,rgb(mix(se[0],se[1],t)));
+  }
+  const kt=windKt(h), amp=1+kt*0.14;
+  const crest=mix(se[1],[255,255,255],0.45+df*0.3);
+  for(let row=0;row<9;row++){
+    const baseY=127+row*16;
+    for(let x=0;x<W;x+=3){
+      const y=Math.round(baseY+Math.sin(x*0.09+simSec*0.9+row*1.7)*amp);
+      if(y<270) R(x,y,2,1,rgb(crest));
+    }
+  }
+  /* moon reflection */
+  if(b._moonX>0&&df<0.5){
+    for(let y=124;y<262;y+=2){
+      const bright=1-(y-124)/170;
+      if(hash2(y,3,11)<bright*0.7) P(b._moonX+Math.round(Math.sin(y*0.5+simSec*2.2)*2),y,'#e8ecff');
+    }
+  }
+}
+function drawBeam(){
+  const h=hourOfDay(); if(!lampOn(h)) return;
+  const la=lensAngle(), c=Math.abs(Math.cos(la));
+  const intensity=Math.pow(c,3), len=Math.round(18+190*Math.pow(c,2));
+  const by=75;
+  function beam(dir){
+    for(let d=8;d<=len;d+=1){
+      const x=260+dir*d, hh=4+Math.round(d/len*6);
+      for(let yy=-hh;yy<=hh;yy++){
+        const edge=Math.abs(yy)/(hh+1);
+        let draw=false;
+        if(intensity>0.6) draw=edge<0.85;
+        else if(intensity>0.3) draw=((x+yy)&1)===0&&edge<0.8;
+        else draw=hash2(x,by+yy,5)<0.3;
+        if(draw) P(x,by+yy,'#ffd75e');
+      }
+    }
+  }
+  beam(1); beam(-1);
+  /* beam reflection streak on sea */
+  if(intensity>0.15){
+    for(let d=20;d<len*0.75;d+=3){
+      if(hash2(d,9,13)<intensity*0.8) R(260+d,126+Math.round(Math.sin(d*0.2+simSec*2)*1.5),2,1,'#ffe890');
+    }
+  }
+}
+
+/* ---------- rock & cottage ---------- */
+function rockTop(x){
+  return Math.max(212,Math.round(230-9*Math.abs((x-260)/130)-3*Math.sin(x*0.05+rockPhase)));
+}
+function drawRock(df){
+  const top=pickByDay([[84,80,86],[102,94,92],[128,118,106],[160,146,128],[188,172,148]],df);
+  const mid=pickByDay([[52,50,56],[66,62,64],[88,82,78],[116,106,96],[148,134,118]],df);
+  const dark=pickByDay([[28,28,34],[38,38,44],[54,50,52],[78,72,68],[104,92,82]],df);
+  for(let x=145;x<=375;x++){
+    const t=rockTop(x);
+    R(x,t,1,270-t,rgb(mid));
+    R(x,t,1,4,rgb(top));
+    if(t+16<270) R(x,t+16,1,270-(t+16),rgb(dark));
+    if(hash2(x,t,3)>0.86) R(x,t+6,1,3,rgb(dark));
+  }
+  /* foam at shoreline */
+  for(let x=148;x<374;x+=2){
+    if(hash2(x,Math.floor(simSec*1.5),21)>0.45) R(x,rockTop(x)-1,2,1,'#eef6ff');
+  }
+}
+function drawCottage(df,h){
+  const wall=pickByDay([[58,54,62],[76,70,74],[112,100,92],[158,146,128],[192,178,152]],df);
+  const roof=pickByDay([[30,30,40],[44,42,54],[78,66,66],[122,92,78],[168,122,92]],df);
+  R(332,196,80,36,rgb(wall));
+  R(332,196,80,2,rgb(pickByDay([[20,20,28],[34,32,40],[70,62,58],[116,104,92],[150,136,116]],df)));
+  for(let dy=0;dy<16;dy++){ const wdt=80-dy*4; R(372-Math.round(wdt/2),180+dy,wdt,1,rgb(roof)); }
+  R(398,182,9,16,rgb(pickByDay([[40,38,46],[56,54,60],[86,80,76],[126,116,104],[160,148,132]],df)));
+  /* door + windows */
+  R(360,215,11,17,'#5a3a22'); R(360,215,11,2,'#7a522e');
+  const lit=(df<0.45);
+  function win(x){
+    R(x,205,11,11, lit?'#ffd75e':'#2a3a55');
+    R(x+5,205,1,11,'#3a2a1c'); R(x,210,11,1,'#3a2a1c');
+  }
+  win(340); win(382);
+  /* ground path */
+  R(352,232,28,2,'#6a6258');
+}
+
+/* ---------- tower ---------- */
+function drawGear(g,angle,df){
+  const main=pickByDay([[88,92,104],[104,108,120],[136,142,152],[172,178,188],[205,212,222]],df);
+  const dark=pickByDay([[48,52,64],[62,66,80],[88,94,106],[116,122,134],[148,154,166]],df);
+  const hubCol=pickByDay([[180,140,70],[190,150,80],[205,165,90],[220,180,100],[235,195,115]],df);
+  const rr=g.r+3, cosA=Math.cos(-angle), sinA=Math.sin(-angle);
+  for(let dy=-rr;dy<=rr;dy++) for(let dx=-rr;dx<=rr;dx++){
+    const lx=dx*cosA-dy*sinA, ly=dx*sinA+dy*cosA;
+    const dist=Math.hypot(lx,ly);
+    let inside=false;
+    if(dist<=g.r) inside=true;
+    else if(dist<=g.r+3){
+      const sector=Math.atan2(ly,lx), step=6.2831853/g.teeth;
+      const off=Math.abs(mod(sector,step)-step/2);
+      if(off>step*0.28) inside=true; /* tooth */
+    }
+    if(!inside) continue;
+    let col=main;
+    if(dist> g.r-2) col=dark;
+    if(dist<=3) col=hubCol;
+    if(dist>3&&dist<=g.r-2){
+      const sector=Math.atan2(ly,lx);
+      if(Math.abs(Math.sin(sector*4))<0.25) col=dark; /* spokes */
+    }
+    P(g.cx+dx,g.cy+dy,rgb(col));
+  }
+  P(g.cx,g.cy,'#2a2018');
+}
+function drawTower(df,h){
+  const brick=pickByDay([[52,42,48],[78,62,60],[110,88,78],[150,118,96],[180,142,110]],df);
+  const brickD=pickByDay([[34,28,34],[52,42,42],[76,60,52],[104,82,68],[130,102,82]],df);
+  const plaster=pickByDay([[38,42,58],[55,60,78],[95,102,120],[140,138,128],[190,180,160]],df);
+  const plasterD=pickByDay([[26,30,44],[38,44,58],[68,74,88],[102,100,92],[150,142,126]],df);
+  const slabCol=pickByDay([[52,46,40],[68,62,54],[98,90,78],[132,120,100],[164,150,124]],df);
+  /* exterior strips */
+  R(205,18,8,214,rgb(brick)); R(307,18,8,214,rgb(brick));
+  R(205,18,2,214,rgb(brickD)); R(313,18,2,214,rgb(brickD));
+  for(let y=24;y<232;y+=6){ R(205,y,8,1,rgb(brickD)); R(307,y,8,1,rgb(brickD)); }
+  for(let r=0;r<36;r++){
+    const y=18+r*6, off=(r%2)*4;
+    for(let x=205+off;x<213;x+=8) R(x,y+2,1,3,rgb(brickD));
+    for(let x=307+off;x<315;x+=8) R(x,y+2,1,3,rgb(brickD));
+  }
+  /* door */
+  R(205,217,8,15,'#5a3a22'); R(206,219,6,1,'#8a622e');
+  /* interior */
+  R(213,57,94,175,rgb(plaster));
+  R(213,205,94,27,rgb(mix(plaster,[70,70,66],0.4)));
+  /* slabs (thickness visible) */
+  [199,157,107].forEach(function(y){
+    R(205,y,110,5,rgb(slabCol));
+    R(205,y,110,1,rgb(mix(slabCol,[255,255,255],0.25)));
+    R(213,y+4,94,1,rgb(brickD));
+  });
+  /* cut edges */
+  R(213,57,2,175,rgb(plasterD)); R(306,57,2,175,rgb(plasterD));
+  R(213,57,94,1,rgb(plasterD));
+  /* ---------- floor 1: oil store ---------- */
+  /* shelves */
+  R(216,211,36,2,'#6a4a2a'); R(216,219,36,2,'#6a4a2a');
+  const canCols=['#c8a030','#7a8a3a','#a84838','#5a7aa8'];
+  for(let i=0;i<5;i++){ R(218+i*7,206,4,5,canCols[i%4]); R(218+i*7,206,4,1,'#2a2a2a'); }
+  for(let i=0;i<4;i++){ R(220+i*8,214,4,5,canCols[(i+1)%4]); }
+  /* barrels */
+  function barrel(x){
+    R(x,218,11,14,'#8a5a30'); R(x,218,1,14,'#5a3a1c'); R(x+5,218,1,14,'#5a3a1c'); R(x+10,218,1,14,'#5a3a1c');
+    R(x,220,11,2,'#2a2a2a'); R(x,228,11,2,'#2a2a2a');
+  }
+  barrel(216); barrel(230); barrel(262);
+  R(250,224,9,8,'#6a4a2a'); R(250,224,9,1,'#8a6a42');
+  /* ---------- floor 2: quarters ---------- */
+  /* bunk */
+  R(215,188,30,3,'#6a4a2a'); R(215,195,30,3,'#6a4a2a');
+  R(215,191,28,4,'#d8d0c0'); R(216,191,8,4,'#f0e8d8'); R(226,191,16,4,'#a83a3a');
+  /* stove */
+  R(246,181,14,18,'#4a4a4e'); R(250,168,6,13,'#3a3a3e');
+  const flick=hash2(Math.floor(simSec*8),2,31)>0.5?2:1;
+  R(249,188,8,6,'#2a1410'); R(250,190-flick,6,flick+2, flick>1?'#ffd75e':'#e88a3a'); R(251,192,4,2,'#ff9a3a');
+  if(df<0.5){ for(let i=0;i<3;i++) if(((simSec*2+i)&1)===0) P(248+i*4,186,'#ffb85e'); }
+  /* table + logbook */
+  R(262,189,15,2,'#6a4a2a'); R(263,191,2,8,'#4a321c'); R(274,191,2,8,'#4a321c');
+  R(266,186,9,3,'#e8e0cc'); R(267,187,7,1,'#4a4a4a');
+  /* pendulum clock */
+  R(218,166,14,20,'#6a4a2a'); R(219,167,12,10,'#f0e8d8');
+  disc(225,172,4,'#f0e8d8');
+  const mins=simSec/60;
+  const ha=mod((mins/60%12),12)/12*6.283-Math.PI/2, ma=mod(mins,60)/60*6.283-Math.PI/2;
+  line(225,172,225+Math.round(Math.cos(ha)*2),172+Math.round(Math.sin(ha)*2),'#222222');
+  line(225,172,225+Math.round(Math.cos(ma)*3),172+Math.round(Math.sin(ma)*3),'#222222');
+  const pa=Math.sin(simSec*1.3)*0.28;
+  const bobx=Math.round(225+Math.sin(pa)*11), boby=Math.round(186+Math.cos(pa)*11);
+  line(225,186,bobx,boby,'#2a2a2a'); disc(bobx,boby,2,'#c8a030');
+  /* ---------- floor 3: watch room ---------- */
+  /* shaft for drive weight */
+  R(215,113,8,119,'#1a1e28'); R(215,113,1,119,'#3a4256'); R(222,113,1,119,'#3a4256');
+  /* chain */
+  const wy=weightY(simSec/60);
+  line(248,132,219,120,'#8a8a92'); line(219,120,219,Math.round(wy),'#a8a8b0');
+  for(let yy=121;yy<wy;yy+=4) P(219,yy,'#d8d8e0');
+  /* weight */
+  R(216,Math.round(wy),8,11, pickByDay([[110,114,128],[128,132,146],[160,166,178],[188,194,206],[210,216,228]],df)[0]===110?'#6a6e7a':'#9aa0ae');
+  R(216,Math.round(wy),8,2,'#3a3e48'); R(216,Math.round(wy)+9,8,2,'#3a3e48');
+  /* gears (coupled: same train, speeds inversely prop. to teeth) */
+  const ga=gearAngles(); for(let i=0;i<4;i++) drawGear(GEARS[i],ga[i].angle,df);
+  /* crank */
+  const ca=simSec*0.9;
+  disc(230,149,4,'#8a8a92'); P(230+Math.round(Math.cos(ca)*3),149+Math.round(Math.sin(ca)*3),'#ffd75e');
+  /* ---------- floor 4: lantern room ---------- */
+  const glass=lampOn(h)?'#ffe890':'#9fc8e0';
+  R(213,57,94,50,rgb(pickByDay([[30,38,54],[44,54,76],[84,104,136],[128,150,172],[176,198,216]],df)));
+  for(let x=225;x<307;x+=20) R(x,57,2,50,rgb(plasterD));
+  R(213,62,94,2,rgb(plasterD)); R(213,100,94,2,rgb(plasterD));
+  /* lamp + Fresnel lens */
+  const la=lensAngle(), c=Math.abs(Math.cos(la));
+  const lw=6+Math.round(6*c);
+  R(260-lw-4,64,lw,34, lampOn(h)?'#ffd75e':'#8fb8d8');
+  R(260+5,64,lw,34, lampOn(h)?'#ffd75e':'#8fb8d8');
+  for(let yy=68;yy<98;yy+=4){ R(260-lw-4,yy,lw,1,'#3a5a7a'); R(260+5,yy,lw,1,'#3a5a7a'); }
+  R(254,66,12,32,'#2a2a2e'); R(256,70,8,22, lampOn(h)?'#fff2a8':'#5a6a7a');
+  if(lampOn(h)){
+    const fh=hash2(Math.floor(simSec*10),4,41)>0.5?4:3;
+    R(258,74-fh,4,fh,'#fff8c0'); R(259,74-fh,2,fh,'#ff9a3a');
+    const fw=2+Math.round(4*c);
+    R(260-fw,64,fw*2,34,'#fff2a8');
+    for(let i=0;i<6;i++) if(((simSec*2+i)&1)===0) P(252+i*3,60,'#ffe890');
+  }
+  /* gallery */
+  R(192,108,136,5,'#4a3a28'); R(192,108,136,1,'#8a6a42');
+  for(let x=192;x<=328;x+=12) R(x,96,2,12,'#5a4a30');
+  R(192,96,136,2,'#6a5a38'); R(192,102,136,1,'#6a5a38');
+  /* copper roof dome */
+  for(let dy=0;dy<30;dy++){
+    const wdt=Math.round(82*Math.sqrt(Math.max(0,1-Math.pow((dy)/32,2))));
+    R(260-Math.round(wdt/2),52-dy,wdt,1, rgb(pickByDay([[52,86,78],[62,104,92],[84,138,118],[112,168,138],[138,190,150]],df)));
+    if(dy%6===0) R(260-Math.round(wdt/2),52-dy,wdt,1, rgb(pickByDay([[38,66,58],[48,82,72],[66,110,92],[90,138,112],[112,160,126]],df)));
+  }
+  R(225,52,70,4, pickByDay([[38,66,58],[48,82,72],[66,110,92],[90,138,112],[112,160,126]],df));
+  /* vent */
+  R(256,28,9,24,'#7a4a3a'); R(254,26,13,3,'#5a342a'); R(256,28,2,24,'#9a6a4a');
+  /* weathervane */
+  R(259,10,2,18,'#8a8a92');
+  const wd=windDirDeg(h), proj=Math.sin(wd*Math.PI/180);
+  const ax=260+Math.round(proj*12);
+  line(260,11,ax,11,'#ffd75e');
+  P(ax,11,'#ffd75e');
+  if(proj>=0) R(ax-3,9,3,4,'#d8c88a'); else R(ax+1,9,3,4,'#d8c88a');
+  disc(260,11,2,'#d8c88a');
+}
+function drawSmoke(h){
+  const kt=windKt(h), drift=kt*1.2;
+  for(let i=0;i<7;i++){
+    const age=mod(simSec*0.35+i*1.7,7);
+    const x=403+Math.round(age*drift*0.35)+Math.sin(age*1.3+i)*2;
+    const y=180-Math.round(age*4.5);
+    const sz=1+Math.floor(age/2);
+    if(age>1) R(x-sz,y-sz,sz*2,sz*2,'#c8c8d0');
+  }
+}
+function drawKeeper(){
+  const k=keeperState(simSec/60);
+  const x=Math.round(k.x), y=Math.round(k.y);
+  if(k.act==='sleep'||k.act==='rest'){
+    R(x-7,y-4,13,3,'#3a4a6a'); disc(x-6,y-2,2,'#e8b88a'); R(x-5,y-5,3,2,'#3a3a4a');
+    if(Math.floor(simSec/40)%3===0) drawText(x-12,y-13,'Z','#d8e8ff',1);
+    return;
+  }
+  const moving=k.moving;
+  const legPhase=k.s*0.9;
+  const la=moving&&Math.sin(legPhase)>0?1:0, lb=moving&&Math.sin(legPhase)<=0?1:0;
+  R(x-2,y-4+ (lb?0:0),2,4,'#2a2a34'); R(x+1,y-4,2,4,'#2a2a34');
+  R(x-2,y-4+la,2,1,'#14141a'); R(x+1,y-4+lb,2,1,'#14141a');
+  R(x-2,y-9,5,5,'#a83a2a'); R(x-1,y-8,1,3,'#ffd75e');
+  /* arms */
+  if(k.act==='wind'){
+    const ax=x+k.face*3, ay=y-8+Math.round(Math.sin(simSec*2)*1);
+    line(x, y-8, ax, ay, '#a83a2a'); disc(ax+ (k.face>0?2:-2), ay, 2, '#c8a030');
+  } else if(k.act==='write'||k.act==='lunch'){
+    line(x,y-8,x+k.face*3,y-6,'#a83a2a');
+  } else {
+    const swing=moving?(Math.sin(legPhase)>0?1:-1):0;
+    line(x,y-8,x-3+swing,y-5,'#8a2e22'); line(x+2,y-8,x+4-swing,y-5,'#8a2e22');
+  }
+  R(x-2,y-12,5,4,'#e8b88a');
+  R(x-3,y-14,7,2,'#2a2a34'); R(x-3,y-12,7,1,'#2a2a34');
+  P(x+(k.face>0?1:-2),y-11,'#222222');
+  if(k.act==='cottage') R(x-2,y-5,5,2,'#d8c88a');
+}
+
+/* ---------- overlay UI ---------- */
+function panel(x,y,w,h){
+  R(x,y,w,h,'#0d1420'); R(x,y,w,1,'#d8c88a'); R(x,y+h-1,w,1,'#d8c88a');
+  R(x,y,1,h,'#d8c88a'); R(x+w-1,y,1,h,'#d8c88a');
+}
+function drawUI(){
+  const h=hourOfDay(), df=dayFactor(h), kt=windKt(h);
+  /* title */
+  panel(6,6,232,26);
+  drawText(11,9,'HARROW POINT LIGHT','#f8d878',2);
+  drawText(11,23,'HARROW POINT, CORNWALL - EST. 1847','#d8e0ee',1);
+  /* callouts */
+  const calls=[
+    ['1 OIL STORE','CASKS, OIL CANS, SHELVES',8,56,213,218],
+    ['2 QUARTERS','BUNK, STOVE, CLOCK',8,78,213,182],
+    ['3 WATCH ROOM','GEARS AND DRIVE WEIGHT',8,100,222,138],
+    ['4 LANTERN ROOM','FRESNEL LENS AND LAMP',8,122,213,78],
+    ['5 STAIR','SPIRAL STAIR, ALL FLOORS',8,144,296,170]
+  ];
+  for(let i=0;i<calls.length;i++){
+    const c=calls[i], wdt=Math.max(textW(c[0],1),textW(c[1],1))+8;
+    line(c[2]+wdt+2,c[3]+5,c[4],c[5],'#0a0d14');
+    line(c[2]+wdt+1,c[3]+4,c[4]-1,c[5]-1,'#f0e6c8');
+    panel(c[2],c[3],wdt,18);
+    drawText(c[2]+4,c[3]+2,c[0],'#f0e6c8',1);
+    drawText(c[2]+4,c[3]+10,c[1],'#b8c4d8',1);
+  }
+  /* keeper log */
+  const k=keeperState(simSec/60);
+  panel(322,6,152,34);
+  drawText(326,9,"KEEPER'S LOG",'#f8d878',1);
+  drawText(326,18,(k.log[0]||'').slice(0,23),'#e8e8e0',1);
+  drawText(326,27,(k.log[1]||'').slice(0,23),'#b8c4d8',1);
+  /* status */
+  panel(8,186,184,56);
+  drawText(12,189,'STATUS','#f8d878',1);
+  drawText(12,198,'TIME  '+fmtTime()+'   SPD X'+SPEEDS[speedIdx],'#e8e8e0',1);
+  drawText(12,207,'WIND  '+kt+' KT '+compass(windDirDeg(h)),'#e8e8e0',1);
+  drawText(12,216,'LAMP  '+(lampOn(h)?'ON':'OFF')+(paused?'   PAUSED':''),'#e8e8e0',1);
+  drawText(12,225,'LENS  6 DEG/MIN','#e8e8e0',1);
+  drawText(12,234,'WEIGHT '+Math.round(weightY(simSec/60))+' PX','#b8c4d8',1);
+  /* timeline scrubber */
+  drawTextShadow(8,244,'TIME OF DAY','#ffffff',1);
+  R(8,256,464,8,'#0d1420'); R(8,256,464,1,'#d8c88a');
+  const curX=Math.round(8+(simSec/86400)*464);
+  R(8,259,curX-8,2,'#ffd75e');
+  for(let hh=0;hh<=24;hh++){
+    const tx=Math.round(8+(hh/24)*464);
+    R(tx,hh%6===0?256:258,1,hh%6===0?4:2,'#d8e0ee');
+  }
+  R(curX-2,255,5,11,'#f8d878'); R(curX-1,257,3,7,'#0d1420');
+}
+
+/* ---------- render ---------- */
+function render(){
+  const h=hourOfDay(), df=dayFactor(h);
+  drawSky(h,df);
+  drawClouds(h,df);
+  drawHeadland(df);
+  drawSea(h,df);
+  drawBeam();
+  drawRock(df);
+  drawCottage(df,h);
+  drawTower(df,h);
+  drawSmoke(h);
+  drawKeeper();
+  drawUI();
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(buffer,0,0,cv.width,cv.height);
+}
+
+/* ---------- sizing / input ---------- */
+let scale=2;
+function resize(){
+  scale=Math.max(0.2,Math.min(window.innerWidth/W,window.innerHeight/H));
+  cv.width=Math.max(1,Math.round(W*scale)); cv.height=Math.max(1,Math.round(H*scale));
+  cv.style.width=Math.round(W*scale)+'px'; cv.style.height=Math.round(H*scale)+'px';
+}
+window.addEventListener('resize',resize); resize();
+window.addEventListener('keydown',function(e){
+  if(e.code==='Space'){ paused=!paused; e.preventDefault(); }
+  else if(e.key==='ArrowRight'){ speedIdx=Math.min(SPEEDS.length-1,speedIdx+1); e.preventDefault(); }
+  else if(e.key==='ArrowLeft'){ speedIdx=Math.max(0,speedIdx-1); e.preventDefault(); }
+});
+let scrubbing=false;
+function setFromPointer(e){
+  const r=cv.getBoundingClientRect();
+  const bx=(e.clientX-r.left)/r.width*W, by=(e.clientY-r.top)/r.height*H;
+  if(by>=252&&by<=270&&bx>=8&&bx<=472){
+    simSec=mod((bx-8)/464,1)*86400; paused=false; scrubbing=true; return true;
+  }
+  return false;
+}
+cv.addEventListener('pointerdown',function(e){ if(setFromPointer(e)) cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove',function(e){ if(scrubbing) setFromPointer(e); });
+cv.addEventListener('pointerup',function(){ scrubbing=false; });
+cv.addEventListener('pointercancel',function(){ scrubbing=false; });
+
+/* ---------- main loop ---------- */
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(0.1,(now-last)/1000); last=now;
+  if(!paused) simSec=mod(simSec+dt*480*SPEEDS[speedIdx],86400);
+  render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

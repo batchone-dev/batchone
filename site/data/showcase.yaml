@@ -382,3 +382,13 @@ models:
       sand: "/showcase/builds/sand/nemochonk.html"
       orbit: "/showcase/builds/orbit/nemochonk.html"
       clock: "/showcase/builds/clock/nemochonk.html"
+
+  - id: glimmer
+    label: "Muse-Glimmer-1.5-30B"
+    detail: "Strata · UD-Q4_K_XL · 5/5 формально, слабо"
+    results:
+      fluid: "/showcase/builds/fluid/glimmer.html"
+      lighthouse: "/showcase/builds/lighthouse/glimmer.html?v=2"
+      sand: "/showcase/builds/sand/glimmer.html"
+      orbit: "/showcase/builds/orbit/glimmer.html"
+      clock: "/showcase/builds/clock/glimmer.html"

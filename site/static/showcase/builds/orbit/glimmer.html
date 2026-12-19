@@ -1,0 +1,986 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Orbital Garden</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #07081a; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #dfe3f5;
+    -webkit-font-smoothing: antialiased;
+  }
+  #scene {
+    position: fixed; inset: 0; display: block; width: 100%; height: 100%;
+    touch-action: none; cursor: grab;
+  }
+  #scene.dragging { cursor: grabbing; }
+  #scene.hover-body { cursor: pointer; }
+  #vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 2;
+    background: radial-gradient(ellipse at center, transparent 52%, rgba(3,4,14,.38) 82%, rgba(2,3,10,.68) 100%);
+  }
+  .panel {
+    position: fixed; top: 16px; left: 16px; z-index: 10;
+    width: min(318px, calc(100vw - 32px));
+    max-height: calc(100vh - 110px); overflow-y: auto;
+    padding: 16px 16px 14px;
+    background: rgba(11, 13, 36, .74);
+    border: 1px solid rgba(150, 160, 220, .22);
+    border-radius: 14px;
+    backdrop-filter: blur(12px) saturate(130%);
+    -webkit-backdrop-filter: blur(12px) saturate(130%);
+    box-shadow: 0 12px 40px rgba(0,0,0,.45);
+  }
+  .panel h1 {
+    margin: 0; font-size: 19px; font-weight: 650; letter-spacing: .14em;
+    text-transform: uppercase; color: #f2ead9;
+  }
+  .panel h1 span { color: #d9a95c; }
+  .subtitle { margin: 5px 0 0; font-size: 12px; line-height: 1.45; color: #9aa3c8; }
+  .seedline {
+    margin-top: 9px; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    font-size: 11px; color: #7f89b3; letter-spacing: .04em;
+  }
+  .seedline b { color: #c8d0ee; font-weight: 600; }
+  .divider { height: 1px; background: rgba(150,160,220,.16); margin: 13px 0; }
+  .label {
+    font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase;
+    color: #8b95bd; margin-bottom: 7px;
+  }
+  .speed-row { display: flex; flex-wrap: wrap; gap: 5px; }
+  .speed-row button {
+    flex: 1 1 auto; min-width: 42px; padding: 6px 4px; border-radius: 7px;
+    background: rgba(60, 66, 120, .28); color: #c6cdea;
+    border: 1px solid rgba(150,160,220,.2); font: inherit; font-size: 12px; cursor: pointer;
+  }
+  .speed-row button:hover { background: rgba(90, 98, 170, .4); color: #fff; }
+  .speed-row button.active {
+    background: #d9a95c; border-color: #d9a95c; color: #191204; font-weight: 700;
+  }
+  input[type="range"] { width: 100%; margin: 10px 0 2px; accent-color: #d9a95c; cursor: pointer; }
+  .speed-readout { font-size: 12px; color: #c6cdea; text-align: right; font-family: ui-monospace, Consolas, monospace; }
+  .toggles { display: grid; gap: 2px; }
+  .toggles label {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 2px; font-size: 13.5px; color: #ccd4ef; cursor: pointer; border-radius: 6px;
+  }
+  .toggles label:hover { background: rgba(255,255,255,.04); }
+  .toggles label small { color: #7f89b3; font-size: 11px; font-family: ui-monospace, Consolas, monospace; }
+  .toggles input[type="checkbox"] { width: 17px; height: 17px; accent-color: #d9a95c; cursor: pointer; margin: 0; }
+  .actions { display: flex; gap: 8px; }
+  .actions button {
+    flex: 1; padding: 9px 6px; border-radius: 8px; cursor: pointer;
+    font: inherit; font-size: 13px; font-weight: 600; letter-spacing: .03em;
+  }
+  #resetBtn { background: #d9a95c; border: 1px solid #d9a95c; color: #191204; }
+  #resetBtn:hover { background: #e8bf78; }
+  #resetViewBtn {
+    background: rgba(60,66,120,.28); border: 1px solid rgba(150,160,220,.22); color: #dbe1f7;
+  }
+  #resetViewBtn:hover { background: rgba(90,98,170,.4); }
+  .stats {
+    margin-top: 12px; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    font-size: 11px; line-height: 1.65; color: #8b95bd; white-space: pre-line;
+  }
+  .stats b { color: #c8d0ee; font-weight: 600; }
+  #focusPill {
+    position: fixed; top: 16px; right: 16px; z-index: 10;
+    padding: 8px 13px; border-radius: 999px; font-size: 12.5px; letter-spacing: .04em;
+    background: rgba(11,13,36,.68); border: 1px solid rgba(150,160,220,.22);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    color: #aeb8dc;
+  }
+  #focusPill b { color: #f2ead9; font-weight: 650; }
+  #hint {
+    position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 10;
+    max-width: calc(100vw - 32px); text-align: center;
+    padding: 8px 14px; border-radius: 999px; font-size: 12px; line-height: 1.5; color: #aeb8dc;
+    background: rgba(11,13,36,.6); border: 1px solid rgba(150,160,220,.16);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    pointer-events: none;
+  }
+  #hint b { color: #e8dfc8; font-weight: 600; }
+  @media (max-width: 640px) {
+    .panel { top: 10px; left: 10px; padding: 13px 13px 11px; }
+    #focusPill { top: auto; bottom: 58px; right: 10px; }
+    #hint { font-size: 11px; bottom: 10px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="Orbital Garden simulation canvas"></canvas>
+<div id="vignette" aria-hidden="true"></div>
+
+<aside class="panel" aria-label="Orbital Garden controls">
+  <h1>Orbital <span>Garden</span></h1>
+  <p class="subtitle">A gravitational system growing from a single star — planets, moons, an asteroid belt and occasional comets.</p>
+  <p class="seedline">SEED <b>20261219</b> &middot; reproducible</p>
+
+  <div class="divider"></div>
+
+  <div class="label">Time speed</div>
+  <div class="speed-row" id="speedRow" role="group" aria-label="Time speed">
+    <button type="button" data-speed="0">Pause</button>
+    <button type="button" data-speed="0.25">0.25&times;</button>
+    <button type="button" data-speed="0.5">0.5&times;</button>
+    <button type="button" data-speed="1">1&times;</button>
+    <button type="button" data-speed="2">2&times;</button>
+    <button type="button" data-speed="4">4&times;</button>
+    <button type="button" data-speed="8">8&times;</button>
+  </div>
+  <input type="range" id="speedRange" min="0" max="8" step="0.25" value="1" aria-label="Time speed from pause to 8 times">
+  <div class="speed-readout" id="speedReadout">1.0&times;</div>
+
+  <div class="divider"></div>
+
+  <div class="label">Display</div>
+  <div class="toggles">
+    <label><span>Labels</span><span><small>L</small>&nbsp; <input type="checkbox" id="labelsToggle" checked></span></label>
+    <label><span>Trails</span><span><small>T</small>&nbsp; <input type="checkbox" id="trailsToggle" checked></span></label>
+    <label><span>Orbit lines</span><span><small>O</small>&nbsp; <input type="checkbox" id="orbitsToggle" checked></span></label>
+    <label><span>Bloom glow</span><span><small>B</small>&nbsp; <input type="checkbox" id="bloomToggle" checked></span></label>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="actions">
+    <button type="button" id="resetBtn">Reset &middot; same seed</button>
+    <button type="button" id="resetViewBtn">Reset view</button>
+  </div>
+
+  <div class="stats" id="stats">initialising&hellip;</div>
+</aside>
+
+<div id="focusPill">Camera: <b>Free</b></div>
+
+<div id="hint"><b>Drag</b> pan &nbsp;&middot;&nbsp; <b>Wheel</b> zoom &nbsp;&middot;&nbsp; <b>Click body</b> focus &nbsp;&middot;&nbsp; <b>Click empty space</b> add mass &nbsp;&middot;&nbsp; <b>Space</b> pause &nbsp;&middot;&nbsp; <b>L / T / R</b> labels, trails, reset</div>
+
+<script>
+"use strict";
+/* Orbital Garden — seeded, fixed-step, semi-implicit Euler N-body (star + planets
+   + moons + user masses), tracer asteroids and comets. No external resources. */
+
+var SEED = 20261219;
+var G = 1;
+var STAR_MASS = 600000;
+var MU = G * STAR_MASS;                 /* gravitational parameter of the star */
+var DT = 1 / 120;                       /* fixed simulation step (sim-seconds) */
+var MAX_BODIES = 44;                    /* dynamic bodies excluding the star */
+var MAX_TRAIL = 360;                    /* points per trail */
+var MAX_ASTEROIDS = 440;
+var MAX_COMET_PARTICLES = 400;
+var EPS2 = 30;                          /* softening^2 */
+var REDUCED = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+var canvas = document.getElementById("scene");
+var ctx = canvas.getContext("2d", { preserveDrawingBuffer: true });
+var W = 0, H = 0, DPR = 1;
+
+var bodies = [];        /* star first, then dynamic bodies */
+var asteroids = [];
+var backgroundStars = [];
+var nebulae = [];
+var cometParticles = [];
+var camera = { x: 0, y: 0, zoom: 0.5 };
+var speed = REDUCED ? 0 : 1;
+var lastNonZeroSpeed = 1;
+var showLabels = true, showTrails = true, showOrbits = true, showBloom = true;
+var focusId = null;
+var simTime = 0;
+var nextCometAt = 8;
+var addedMassCount = 0;
+var rng = mulberry32(SEED);
+var nextBodyId = 1;
+var statsTimer = 0, frames = 0, fps = 0;
+var lastFrameAt = performance.now();
+
+/* ---------- seeded RNG ---------- */
+function mulberry32(seed) {
+  var a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) | 0;
+    var t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function randRange(lo, hi) { return lo + rng() * (hi - lo); }
+function randAngle() { return rng() * Math.PI * 2; }
+
+/* ---------- scene construction (deterministic from SEED) ---------- */
+function makeFeatures(count) {
+  var f = [];
+  for (var i = 0; i < count; i++) {
+    f.push({ x: randRange(-0.75, 0.75), y: randRange(-0.75, 0.75),
+             r: randRange(0.14, 0.42), dark: rng() < 0.6, a: randRange(0.08, 0.22) });
+  }
+  return f;
+}
+function tangentialVelocity(x, y, scale) {
+  var r = Math.sqrt(x * x + y * y);
+  var v = Math.sqrt(MU / r) * scale;
+  return { vx: (-y / r) * v, vy: (x / r) * v };
+}
+function addBody(cfg) {
+  var b = {
+    id: nextBodyId++, name: cfg.name, kind: cfg.kind,
+    x: cfg.x, y: cfg.y, vx: cfg.vx, vy: cfg.vy,
+    mass: cfg.mass, radius: cfg.radius, color: cfg.color,
+    parentId: cfg.parentId || null, trail: [], features: cfg.features || [],
+    age: 0
+  };
+  bodies.push(b);
+  return b;
+}
+function initScene() {
+  rng = mulberry32(SEED);
+  nextBodyId = 1;
+  bodies = []; asteroids = []; cometParticles = [];
+  simTime = 0; focusId = null; addedMassCount = 0;
+  nextCometAt = randRange(5, 11);
+
+  addBody({ name: "Sol Garden", kind: "star", x: 0, y: 0, vx: 0, vy: 0,
+            mass: STAR_MASS, radius: 22, color: "#ffc978" });
+
+  var planetDefs = [
+    { name: "Veyra",   dist: 135, mass: 1200,  radius: 5.5,  color: "#9aa7b8" },
+    { name: "Thalor",  dist: 215, mass: 2600,  radius: 7.5,  color: "#b8a88f" },
+    { name: "Kestrel", dist: 325, mass: 4800,  radius: 9.5,  color: "#8fa3a0" },
+    { name: "Oruna",   dist: 465, mass: 7200,  radius: 11.5, color: "#a89bb5" },
+    { name: "Selene",  dist: 645, mass: 11000, radius: 13.5, color: "#9d9aa8" },
+    { name: "Aurelia", dist: 825, mass: 15000, radius: 15.5, color: "#b0a090" }
+  ];
+  var planets = [];
+  for (var i = 0; i < planetDefs.length; i++) {
+    var d = planetDefs[i];
+    var ang = randAngle() + i * (Math.PI * 2 / planetDefs.length) * 0.9;
+    var x = Math.cos(ang) * d.dist, y = Math.sin(ang) * d.dist;
+    var tv = tangentialVelocity(x, y, randRange(0.97, 1.03));
+    var p = addBody({ name: d.name, kind: "planet", x: x, y: y, vx: tv.vx, vy: tv.vy,
+                      mass: d.mass, radius: d.radius, color: d.color,
+                      features: makeFeatures(5 + Math.floor(rng() * 3)) });
+    planets.push(p);
+  }
+  /* Moons: velocity = planet velocity + Keplerian velocity about the planet. */
+  function addMoon(parent, name, dist, radius, mass) {
+    var ang = randAngle();
+    var mx = parent.x + Math.cos(ang) * dist;
+    var my = parent.y + Math.sin(ang) * dist;
+    var vrel = Math.sqrt(G * parent.mass / dist);
+    var rvx = (-Math.sin(ang)) * vrel, rvy = Math.cos(ang) * vrel;
+    return addBody({ name: name, kind: "moon", x: mx, y: my,
+                     vx: parent.vx + rvx, vy: parent.vy + rvy,
+                     mass: mass, radius: radius, color: "#b9bec9",
+                     parentId: parent.id, features: makeFeatures(2) });
+  }
+  addMoon(planets[1], "Thalor I", 23, 2.4, 2.2);
+  addMoon(planets[2], "Kestrel I", 29, 2.2, 1.8);
+  addMoon(planets[2], "Kestrel II", 39, 3.0, 2.6);
+  addMoon(planets[4], "Selene I", 34, 2.8, 2.4);
+
+  /* Asteroid belt between Kestrel and Oruna. */
+  for (var a = 0; a < MAX_ASTEROIDS; a++) {
+    var r = 385 + Math.pow(rng(), 1.25) * 48;
+    var ang2 = randAngle();
+    var ax = Math.cos(ang2) * r, ay = Math.sin(ang2) * r;
+    var tv2 = tangentialVelocity(ax, ay, randRange(0.965, 1.035));
+    asteroids.push({ x: ax, y: ay, vx: tv2.vx + randRange(-0.35, 0.35),
+                     vy: tv2.vy + randRange(-0.35, 0.35),
+                     radius: randRange(0.7, 1.8), alpha: randRange(0.3, 0.8) });
+  }
+
+  /* Background stars (parallax field, deterministic). */
+  backgroundStars = [];
+  for (var s = 0; s < 380; s++) {
+    backgroundStars.push({
+      x: randRange(-4500, 4500), y: randRange(-4500, 4500),
+      r: randRange(0.6, 1.9), alpha: randRange(0.35, 1),
+      tint: ["#e8ecff", "#cdd8ff", "#ffe8c8", "#ffffff"][Math.floor(rng() * 4)],
+      phase: randAngle()
+    });
+  }
+  nebulae = [
+    { x: -620, y: -430, r: 780, color: "42,42,110", a: 0.16 },
+    { x: 780,  y: 380,  r: 860, color: "18,58,66",  a: 0.15 },
+    { x: 480,  y: -760, r: 640, color: "58,32,96",  a: 0.13 },
+    { x: -820, y: 640,  r: 700, color: "30,36,84",  a: 0.12 }
+  ];
+}
+
+/* ---------- physics: fixed-step semi-implicit Euler ---------- */
+function computeAccelerations() {
+  var n = bodies.length;
+  var ax = new Float64Array(n), ay = new Float64Array(n);
+  for (var i = 0; i < n; i++) {
+    if (i === 0) continue; /* star is pinned */
+    var bi = bodies[i];
+    /* star attraction */
+    var dx = -bi.x, dy = -bi.y;
+    var d2 = dx * dx + dy * dy + EPS2;
+    var s = MU / Math.pow(d2, 1.5);
+    ax[i] += dx * s; ay[i] += dy * s;
+    for (var j = 1; j < n; j++) {
+      if (j === i) continue;
+      var bj = bodies[j];
+      var ddx = bj.x - bi.x, ddy = bj.y - bi.y;
+      var dd2 = ddx * ddx + ddy * ddy + EPS2;
+      var ss = G * bj.mass / Math.pow(dd2, 1.5);
+      ax[i] += ddx * ss; ay[i] += ddy * ss;
+    }
+  }
+  return { ax: ax, ay: ay };
+}
+function stepPhysics(dt) {
+  var acc = computeAccelerations();
+  for (var i = 1; i < bodies.length; i++) {
+    var b = bodies[i];
+    b.vx += acc.ax[i] * dt; b.vy += acc.ay[i] * dt;   /* velocity first */
+    b.x += b.vx * dt;   b.y += b.vy * dt;            /* then position */
+    b.age += dt;
+  }
+  for (var a = 0; a < asteroids.length; a++) {
+    var ast = asteroids[a];
+    var ddx = -ast.x, ddy = -ast.y;
+    var dd2 = ddx * ddx + ddy * ddy + EPS2;
+    var ss = MU / Math.pow(dd2, 1.5);
+    ast.vx += ddx * ss * dt; ast.vy += ddy * ss * dt;
+    ast.x += ast.vx * dt; ast.y += ast.vy * dt;
+  }
+  if (simTime >= nextCometAt) spawnComet();
+}
+function spawnComet() {
+  nextCometAt = simTime + randRange(16, 32);
+  var count = 0;
+  for (var i = 0; i < bodies.length; i++) if (bodies[i].kind === "comet") count++;
+  if (count >= 3 || bodies.length - 1 >= MAX_BODIES) return;
+  var ang = randAngle();
+  var dist = randRange(1050, 1350);
+  var x = Math.cos(ang) * dist, y = Math.sin(ang) * dist;
+  var tv = tangentialVelocity(x, y, randRange(0.24, 0.38)); /* highly elliptical */
+  addBody({ name: "Comet " + String.fromCharCode(65 + count), kind: "comet",
+            x: x, y: y, vx: tv.vx, vy: tv.vy, mass: 3, radius: 2.6,
+            color: "#a8d8e8", features: [] });
+}
+function cullDeadComets() {
+  for (var i = bodies.length - 1; i >= 1; i--) {
+    var b = bodies[i];
+    if (b.kind !== "comet") continue;
+    var d = Math.sqrt(b.x * b.x + b.y * b.y);
+    if (d < 34 || d > 2800 || b.age > 300) bodies.splice(i, 1);
+  }
+}
+function updateTrailsAndCometTails() {
+  for (var i = 0; i < bodies.length; i++) {
+    var b = bodies[i];
+    if (b.kind === "star") continue;
+    var last = b.trail[b.trail.length - 1];
+    if (!last || Math.hypot(b.x - last.x, b.y - last.y) > Math.max(3, b.radius * 0.9)) {
+      b.trail.push({ x: b.x, y: b.y });
+      if (b.trail.length > MAX_TRAIL) b.trail.shift();
+    }
+  }
+  for (var j = bodies.length - 1; j >= 0; j--) {
+    var c = bodies[j];
+    if (c.kind !== "comet" || speed <= 0) continue;
+    for (var k = 0; k < 2; k++) {
+      if (cometParticles.length >= MAX_COMET_PARTICLES) break;
+      cometParticles.push({
+        x: c.x + randRange(-1.5, 1.5), y: c.y + randRange(-1.5, 1.5),
+        vx: -c.vx * 0.18 + randRange(-2, 2), vy: -c.vy * 0.18 + randRange(-2, 2),
+        life: randRange(0.8, 1.5), maxLife: 1.5, r: randRange(1.2, 2.6)
+      });
+    }
+  }
+  for (var p = cometParticles.length - 1; p >= 0; p--) {
+    var pt = cometParticles[p];
+    pt.life -= 1 / 60;
+    if (pt.life <= 0) { cometParticles.splice(p, 1); continue; }
+    var spd = 1 / 60;
+    pt.x += pt.vx * spd; pt.y += pt.vy * spd;
+  }
+}
+
+/* ---------- user masses ---------- */
+function addMassAtWorld(wx, wy) {
+  if (bodies.length - 1 >= MAX_BODIES) {
+    /* evict the oldest user-added mass to stay within the cap */
+    for (var i = 1; i < bodies.length; i++) {
+      if (bodies[i].kind === "mass") { bodies.splice(i, 1); break; }
+    }
+  }
+  var r = Math.max(70, Math.hypot(wx, wy));
+  var tv = tangentialVelocity(wx, wy, 0.62);
+  var mass = 900 + rng() * 600;
+  addedMassCount++;
+  var b = addBody({ name: "Added Mass " + addedMassCount, kind: "mass",
+                    x: wx, y: wy, vx: tv.vx, vy: tv.vy, mass: mass,
+                    radius: 3.6 + mass / 320, color: "#c2ab7d",
+                    features: makeFeatures(3) });
+  return b;
+}
+function bodyById(id) {
+  for (var i = 0; i < bodies.length; i++) if (bodies[i].id === id) return bodies[i];
+  return null;
+}
+
+/* ---------- camera / projection ---------- */
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  canvas.style.width = W + "px"; canvas.style.height = H + "px";
+}
+function worldToScreen(x, y) {
+  return { x: (x - camera.x) * camera.zoom + W / 2, y: (y - camera.y) * camera.zoom + H / 2 };
+}
+function screenToWorld(sx, sy) {
+  return { x: (sx - W / 2) / camera.zoom + camera.x, y: (sy - H / 2) / camera.zoom + camera.y };
+}
+function fitZoom() { return Math.max(0.3, Math.min(0.85, Math.min(W, H) / 1850)); }
+function resetView() { camera.x = 0; camera.y = 0; camera.zoom = fitZoom(); }
+function zoomAt(sx, sy, factor) {
+  var before = screenToWorld(sx, sy);
+  camera.zoom = Math.max(0.22, Math.min(6, camera.zoom * factor));
+  var after = screenToWorld(sx, sy);
+  camera.x += before.x - after.x; camera.y += before.y - after.y;
+  camera.x = Math.max(-2800, Math.min(2800, camera.x));
+  camera.y = Math.max(-2800, Math.min(2800, camera.y));
+}
+
+/* ---------- drawing helpers ---------- */
+function hexToRgb(hex) {
+  var n = parseInt(hex.slice(1), 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+function rgba(rgb, a) { return "rgba(" + rgb.r + "," + rgb.g + "," + rgb.b + "," + a + ")"; }
+function drawGlow(x, y, radius, rgb, alpha) {
+  if (radius <= 0) return;
+  var grad = ctx.createRadialGradient(x, y, 0, x, y, radius);
+  grad.addColorStop(0, rgba(rgb, alpha));
+  grad.addColorStop(0.35, rgba(rgb, alpha * 0.45));
+  grad.addColorStop(1, rgba(rgb, 0));
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
+}
+function orbitalElements(b) {
+  var r = Math.hypot(b.x, b.y);
+  if (r < 1e-6) return null;
+  var vx = b.vx, vy = b.vy;
+  var energy = (vx * vx + vy * vy) / 2 - MU / r;
+  if (energy >= 0) return null;
+  var a = -MU / (2 * energy);
+  var ex = ((vx * vx + vy * vy - MU / r) * b.x - (b.x * vx + b.y * vy) * vx) / MU;
+  var ey = ((vx * vx + vy * vy - MU / r) * b.y - (b.x * vx + b.y * vy) * vy) / MU;
+  var e = Math.hypot(ex, ey);
+  if (e >= 1 || a <= 0) return null;
+  var bSemi = a * Math.sqrt(Math.max(0, 1 - e * e));
+  var omega = Math.atan2(ey, ex);
+  return { a: a, b: bSemi, e: e, omega: omega };
+}
+function drawOrbitLines() {
+  ctx.save();
+  ctx.lineWidth = 1;
+  for (var i = 1; i < bodies.length; i++) {
+    var body = bodies[i];
+    if (body.kind === "moon") {
+      var parent = bodyById(body.parentId);
+      if (!parent) continue;
+      var ps = worldToScreen(parent.x, parent.y);
+      var d = Math.hypot(body.x - parent.x, body.y - parent.y) * camera.zoom;
+      ctx.strokeStyle = "rgba(190,200,235,0.16)";
+      ctx.beginPath(); ctx.arc(ps.x, ps.y, Math.max(2, d), 0, Math.PI * 2); ctx.stroke();
+      continue;
+    }
+    var el = orbitalElements(body);
+    if (!el) continue;
+    var cx = -el.a * el.e * Math.cos(el.omega);
+    var cy = -el.a * el.e * Math.sin(el.omega);
+    var cs = worldToScreen(cx, cy);
+    ctx.strokeStyle = "rgba(170,182,225,0.15)";
+    ctx.beginPath();
+    ctx.ellipse(cs.x, cs.y, el.a * camera.zoom, el.b * camera.zoom, el.omega, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawTrails() {
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.lineCap = "round";
+  for (var i = 1; i < bodies.length; i++) {
+    var b = bodies[i];
+    if (b.trail.length < 2) continue;
+    var rgb = hexToRgb(b.color);
+    var buckets = 10;
+    for (var k = 0; k < buckets; k++) {
+      var lo = Math.floor(k * b.trail.length / buckets);
+      var hi = Math.floor((k + 1) * b.trail.length / buckets);
+      if (hi - lo < 1) continue;
+      var alpha = 0.06 + (k / buckets) * 0.5;
+      ctx.strokeStyle = rgba(rgb, alpha);
+      ctx.lineWidth = Math.max(0.7, Math.min(1.6, b.radius * camera.zoom * 0.22));
+      ctx.beginPath();
+      var p0 = worldToScreen(b.trail[lo].x, b.trail[lo].y);
+      ctx.moveTo(p0.x, p0.y);
+      for (var j = lo + 1; j < b.trail.length && j <= hi; j++) {
+        var p = worldToScreen(b.trail[j].x, b.trail[j].y);
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+function drawPlanet(b, screen, now) {
+  var r = Math.max(1.2, b.radius * camera.zoom);
+  var rgb = hexToRgb(b.color);
+  /* subtle chromatic fringes: offset warm / cool ghosts, low alpha */
+  if (showBloom && camera.zoom > 0.35) {
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    drawGlow(screen.x - 1.4, screen.y, r * 2.6, { r: 255, g: 120, b: 90 }, 0.10);
+    drawGlow(screen.x + 1.4, screen.y, r * 2.6, { r: 110, g: 200, b: 255 }, 0.10);
+    ctx.restore();
+  }
+  /* direction from body toward the star (light source) */
+  var lx = -b.x, ly = -b.y;
+  var llen = Math.hypot(lx, ly) || 1; lx /= llen; ly /= llen;
+
+  ctx.save();
+  ctx.beginPath(); ctx.arc(screen.x, screen.y, r, 0, Math.PI * 2); ctx.clip();
+  /* base fill */
+  ctx.fillStyle = b.color;
+  ctx.fillRect(screen.x - r, screen.y - r, r * 2, r * 2);
+  /* lighting: bright on the star side, falling to shadow */
+  var grad = ctx.createLinearGradient(
+    screen.x + lx * r, screen.y + ly * r,
+    screen.x - lx * r, screen.y - ly * r);
+  grad.addColorStop(0, "rgba(255,244,214,0.34)");
+  grad.addColorStop(0.55, "rgba(255,255,255,0)");
+  grad.addColorStop(1, "rgba(4,6,18,0.52)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(screen.x - r, screen.y - r, r * 2, r * 2);
+  /* procedural surface features (only legible at higher zoom) */
+  if (r > 4) {
+    for (var i = 0; i < b.features.length; i++) {
+      var f = b.features[i];
+      ctx.fillStyle = f.dark ? "rgba(10,12,28," + f.a + ")" : "rgba(255,250,235," + f.a * 0.8 + ")";
+      ctx.beginPath();
+      ctx.arc(screen.x + f.x * r, screen.y + f.y * r, Math.max(0.6, f.r * r), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  /* rim light on the star-facing side */
+  ctx.save();
+  ctx.strokeStyle = "rgba(255,238,200,0.5)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(screen.x, screen.y, r, Math.atan2(ly, lx) - 1.15, Math.atan2(ly, lx) + 1.15);
+  ctx.stroke();
+  ctx.restore();
+  /* faint outer glow */
+  if (showBloom) drawGlow(screen.x, screen.y, r * 3.2, rgb, 0.10);
+}
+function drawStar(now) {
+  var s = worldToScreen(0, 0);
+  var pulse = REDUCED ? 1 : 1 + 0.018 * Math.sin(now * 0.0013);
+  var coreR = Math.max(2, 22 * camera.zoom * pulse);
+  ctx.save();
+  if (showBloom) {
+    /* chromatic aberration halos */
+    ctx.globalCompositeOperation = "screen";
+    drawGlow(s.x - 2.2, s.y, coreR * 5.2, { r: 255, g: 110, b: 80 }, 0.16);
+    drawGlow(s.x + 2.2, s.y, coreR * 5.2, { r: 90, g: 190, b: 255 }, 0.16);
+    drawGlow(s.x, s.y, coreR * 4.2, { r: 255, g: 190, b: 110 }, 0.30);
+    drawGlow(s.x, s.y, coreR * 2.2, { r: 255, g: 214, b: 140 }, 0.34);
+    /* slow corona rays */
+    if (!REDUCED) {
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = "rgba(255,205,130,0.10)";
+      ctx.lineWidth = 1;
+      var rot = now * 0.00006;
+      for (var i = 0; i < 8; i++) {
+        var ang = rot + i * Math.PI / 4;
+        var len = coreR * (3.4 + 0.7 * Math.sin(now * 0.0004 + i));
+        ctx.beginPath();
+        ctx.moveTo(s.x + Math.cos(ang) * coreR * 0.9, s.y + Math.sin(ang) * coreR * 0.9);
+        ctx.lineTo(s.x + Math.cos(ang) * len, s.y + Math.sin(ang) * len);
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.globalCompositeOperation = "source-over";
+  var grad = ctx.createRadialGradient(s.x - coreR * 0.3, s.y - coreR * 0.3, coreR * 0.1,
+                                      s.x, s.y, coreR);
+  grad.addColorStop(0, "#fffbe8");
+  grad.addColorStop(0.45, "#ffdf9e");
+  grad.addColorStop(1, "#ff9d45");
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(s.x, s.y, coreR, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+function drawLabels(now) {
+  ctx.save();
+  ctx.textBaseline = "bottom";
+  for (var i = 0; i < bodies.length; i++) {
+    var b = bodies[i];
+    if (b.kind === "moon" && camera.zoom < 0.7) continue;
+    if (b.kind === "mass" && camera.zoom < 0.45) continue;
+    var s = worldToScreen(b.x, b.y);
+    var labelR = Math.max(1.2, b.radius * camera.zoom);
+    var y = s.y - labelR - 6;
+    ctx.font = "500 11px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(6,8,22,0.55)";
+    var tw = ctx.measureText(b.name).width;
+    ctx.fillRect(s.x - tw / 2 - 5, y - 13, tw + 10, 16);
+    ctx.fillStyle = b.kind === "star" ? "#ffe9b8" : "rgba(226,231,250,0.92)";
+    ctx.fillText(b.name, s.x, y);
+    /* orbital period for planets, parent for moons */
+    if (b.kind === "planet") {
+      var el = orbitalElements(b);
+      if (el) {
+        ctx.font = "10px ui-monospace, Consolas, monospace";
+        ctx.fillStyle = "rgba(160,170,205,0.75)";
+        ctx.fillText(Math.round(2 * Math.PI * Math.sqrt(Math.pow(el.a, 3) / MU)) + " s orbit",
+                     s.x, y - 15);
+      }
+    } else if (b.kind === "moon") {
+      var parent = bodyById(b.parentId);
+      if (parent) {
+        ctx.font = "10px ui-monospace, Consolas, monospace";
+        ctx.fillStyle = "rgba(160,170,205,0.75)";
+        ctx.fillText("moon of " + parent.name, s.x, y - 15);
+      }
+    }
+  }
+  ctx.restore();
+}
+function render(now) {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  /* deep indigo background */
+  var bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, "#0a0c26");
+  bg.addColorStop(0.55, "#07081a");
+  bg.addColorStop(1, "#0d0a24");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  /* nebulae (world-anchored, very faint) */
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (var n = 0; n < nebulae.length; n++) {
+    var nb = nebulae[n];
+    var drift = REDUCED ? 0 : Math.sin(now * 0.00003 + n * 1.7) * 18;
+    var ns = worldToScreen(nb.x + drift, nb.y);
+    var nr = nb.r * camera.zoom;
+    if (nr < 30 || ns.x < -nr || ns.x > W + nr || ns.y < -nr || ns.y > H + nr) continue;
+    var g = ctx.createRadialGradient(ns.x, ns.y, 0, ns.x, ns.y, nr);
+    g.addColorStop(0, "rgba(" + nb.color + "," + nb.a + ")");
+    g.addColorStop(1, "rgba(" + nb.color + ",0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(ns.x, ns.y, nr, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+
+  /* parallax starfield */
+  ctx.save();
+  for (var i = 0; i < backgroundStars.length; i++) {
+    var st = backgroundStars[i];
+    var sx = W / 2 + (st.x - camera.x * 0.4) * camera.zoom * 0.55;
+    var sy = H / 2 + (st.y - camera.y * 0.4) * camera.zoom * 0.55;
+    if (sx < -4 || sx > W + 4 || sy < -4 || sy > H + 4) continue;
+    var tw = REDUCED ? 1 : 0.85 + 0.15 * Math.sin(now * 0.001 + st.phase);
+    ctx.globalAlpha = st.alpha * tw;
+    ctx.fillStyle = st.tint;
+    ctx.beginPath(); ctx.arc(sx, sy, Math.max(0.6, st.r * Math.max(camera.zoom, 0.5)), 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+
+  if (showOrbits) drawOrbitLines();
+  if (showTrails) drawTrails();
+
+  /* asteroids */
+  ctx.save();
+  ctx.fillStyle = "#b9b2a4";
+  for (var a = 0; a < asteroids.length; a++) {
+    var ast = asteroids[a];
+    var ap = worldToScreen(ast.x, ast.y);
+    if (ap.x < -3 || ap.x > W + 3 || ap.y < -3 || ap.y > H + 3) continue;
+    ctx.globalAlpha = ast.alpha * 0.8;
+    var ar = Math.max(0.6, ast.radius * camera.zoom);
+    ctx.beginPath(); ctx.arc(ap.x, ap.y, ar, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+
+  /* comet tails */
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (var p = 0; p < cometParticles.length; p++) {
+    var pt = cometParticles[p];
+    var pp = worldToScreen(pt.x, pt.y);
+    ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife) * 0.55;
+    ctx.fillStyle = "#a8d8e8";
+    ctx.beginPath(); ctx.arc(pp.x, pp.y, Math.max(0.5, pt.r * camera.zoom * 0.6), 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+
+  /* bodies (star drawn last so its glow sits on top of inner trails) */
+  for (var j = 1; j < bodies.length; j++) {
+    var b = bodies[j];
+    var bs = worldToScreen(b.x, b.y);
+    if (bs.x < -60 || bs.x > W + 60 || bs.y < -60 || bs.y > H + 60) continue;
+    if (b.kind === "comet") {
+      var cr = Math.max(1.4, b.radius * camera.zoom);
+      drawGlow(bs.x, bs.y, cr * 4.5, { r: 140, g: 210, b: 235 }, 0.35);
+      ctx.fillStyle = "#eaf7ff";
+      ctx.beginPath(); ctx.arc(bs.x, bs.y, cr, 0, Math.PI * 2); ctx.fill();
+    } else {
+      drawPlanet(b, bs, now);
+    }
+  }
+  drawStar(now);
+  if (showLabels) drawLabels(now);
+}
+
+/* ---------- main loop: fixed-step accumulator, paused when hidden ---------- */
+var accumulator = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  var delta = Math.min(0.1, Math.max(0, (now - lastFrameAt) / 1000));
+  lastFrameAt = now;
+  frames++;
+
+  if (!document.hidden && speed > 0) {
+    accumulator += delta * speed;
+    var steps = Math.floor(accumulator / DT);
+    if (steps > 40) { steps = 40; accumulator = 0; }
+    else accumulator -= steps * DT;
+    for (var i = 0; i < steps; i++) {
+      simTime += DT;
+      stepPhysics(DT);
+    }
+    if (steps > 0) { cullDeadComets(); updateTrailsAndCometTails(); }
+  }
+
+  /* focus follow */
+  if (focusId !== null) {
+    var fb = bodyById(focusId);
+    if (!fb) { focusId = null; }
+    else {
+      camera.x += (fb.x - camera.x) * 0.12;
+      camera.y += (fb.y - camera.y) * 0.12;
+    }
+  }
+  render(now);
+
+  statsTimer += delta;
+  if (statsTimer > 0.25) {
+    statsTimer = 0;
+    fps = Math.round(frames / 0.25); frames = 0;
+    updateStats();
+  }
+}
+function updateStats() {
+  var fb = focusId !== null ? bodyById(focusId) : null;
+  var el = document.getElementById("stats");
+  el.innerHTML =
+    "sim time  <b>" + simTime.toFixed(1) + " s</b>\n" +
+    "speed     <b>" + (speed === 0 ? "paused" : speed + "&times;") + "</b>\n" +
+    "bodies    <b>" + bodies.length + "</b>  ·  asteroids <b>" + asteroids.length + "</b>\n" +
+    "zoom      <b>" + camera.zoom.toFixed(2) + "&times;</b>\n" +
+    "focus     <b>" + (fb ? fb.name : "free camera") + "</b>\n" +
+    "frame     <b>" + fps + " fps</b>" +
+    (REDUCED ? "\nreduced motion: <b>on</b>" : "");
+  var pill = document.getElementById("focusPill");
+  pill.innerHTML = "Camera: <b>" + (fb ? fb.name : "Free") + "</b>";
+}
+
+/* ---------- UI: speed, toggles, reset ---------- */
+function setSpeed(v) {
+  if (v > 0) lastNonZeroSpeed = v;
+  speed = v;
+  var btns = document.querySelectorAll("#speedRow button");
+  for (var i = 0; i < btns.length; i++) {
+    btns[i].classList.toggle("active", parseFloat(btns[i].dataset.speed) === v);
+  }
+  document.getElementById("speedRange").value = v;
+  document.getElementById("speedReadout").innerHTML =
+    v === 0 ? "paused" : (v % 1 === 0 ? v.toFixed(1) : v) + "&times;";
+  updateStats();
+}
+document.getElementById("speedRow").addEventListener("click", function (e) {
+  var btn = e.target.closest("button");
+  if (btn) setSpeed(parseFloat(btn.dataset.speed));
+});
+document.getElementById("speedRange").addEventListener("input", function (e) {
+  setSpeed(parseFloat(e.target.value));
+});
+document.getElementById("labelsToggle").addEventListener("change", function (e) { showLabels = e.target.checked; });
+document.getElementById("trailsToggle").addEventListener("change", function (e) { showTrails = e.target.checked; });
+document.getElementById("orbitsToggle").addEventListener("change", function (e) { showOrbits = e.target.checked; });
+document.getElementById("bloomToggle").addEventListener("change", function (e) { showBloom = e.target.checked; });
+document.getElementById("resetBtn").addEventListener("click", function () {
+  initScene(); resetView(); accumulator = 0; setSpeed(speed); updateStats();
+});
+document.getElementById("resetViewBtn").addEventListener("click", function () {
+  focusId = null; resetView();
+});
+document.addEventListener("visibilitychange", function () {
+  if (!document.hidden) lastFrameAt = performance.now();
+});
+
+/* ---------- pointer interaction: pan, wheel zoom, click add / focus ---------- */
+var pointers = new Map();
+var dragStart = null, dragMoved = 0, dragTime = 0;
+var pinchDist = 0;
+canvas.addEventListener("pointerdown", function (e) {
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* synthetic / inactive pointer */ }
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1) {
+    dragStart = { x: e.clientX, y: e.clientY };
+    dragMoved = 0; dragTime = performance.now();
+    canvas.classList.add("dragging");
+  } else if (pointers.size === 2) {
+    var pts = Array.from(pointers.values());
+    pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    dragMoved = 999;
+  }
+});
+canvas.addEventListener("pointermove", function (e) {
+  if (!pointers.has(e.pointerId)) {
+    /* hover cursor over a body */
+    var hover = hitTestBody(e.clientX, e.clientY);
+    canvas.classList.toggle("hover-body", !!hover);
+    return;
+  }
+  var prev = pointers.get(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) {
+    var pts = Array.from(pointers.values());
+    var d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    if (pinchDist > 0 && d > 0) {
+      zoomAt((pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2, d / pinchDist);
+    }
+    pinchDist = d;
+    return;
+  }
+  if (!dragStart) return;
+  var dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+  dragMoved += Math.abs(dx) + Math.abs(dy);
+  if (dragMoved > 6) {
+    focusId = null;
+    camera.x -= dx / camera.zoom;
+    camera.y -= dy / camera.zoom;
+    camera.x = Math.max(-2800, Math.min(2800, camera.x));
+    camera.y = Math.max(-2800, Math.min(2800, camera.y));
+  }
+});
+function endPointer(e) {
+  var wasSingle = pointers.size === 1;
+  pointers.delete(e.pointerId);
+  if (pointers.size === 0) {
+    canvas.classList.remove("dragging");
+    if (wasSingle && dragStart && dragMoved < 6 && performance.now() - dragTime < 600) {
+      handleClick(e.clientX, e.clientY);
+    }
+    dragStart = null; pinchDist = 0;
+  }
+}
+canvas.addEventListener("pointerup", endPointer);
+canvas.addEventListener("pointercancel", function (e) {
+  pointers.delete(e.pointerId);
+  if (pointers.size === 0) { canvas.classList.remove("dragging"); dragStart = null; pinchDist = 0; }
+});
+canvas.addEventListener("wheel", function (e) {
+  e.preventDefault();
+  zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.12 : 1 / 1.12);
+}, { passive: false });
+function hitTestBody(sx, sy) {
+  var best = null, bestDist = Infinity;
+  for (var i = 0; i < bodies.length; i++) {
+    var b = bodies[i];
+    var bs = worldToScreen(b.x, b.y);
+    var d = Math.hypot(sx - bs.x, sy - bs.y);
+    var threshold = Math.max(12, b.radius * camera.zoom + 5);
+    if (d < threshold && d < bestDist) { best = b; bestDist = d; }
+  }
+  return best;
+}
+function handleClick(sx, sy) {
+  var hit = hitTestBody(sx, sy);
+  if (hit) {
+    focusId = hit.id;
+    updateStats();
+  } else {
+    var w = screenToWorld(sx, sy);
+    addMassAtWorld(w.x, w.y);
+    focusId = null;
+    updateStats();
+  }
+}
+
+/* ---------- keyboard ---------- */
+window.addEventListener("keydown", function (e) {
+  if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+  switch (e.code) {
+    case "Space": e.preventDefault(); setSpeed(speed > 0 ? 0 : lastNonZeroSpeed); break;
+    case "KeyL": showLabels = !showLabels; document.getElementById("labelsToggle").checked = showLabels; break;
+    case "KeyT": showTrails = !showTrails; document.getElementById("trailsToggle").checked = showTrails; break;
+    case "KeyO": showOrbits = !showOrbits; document.getElementById("orbitsToggle").checked = showOrbits; break;
+    case "KeyB": showBloom = !showBloom; document.getElementById("bloomToggle").checked = showBloom; break;
+    case "KeyR": initScene(); resetView(); accumulator = 0; setSpeed(speed); break;
+    case "KeyF": focusId = 1; updateStats(); break;
+    case "Escape": focusId = null; updateStats(); break;
+    case "Digit0": setSpeed(0); break;
+    case "Digit1": setSpeed(0.25); break;
+    case "Digit2": setSpeed(0.5); break;
+    case "Digit3": setSpeed(1); break;
+    case "Digit4": setSpeed(2); break;
+    case "Digit5": setSpeed(4); break;
+    case "Digit6": setSpeed(8); break;
+    case "ArrowLeft": camera.x -= e.shiftKey ? 220 : 60; break;
+    case "ArrowRight": camera.x += e.shiftKey ? 220 : 60; break;
+    case "ArrowUp": camera.y -= e.shiftKey ? 220 : 60; break;
+    case "ArrowDown": camera.y += e.shiftKey ? 220 : 60; break;
+    case "Equal": case "NumpadAdd": zoomAt(W / 2, H / 2, 1.2); break;
+    case "Minus": case "NumpadSubtract": zoomAt(W / 2, H / 2, 1 / 1.2); break;
+  }
+});
+
+/* ---------- boot ---------- */
+resize();
+initScene();
+resetView();
+setSpeed(REDUCED ? 0 : 1);
+updateStats();
+requestAnimationFrame(frame);
+window.addEventListener("resize", resize);
+
+window.__ORBITAL__ = {
+  getState: function () {
+    return {
+      simTime: simTime, speed: speed, focusId: focusId,
+      camera: { x: camera.x, y: camera.y, zoom: camera.zoom },
+      bodyCount: bodies.length, asteroidCount: asteroids.length,
+      showLabels: showLabels, showTrails: showTrails,
+      showOrbits: showOrbits, showBloom: showBloom,
+      bodies: bodies.map(function (b) {
+        return { id: b.id, name: b.name, kind: b.kind, x: b.x, y: b.y,
+                 vx: b.vx, vy: b.vy, radius: b.radius, trailLength: b.trail.length };
+      })
+    };
+  },
+  setSpeed: setSpeed,
+  addMassAtWorld: addMassAtWorld,
+  reset: function () { initScene(); resetView(); accumulator = 0; },
+  canvas: canvas
+};
+</script>
+</body>
+</html>
