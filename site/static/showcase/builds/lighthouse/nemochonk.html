@@ -1,0 +1,1115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Gull's Rest - a living lighthouse cutaway</title>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0c1220; }
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+</style>
+</head>
+<body>
+<canvas id="scene" width="480" height="270" aria-label="Animated pixel-art lighthouse cutaway"></canvas>
+<script>
+(() => {
+  'use strict';
+
+  const W = 480;
+  const H = 270;
+  const TAU = Math.PI * 2;
+  const canvas = document.getElementById('scene');
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+
+  const mod = (n, m) => ((n % m) + m) % m;
+  const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+  const lerp = (a, b, u) => a + (b - a) * u;
+  const two = n => String(n).padStart(2, '0');
+
+  const params = new URLSearchParams(window.location.search);
+  let seed = 1847;
+  if (params.has('seed')) {
+    const requestedSeed = Number(params.get('seed'));
+    if (Number.isFinite(requestedSeed)) seed = requestedSeed >>> 0;
+  }
+
+  function mulberry32(a) {
+    return function() {
+      a |= 0;
+      a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  const rng = mulberry32(seed);
+  const phase1 = (seed % 997) / 997 * TAU;
+  const phase2 = ((seed >>> 8) % 991) / 991 * TAU;
+
+  const stars = [];
+  for (let i = 0; i < 72; i++) {
+    stars.push({
+      x: Math.floor(rng() * W),
+      y: 5 + Math.floor(rng() * 127),
+      threshold: rng() * 0.92,
+      phase: rng() * TAU,
+      bright: rng() > 0.78
+    });
+  }
+  const clouds = [];
+  for (let i = 0; i < 8; i++) {
+    clouds.push({
+      x: rng() * 480,
+      y: 28 + Math.floor(rng() * 82),
+      w: 22 + Math.floor(rng() * 30),
+      h: 5 + Math.floor(rng() * 5),
+      phase: rng() * TAU
+    });
+  }
+
+  const waveBits = [];
+  for (let i = 0; i < 90; i++) waveBits.push({ x: rng() * W, y: rng(), len: 2 + Math.floor(rng() * 7) });
+
+  const FONT = {
+    ' ': ['00000','00000','00000','00000','00000','00000','00000'],
+    'A': ['01110','10001','10001','11111','10001','10001','10001'],
+    'B': ['11110','10001','10001','11110','10001','10001','11110'],
+    'C': ['01111','10000','10000','10000','10000','10000','01111'],
+    'D': ['11110','10001','10001','10001','10001','10001','11110'],
+    'E': ['11111','10000','10000','11110','10000','10000','11111'],
+    'F': ['11111','10000','10000','11110','10000','10000','10000'],
+    'G': ['01111','10000','10000','10111','10001','10001','01111'],
+    'H': ['10001','10001','10001','11111','10001','10001','10001'],
+    'I': ['11111','00100','00100','00100','00100','00100','11111'],
+    'J': ['00111','00010','00010','00010','10010','10010','01100'],
+    'K': ['10001','10010','10100','11000','10100','10010','10001'],
+    'L': ['10000','10000','10000','10000','10000','10000','11111'],
+    'M': ['10001','11011','10101','10101','10001','10001','10001'],
+    'N': ['10001','11001','10101','10011','10001','10001','10001'],
+    'O': ['01110','10001','10001','10001','10001','10001','01110'],
+    'P': ['11110','10001','10001','11110','10000','10000','10000'],
+    'Q': ['01110','10001','10001','10001','10101','10010','01101'],
+    'R': ['11110','10001','10001','11110','10100','10010','10001'],
+    'S': ['01111','10000','10000','01110','00001','00001','11110'],
+    'T': ['11111','00100','00100','00100','00100','00100','00100'],
+    'U': ['10001','10001','10001','10001','10001','10001','01110'],
+    'V': ['10001','10001','10001','10001','10001','01010','00100'],
+    'W': ['10001','10001','10001','10101','10101','11011','10001'],
+    'X': ['10001','10001','01010','00100','01010','10001','10001'],
+    'Y': ['10001','10001','01010','00100','00100','00100','00100'],
+    'Z': ['11111','00001','00010','00100','01000','10000','11111'],
+    '0': ['01110','10001','10011','10101','11001','10001','01110'],
+    '1': ['00100','01100','00100','00100','00100','00100','01110'],
+    '2': ['01110','10001','00001','00010','00100','01000','11111'],
+    '3': ['11110','00001','00001','01110','00001','00001','11110'],
+    '4': ['00010','00110','01010','10010','11111','00010','00010'],
+    '5': ['11111','10000','10000','11110','00001','00001','11110'],
+    '6': ['01110','10000','10000','11110','10001','10001','01110'],
+    '7': ['11111','00001','00010','00100','01000','01000','01000'],
+    '8': ['01110','10001','10001','01110','10001','10001','01110'],
+    '9': ['01110','10001','10001','01111','00001','00001','01110'],
+    "'": ['00100','00100','00000','00000','00000','00000','00000'],
+    ':': ['00000','00100','00100','00000','00100','00100','00000'],
+    '/': ['00001','00010','00010','00100','01000','01000','10000'],
+    '-': ['00000','00000','00000','11111','00000','00000','00000'],
+    '.': ['00000','00000','00000','00000','00000','00100','00100'],
+    '+': ['00000','00100','00100','11111','00100','00100','00000'],
+    '?': ['01110','10001','00001','00010','00100','00000','00100'],
+    '!': ['00100','00100','00100','00100','00100','00000','00100'],
+    ',': ['00000','00000','00000','00000','00100','00100','01000']
+  };
+
+  function rect(x, y, w, h, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+  function line(x0, y0, x1, y1, color) {
+    x0 = Math.round(x0); y0 = Math.round(y0);
+    x1 = Math.round(x1); y1 = Math.round(y1);
+    const dx = Math.abs(x1 - x0);
+    const sx = x0 < x1 ? 1 : -1;
+    const dy = -Math.abs(y1 - y0);
+    const sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    ctx.fillStyle = color;
+    for (;;) {
+      ctx.fillRect(x0, y0, 1, 1);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+  function poly(points, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(points[0][0], points[0][1]);
+    for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
+    ctx.closePath();
+    ctx.fill();
+  }
+  function circle(cx, cy, r, color) {
+    for (let y = -r; y <= r; y++) {
+      const span = Math.floor(Math.sqrt(Math.max(0, r * r - y * y)));
+      rect(cx - span, cy + y, span * 2 + 1, 1, color);
+    }
+  }
+  function ellipse(cx, cy, rx, ry, color) {
+    for (let y = -ry; y <= ry; y++) {
+      const span = Math.floor(rx * Math.sqrt(Math.max(0, 1 - (y * y) / (ry * ry))));
+      rect(cx - span, cy + y, span * 2 + 1, 1, color);
+    }
+  }
+  function dither(x, y, w, h, color, step, offset) {
+    step = step || 2;
+    offset = offset || 0;
+    ctx.fillStyle = color;
+    for (let yy = Math.round(y); yy < Math.round(y + h); yy++) {
+      for (let xx = Math.round(x); xx < Math.round(x + w); xx++) {
+        if (mod(xx + yy + offset, step) === 0) ctx.fillRect(xx, yy, 1, 1);
+      }
+    }
+  }
+  function textWidth(str, scale) {
+    scale = scale || 1;
+    return Math.max(0, String(str).length * 6 * scale - scale);
+  }
+  function text(str, x, y, color, scale) {
+    scale = scale || 1;
+    const value = String(str).toUpperCase();
+    ctx.fillStyle = color;
+    let cx = Math.round(x);
+    for (let i = 0; i < value.length; i++) {
+      const glyph = FONT[value[i]] || FONT['?'];
+      for (let row = 0; row < 7; row++) {
+        for (let col = 0; col < 5; col++) {
+          if (glyph[row][col] === '1') ctx.fillRect(cx + col * scale, Math.round(y) + row * scale, scale, scale);
+        }
+      }
+      cx += 6 * scale;
+    }
+  }
+  function panel(x, y, w, h, fill, edge) {
+    rect(x, y, w, h, edge);
+    rect(x + 1, y + 1, w - 2, h - 2, fill);
+    rect(x + 2, y + 2, w - 4, 1, edge);
+  }
+  function wrapText(str, maxChars) {
+    const words = String(str).toUpperCase().split(' ');
+    const lines = [];
+    let current = '';
+    for (const word of words) {
+      const candidate = current ? current + ' ' + word : word;
+      if (candidate.length > maxChars && current) {
+        lines.push(current);
+        current = word;
+      } else current = candidate;
+    }
+    if (current) lines.push(current);
+    return lines;
+  }
+
+  function skyAt(t) {
+    if (t < 5 || t >= 19) return {
+      top: '#10182c', mid: '#1d2b45', bottom: '#344057',
+      sea: '#172c47', seaLight: '#29465c', land: '#17243a'
+    };
+    if (t < 7) return {
+      top: '#4b4967', mid: '#a56b73', bottom: '#e5a06f',
+      sea: '#385769', seaLight: '#7d7880', land: '#4b4655'
+    };
+    if (t < 17) return {
+      top: '#4c91b5', mid: '#83b9c2', bottom: '#c0d7c4',
+      sea: '#3c7f8c', seaLight: '#79aaa7', land: '#52766f'
+    };
+    return {
+      top: '#49415f', mid: '#b46f72', bottom: '#e59a6b',
+      sea: '#365367', seaLight: '#8b7780', land: '#4b4655'
+    };
+  }
+  function nightAmount(t) {
+    if (t < 5 || t >= 19) return 1;
+    if (t < 7) return 1 - (t - 5) / 2;
+    if (t < 17) return 0;
+    return (t - 17) / 2;
+  }
+  function windAt(t) {
+    return 20 + 5 * Math.sin(TAU * t / 24 + phase1) + 3 * Math.sin(TAU * t / 6 + phase2);
+  }
+  function windTravel(t) {
+    const w1 = TAU / 24;
+    const w2 = TAU / 6;
+    return 20 * t
+      + 5 / w1 * (Math.cos(phase1) - Math.cos(w1 * t + phase1))
+      + 3 / w2 * (Math.cos(phase2) - Math.cos(w2 * t + phase2));
+  }
+  function windDirection(t) {
+    return 0.65 * Math.sin(TAU * t / 24 + phase1 + 1.2) + 0.25 * Math.sin(TAU * t / 6 + phase2);
+  }
+  function lampAt(t) { return t >= 19.5 || t < 7.5; }
+  function formatTime(t) {
+    const minutes = Math.floor(mod(t, 24) * 60 + 0.0001);
+    return two(Math.floor(minutes / 60) % 24) + ':' + two(minutes % 60);
+  }
+
+  // One ratchet-driven train controls the weight, all four gears, and the lens.
+  // The winding hour is part of the same phase, rather than a separate loop.
+  function driveAt(t) {
+    const raw = t - 6;
+    const h = mod(raw, 12);
+    const cycle = Math.floor((raw + 24) / 12);
+    const winding = h < 1;
+    const p = winding ? 1 - h : (h - 1) / 11;
+    const turns = cycle * 48 + (winding ? 24 + h * 24 : 48 + p * 24);
+    return { h, cycle, winding, p, turns };
+  }
+  const GEAR_TEETH = [24, 12, 36, 18];
+  const GEAR_OFFSETS = [0, 0.17, 0.41, 0.73];
+  function mechanismAt(t) {
+    const drive = driveAt(t);
+    const a0 = drive.turns * Math.PI * 0.5;
+    const angles = [a0];
+    for (let i = 1; i < 4; i++) {
+      angles.push(-angles[i - 1] * GEAR_TEETH[i - 1] / GEAR_TEETH[i] + GEAR_OFFSETS[i]);
+    }
+    return {
+      drive,
+      angles,
+      lensAngle: angles[3] * 0.75,
+      weightY: 107 + drive.p * 91,
+      rateBase: 2 * (drive.winding ? 24 : 24 / 11)
+    };
+  }
+
+  function makeBeam(lensAngle, lampOn) {
+    if (!lampOn) return null;
+    const side = Math.sin(lensAngle);
+    const facing = Math.cos(lensAngle);
+    const power = Math.abs(facing);
+    const length = 18 + 155 * Math.abs(side);
+    const dir = side >= 0 ? 1 : -1;
+    const x = 240;
+    const y = 73;
+    const endX = x + dir * length;
+    const endY = y + facing * 10;
+    const color = power > 0.66 ? '#fff0a6' : power > 0.33 ? '#dfc47b' : '#8e9783';
+    return { x, y, endX, endY, dir, length, power, color };
+  }
+  function beamContains(beam, x, y) {
+    if (!beam) return false;
+    const dx = beam.endX - beam.x;
+    const dy = beam.endY - beam.y;
+    const denom = dx * dx + dy * dy;
+    const u = ((x - beam.x) * dx + (y - beam.y) * dy) / denom;
+    if (u < 0 || u > 1) return false;
+    const distance = Math.abs((x - beam.x) * dy - (y - beam.y) * dx) / Math.sqrt(denom);
+    return distance < 4 + beam.power * 5;
+  }
+
+  const STAIR_BOTTOM = 213;
+  const STAIR_TOP = 99;
+  function stairPoint(p) {
+    const a = p * Math.PI * 6;
+    return { x: Math.round(205 + Math.sin(a) * 9), y: Math.round(STAIR_BOTTOM - p * (STAIR_BOTTOM - STAIR_TOP)) };
+  }
+  const ROOMS = {
+    oil: { floor: 0, p: 0, pos: { x: 264, y: 213 } },
+    quarters: { floor: 1, p: 1 / 3, pos: { x: 248, y: 175 } },
+    bunk: { floor: 1, p: 1 / 3, pos: { x: 265, y: 175 } },
+    watch: { floor: 2, p: 2 / 3, pos: { x: 278, y: 137 } },
+    lantern: { floor: 3, p: 1, pos: { x: 264, y: 99 } }
+  };
+  const ROUTINE = [
+    { a: 0, b: 5.5, from: 'bunk', to: 'bunk', act: 'SLEEP', log: "ASLEEP IN THE KEEPER'S BUNK" },
+    { a: 5.5, b: 6, from: 'bunk', to: 'watch', act: 'CLIMB', log: 'CLIMBING TO WIND THE CLOCKWORK' },
+    { a: 6, b: 7, from: 'watch', to: 'watch', act: 'WIND', log: 'WINDING THE DRIVE WEIGHT' },
+    { a: 7, b: 7.5, from: 'watch', to: 'lantern', act: 'CLIMB', log: 'CLIMBING TO PUT OUT THE LAMP' },
+    { a: 7.5, b: 8.5, from: 'lantern', to: 'quarters', act: 'DESCEND', log: 'DESCENDING TO THE QUARTERS' },
+    { a: 8.5, b: 9, from: 'quarters', to: 'quarters', act: 'LOG', log: 'WRITING THE MORNING LOG' },
+    { a: 9, b: 10, from: 'quarters', to: 'oil', act: 'DESCEND', log: 'CHECKING THE OIL STORE' },
+    { a: 10, b: 11, from: 'oil', to: 'oil', act: 'OIL', log: 'CHECKING CASKS AND OIL CANS' },
+    { a: 11, b: 12, from: 'oil', to: 'watch', act: 'CLIMB', log: 'CLIMBING TO INSPECT THE GEARS' },
+    { a: 12, b: 13, from: 'watch', to: 'watch', act: 'CHECK', log: 'INSPECTING THE MESHING GEARS' },
+    { a: 13, b: 14, from: 'watch', to: 'quarters', act: 'DESCEND', log: 'RETURNING TO THE QUARTERS' },
+    { a: 14, b: 15, from: 'quarters', to: 'quarters', act: 'LOG', log: 'RECORDING THE WATCH IN THE LOGBOOK' },
+    { a: 15, b: 16, from: 'quarters', to: 'watch', act: 'CLIMB', log: 'CLIMBING TO CHECK THE WEIGHT' },
+    { a: 16, b: 17, from: 'watch', to: 'watch', act: 'CHECK', log: 'CHECKING THE DRIVE WEIGHT' },
+    { a: 17, b: 18, from: 'watch', to: 'watch', act: 'WATCH', log: 'WATCHING THE WEATHER AND SEA' },
+    { a: 18, b: 19, from: 'watch', to: 'watch', act: 'WIND', log: 'WINDING THE CLOCKWORK AT DUSK' },
+    { a: 19, b: 19.5, from: 'watch', to: 'lantern', act: 'CLIMB', log: 'LIGHTING THE LAMP AT DUSK' },
+    { a: 19.5, b: 20.5, from: 'lantern', to: 'quarters', act: 'DESCEND', log: 'DESCENDING AFTER LIGHTING THE LAMP' },
+    { a: 20.5, b: 21.5, from: 'quarters', to: 'quarters', act: 'LOG', log: 'WRITING THE NIGHT WATCH LOG' },
+    { a: 21.5, b: 22, from: 'quarters', to: 'bunk', act: 'WALK', log: 'GOING TO BED' },
+    { a: 22, b: 24, from: 'bunk', to: 'bunk', act: 'SLEEP', log: 'SLEEPING THROUGH THE NIGHT WATCH' }
+  ];
+  const pathCache = {};
+  function getPath(from, to) {
+    const key = from + '>' + to;
+    if (pathCache[key]) return pathCache[key];
+    const a = ROOMS[from];
+    const b = ROOMS[to];
+    let points;
+    if (from === to) points = [a.pos];
+    else if (a.floor === b.floor) points = [a.pos, b.pos];
+    else {
+      points = [a.pos, stairPoint(a.p)];
+      const steps = Math.max(4, Math.ceil(Math.abs(b.p - a.p) * 60));
+      for (let i = 1; i <= steps; i++) points.push(stairPoint(lerp(a.p, b.p, i / steps)));
+      points.push(b.pos);
+    }
+    const lengths = [];
+    let total = 0;
+    for (let i = 1; i < points.length; i++) {
+      const len = Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+      lengths.push(len);
+      total += len;
+    }
+    pathCache[key] = { points, lengths, total };
+    return pathCache[key];
+  }
+  function pointAlong(path, u) {
+    if (path.points.length === 1 || path.total === 0) return { x: path.points[0].x, y: path.points[0].y };
+    let distance = clamp(u, 0, 1) * path.total;
+    for (let i = 0; i < path.lengths.length; i++) {
+      const len = path.lengths[i];
+      if (distance <= len || i === path.lengths.length - 1) {
+        const f = len ? clamp(distance / len, 0, 1) : 0;
+        return {
+          x: lerp(path.points[i].x, path.points[i + 1].x, f),
+          y: lerp(path.points[i].y, path.points[i + 1].y, f)
+        };
+      }
+      distance -= len;
+    }
+    const last = path.points[path.points.length - 1];
+    return { x: last.x, y: last.y };
+  }
+  function keeperAt(t) {
+    let segment = ROUTINE[ROUTINE.length - 1];
+    for (const candidate of ROUTINE) {
+      if (t >= candidate.a && t < candidate.b) { segment = candidate; break; }
+    }
+    const u = clamp((t - segment.a) / (segment.b - segment.a), 0, 1);
+    const a = ROOMS[segment.from];
+    const b = ROOMS[segment.to];
+    let pos = a.pos;
+    let activity = segment.act;
+    if (segment.from !== segment.to) {
+      pos = pointAlong(getPath(segment.from, segment.to), u);
+      activity = a.floor === b.floor ? 'WALK' : (b.p > a.p ? 'CLIMB' : 'DESCEND');
+    }
+    return { x: pos.x, y: pos.y, activity, log: segment.log, moving: segment.from !== segment.to };
+  }
+
+  function drawSky(t, night, beam) {
+    const sky = skyAt(t);
+    rect(0, 0, W, 70, sky.top);
+    rect(0, 70, W, 45, sky.mid);
+    rect(0, 115, W, 30, sky.bottom);
+    dither(0, 68, W, 4, sky.mid, 2);
+    dither(0, 113, W, 4, sky.bottom, 2);
+
+    const starLevel = Math.floor(night * 4) / 4;
+    for (const star of stars) {
+      if (starLevel <= star.threshold) continue;
+      const twinkle = Math.sin(TAU * t / 24 * 3 + star.phase) > -0.72;
+      if (!twinkle) continue;
+      const color = starLevel > 0.75 ? '#f2e6b0' : starLevel > 0.25 ? '#a4b0ba' : '#647187';
+      rect(star.x, star.y, 1, 1, color);
+      if (star.bright && starLevel > 0.5) {
+        rect(star.x - 1, star.y, 1, 1, color);
+        rect(star.x + 1, star.y, 1, 1, color);
+        rect(star.x, star.y - 1, 1, 1, color);
+        rect(star.x, star.y + 1, 1, 1, color);
+      }
+    }
+
+    if (t >= 6 && t < 18) {
+      const u = (t - 6) / 12;
+      const sx = Math.round(30 + u * 420);
+      const sy = Math.round(135 - Math.sin(u * Math.PI) * 105);
+      circle(sx, sy, 9, '#b98555');
+      circle(sx, sy, 7, '#f4cf72');
+      circle(sx, sy, 4, '#fff0a6');
+      line(sx - 13, sy, sx - 10, sy, '#f4cf72');
+      line(sx + 10, sy, sx + 13, sy, '#f4cf72');
+      line(sx, sy - 13, sx, sy - 10, '#f4cf72');
+      line(sx, sy + 10, sx, sy + 13, '#f4cf72');
+    }
+    if (night > 0.05) {
+      const u = t >= 18 ? (t - 18) / 12 : (t + 6) / 12;
+      const mx = Math.round(30 + u * 420);
+      const my = Math.round(135 - Math.sin(u * Math.PI) * 100);
+      circle(mx, my, 8, '#8995a3');
+      circle(mx, my, 6, '#d9dfcf');
+      rect(mx - 3, my - 2, 2, 2, '#9aa5a8');
+      rect(mx + 2, my + 1, 2, 2, '#9aa5a8');
+      rect(mx - 1, my + 3, 1, 1, '#b4bdb5');
+    }
+
+    poly([[0,145],[0,133],[18,130],[35,136],[52,132],[75,140],[95,137],[120,145]], sky.land);
+    poly([[370,145],[397,139],[420,141],[444,135],[480,140],[480,145]], sky.land);
+    for (let i = 0; i < 8; i++) rect(12 + i * 12, 137 + (i % 3), 2, 5, sky.land);
+
+    const travel = windTravel(t);
+    for (const cloud of clouds) {
+      const baseX = mod(cloud.x + travel, 480) - 20;
+      for (let repeat = -1; repeat <= 1; repeat++) {
+        const x = baseX + repeat * 480;
+        if (x < -70 || x > W + 20) continue;
+        const y = cloud.y;
+        const lit = beamContains(beam, x + cloud.w / 2, y + 3);
+        const body = lit ? '#f4e5b0' : night > 0.5 ? '#43516a' : '#d5e1d5';
+        const shade = lit ? '#dfc47b' : night > 0.5 ? '#303e59' : '#9fb5b5';
+        rect(x + 4, y + 3, cloud.w - 8, cloud.h, body);
+        rect(x + 10, y, cloud.w - 22, 4, body);
+        rect(x, y + 5, cloud.w, 3, body);
+        rect(x + 5, y + cloud.h + 2, cloud.w - 10, 2, shade);
+        dither(x + 4, y + 3, cloud.w - 8, cloud.h, shade, 3, Math.floor(cloud.phase));
+      }
+    }
+  }
+
+  function drawSea(t, night, wind, beam) {
+    const sky = skyAt(t);
+    rect(0, 145, W, H - 145, sky.sea);
+    rect(0, 145, W, 8, sky.seaLight);
+    rect(0, 153, W, 27, sky.sea);
+    dither(0, 151, W, 4, sky.seaLight, 2);
+    rect(0, 145, W, 1, night > 0.5 ? '#49617a' : '#b4d0c2');
+
+    const amp = 1 + Math.floor(wind / 8);
+    const phase = t * 3 + windTravel(t) * 0.05;
+    for (let row = 0; row < 27; row++) {
+      const y = 151 + row * 4;
+      const color = row < 5 ? sky.seaLight : night > 0.5 ? '#24405a' : '#2d6578';
+      const offset = Math.floor(Math.sin(phase + row * 0.71) * (2 + row % 3));
+      for (let i = 0; i < 28; i++) {
+        const x = mod(i * 19 + offset + row * 7, 510) - 15;
+        const len = 3 + ((i + row) % 4) * 2;
+        rect(x, y + (i % 3 === 0 ? amp - 1 : 0), len, 1, color);
+        if ((i + row) % 5 === 0) rect(x + 2, y + 1, Math.max(2, len - 2), 1, color);
+      }
+    }
+    for (const bit of waveBits) {
+      const y = 158 + bit.y * 100;
+      const x = mod(bit.x + Math.sin(phase + bit.y * 8) * 5, W);
+      rect(x, y, bit.len, 1, night > 0.5 ? '#385069' : '#6b9b9c');
+    }
+
+    if (night > 0.2) {
+      const u = t >= 18 ? (t - 18) / 12 : (t + 6) / 12;
+      const mx = 30 + u * 420;
+      for (let y = 151; y < 235; y += 4) {
+        const width = 2 + Math.floor((y - 151) / 18) + (Math.sin(y + phase) > 0 ? 2 : 0);
+        const x = mx + Math.sin(y * 0.3 + phase) * 3;
+        rect(x - width, y, width * 2, 1, night > 0.7 ? '#b9b99a' : '#77899a');
+      }
+    }
+    if (beam) {
+      const rx = clamp(beam.endX, 0, W);
+      for (let y = 151; y < 238; y += 3) {
+        if (Math.sin(y * 0.45 + phase) < -0.25) continue;
+        const width = 1 + Math.floor(beam.power * 4) + (y % 9 === 0 ? 2 : 0);
+        const x = rx + Math.sin(y * 0.4 + phase) * 4;
+        rect(x - width, y, width * 2 + 1, 1, beam.power > 0.5 ? beam.color : '#8e9783');
+      }
+      for (let y = 154; y < 225; y += 5) {
+        for (let x = 0; x < W; x += 5) {
+          if (beamContains(beam, x, y) && (x + y) % 3 === 0) rect(x, y, 2, 1, beam.color);
+        }
+      }
+    }
+  }
+
+  function drawRock(t, night, wind, beam) {
+    const rock = night > 0.5 ? '#303944' : '#4b515a';
+    const light = night > 0.5 ? '#46515a' : '#68706f';
+    const dark = night > 0.5 ? '#202b38' : '#353e49';
+    poly([[145,260],[151,239],[162,231],[174,226],[181,216],[197,220],[208,212],[226,218],[244,212],[263,218],[282,214],[301,222],[319,217],[338,228],[356,233],[369,260]], rock);
+    poly([[151,239],[174,226],[181,216],[197,220],[208,212],[226,218],[244,212],[263,218],[282,214],[301,222],[319,217],[338,228],[356,233],[349,239],[319,235],[301,241],[274,234],[251,241],[226,234],[199,240],[174,235]], light);
+    for (let y = 229; y < 257; y += 7) {
+      for (let x = 153 + (y % 14); x < 365; x += 17) {
+        if ((x + y) % 3 !== 0) rect(x, y, 8, 2, dark);
+      }
+    }
+    dither(157, 235, 202, 22, light, 4, 1);
+    if (beam) {
+      for (let y = 216; y < 252; y += 3) {
+        for (let x = 148; x < 370; x += 3) {
+          if (beamContains(beam, x, y) && (x + y) % 2 === 0) rect(x, y, 2, 1, beam.color);
+        }
+      }
+    }
+  }
+
+  function drawFoam(t, night, wind, beam) {
+    const phase = t * 4 + windTravel(t) * 0.1;
+    const amp = 1 + Math.floor(wind / 7);
+    const color = night > 0.5 ? '#78909a' : '#c0d7c5';
+    for (let i = 0; i < 25; i++) {
+      const side = i < 12 ? -1 : 1;
+      const x = side < 0 ? 151 + i * 5 : 350 - (i - 12) * 6;
+      const y = 239 + Math.round(Math.sin(phase + i * 0.8) * amp) + (i % 3);
+      const lit = beamContains(beam, x, y);
+      rect(x, y, 3 + (i % 3), 1, lit ? beam.color : color);
+      if (i % 4 === 0) rect(x + 1, y - 2, 1, 2, lit ? beam.color : color);
+    }
+    for (let i = 0; i < 14; i++) {
+      const x = mod(i * 37 + Math.floor(phase * 3), W);
+      const y = 248 + (i % 4) * 3;
+      rect(x, y, 5 + (i % 4), 1, night > 0.5 ? '#49647a' : '#8db5ae');
+    }
+  }
+
+  function drawCottage(t, night, lampOn, wind) {
+    const chimneyX = 350;
+    const chimneyY = 165;
+    for (let i = 0; i < 9; i++) {
+      const p = mod(t / 24 + windTravel(t) / 480 + i / 9, 1);
+      const x = chimneyX + p * (8 + wind * 0.8) + Math.sin(p * TAU + i) * 2;
+      const y = chimneyY - p * 40;
+      const size = 1 + Math.floor(p * 3);
+      const color = night > 0.5 ? (p < 0.5 ? '#59627a' : '#3c4961') : (p < 0.5 ? '#a2a5a3' : '#737f88');
+      rect(x, y, size + 1, size, color);
+      if (i % 3 === 0) rect(x + 2, y - 1, size, 1, color);
+    }
+
+    rect(318, 187, 58, 34, night > 0.5 ? '#4a4650' : '#7b6a5b');
+    rect(320, 189, 54, 30, night > 0.5 ? '#5b5155' : '#968070');
+    for (let y = 193; y < 219; y += 6) {
+      line(320, y, 374, y, night > 0.5 ? '#403e49' : '#6e5e54');
+      for (let x = 323 + (y % 12); x < 374; x += 12) rect(x, y - 5, 1, 5, night > 0.5 ? '#403e49' : '#6e5e54');
+    }
+    poly([[310,187],[337,169],[384,187]], night > 0.5 ? '#293444' : '#4b5260');
+    poly([[316,185],[337,172],[378,185]], night > 0.5 ? '#3d4654' : '#68707a');
+    line(337, 170, 337, 185, night > 0.5 ? '#222d3c' : '#3c4656');
+    rect(348, 164, 8, 22, night > 0.5 ? '#3b3b46' : '#665b57');
+    rect(346, 162, 12, 3, night > 0.5 ? '#252d3a' : '#4b4a50');
+    rect(340, 202, 9, 19, '#302f38');
+    rect(342, 204, 5, 17, night > 0.5 ? '#574333' : '#6b4e3b');
+    rect(345, 211, 1, 1, '#d5b56d');
+    const lit = lampOn || night > 0.65;
+    for (const wx of [323, 360]) {
+      rect(wx - 1, 193, 12, 11, '#302f38');
+      rect(wx, 194, 10, 9, lit ? '#f4cf72' : night > 0.5 ? '#31445c' : '#78999b');
+      if (lit) {
+        rect(wx + 1, 195, 8, 2, '#fff0a6');
+        dither(wx - 3, 191, 16, 15, '#8a6b4c', 3);
+      }
+      rect(wx + 4, 194, 1, 9, '#302f38');
+      rect(wx, 198, 10, 1, '#302f38');
+    }
+  }
+
+  function drawBeam(beam) {
+    if (!beam) return;
+    const dx = beam.endX - beam.x;
+    const dy = beam.endY - beam.y;
+    const steps = Math.max(1, Math.ceil(beam.length));
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const x = Math.round(beam.x + dx * u);
+      const y = Math.round(beam.y + dy * u);
+      const half = 1 + Math.floor((1 - u) * 2 + beam.power * 2);
+      for (let oy = -half; oy <= half; oy++) {
+        if (oy === 0 || mod(i + oy, 2) === 0) rect(x, y + oy, 1, 1, oy === 0 ? beam.color : beam.power > 0.5 ? '#b9aa78' : '#6f7b78');
+      }
+    }
+    const edgeX = beam.dir > 0 ? 310 : 170;
+    if (beam.power > 0.72) {
+      rect(edgeX - 2, beam.y - 2, 5, 1, beam.color);
+      rect(edgeX - 1, beam.y - 4, 3, 1, beam.color);
+      rect(edgeX - 1, beam.y + 3, 3, 1, beam.color);
+    }
+  }
+
+  function drawMasonry() {
+    for (const side of [170, 290]) {
+      rect(side, 49, 20, 166, '#292d36');
+      for (let y = 52, row = 0; y < 214; y += 6, row++) {
+        rect(side + 1, y, 18, 5, row % 2 ? '#625b58' : '#71665d');
+        line(side + 1, y + 5, side + 19, y + 5, '#3b3b42');
+        const joint = side + (row % 2 ? 6 : 13);
+        rect(joint, y, 1, 5, '#3b3b42');
+        if (row % 3 === 0) rect(side + 3, y + 1, 5, 1, '#8a7665');
+      }
+    }
+    rect(188, 49, 2, 166, '#b08a68');
+    rect(290, 49, 2, 166, '#b08a68');
+    rect(190, 49, 1, 166, '#3a3438');
+    rect(289, 49, 1, 166, '#3a3438');
+  }
+
+  function drawFloor(y, night) {
+    const floor = night > 0.5 ? '#5b4c44' : '#8a6c52';
+    const hi = night > 0.5 ? '#8a6c52' : '#b08a68';
+    rect(170, y, 140, 3, '#292d36');
+    for (const segment of [[190,5],[216,2],[228,62]]) {
+      rect(segment[0], y, segment[1], 3, floor);
+      rect(segment[0], y, segment[1], 1, hi);
+    }
+  }
+
+  function drawStair(night) {
+    const step = night > 0.5 ? '#8a6c52' : '#b08a68';
+    const rail = night > 0.5 ? '#4b4650' : '#5c5150';
+    rect(204, STAIR_TOP, 2, STAIR_BOTTOM - STAIR_TOP + 2, rail);
+    for (let i = 0; i <= 48; i++) {
+      const p = i / 48;
+      const pt = stairPoint(p);
+      rect(pt.x - 4, pt.y, 8, 1, step);
+      rect(pt.x - 4, pt.y - 1, 1, 1, night > 0.5 ? '#b08a68' : '#d0aa7c');
+      if (i % 4 === 0) rect(pt.x + 4, pt.y - 5, 1, 5, rail);
+    }
+    for (let i = 0; i < 48; i++) {
+      const a = stairPoint(i / 48);
+      const b = stairPoint((i + 1) / 48);
+      line(a.x + 4, a.y - 5, b.x + 4, b.y - 5, rail);
+    }
+    for (const p of [0, 1 / 3, 2 / 3, 1]) {
+      const pt = stairPoint(p);
+      rect(pt.x - 10, pt.y - 1, 20, 2, step);
+    }
+  }
+
+  function barrel(x, y, w, h, night) {
+    rect(x + 1, y, w - 2, h, night > 0.5 ? '#6b4935' : '#9a6745');
+    rect(x, y + 2, w, h - 4, night > 0.5 ? '#6b4935' : '#9a6745');
+    rect(x + 1, y + 2, 2, h - 4, night > 0.5 ? '#9a6745' : '#c08a58');
+    rect(x, y + 3, w, 2, '#303039');
+    rect(x, y + h - 5, w, 2, '#303039');
+    rect(x + 3, y + 1, w - 6, 1, '#d0aa7c');
+  }
+  function oilCan(x, y, night) {
+    rect(x, y + 2, 6, 8, night > 0.5 ? '#56616a' : '#82918e');
+    rect(x + 1, y, 4, 2, '#b0b5a5');
+    rect(x + 4, y + 1, 3, 1, '#b0b5a5');
+    rect(x + 1, y + 4, 1, 4, '#c0c5b2');
+  }
+
+  function drawOilStore(night) {
+    rect(238, 183, 48, 3, night > 0.5 ? '#5b4c44' : '#8a6c52');
+    rect(238, 183, 2, 29, '#3b3438');
+    rect(284, 183, 2, 29, '#3b3438');
+    for (let i = 0; i < 7; i++) {
+      const x = 242 + i * 6;
+      rect(x, 178 - (i % 2), 3, 5 + (i % 2), i % 2 ? '#7c8b83' : '#9b6b4c');
+      rect(x + 1, 177 - (i % 2), 1, 1, '#c0b58e');
+    }
+    barrel(240, 198, 13, 14, night);
+    barrel(257, 198, 13, 14, night);
+    oilCan(275, 202, night);
+    oilCan(284, 202, night);
+    dither(194, 180, 92, 32, night > 0.5 ? '#6b4935' : '#8a6c52', 5);
+  }
+
+  function drawQuarters(t, night, lampOn) {
+    // Stove and its deterministic fire.
+    rect(232, 153, 14, 20, '#292d36');
+    rect(234, 155, 10, 16, night > 0.5 ? '#5b4c44' : '#76665a');
+    rect(238, 139, 3, 14, '#292d36');
+    rect(235, 164, 8, 6, '#1d2530');
+    const flicker = Math.sin(t * TAU * 8) > 0 ? 1 : 0;
+    rect(237, 166 - flicker, 4, 4 + flicker, '#d66b45');
+    rect(238, 167 - flicker, 2, 3, '#f4cf72');
+    rect(239, 168, 1, 2, '#fff0a6');
+    // Table, logbook, and legs.
+    rect(250, 151, 23, 3, night > 0.5 ? '#6b4935' : '#9a6745');
+    rect(252, 154, 2, 12, '#3b3438');
+    rect(269, 154, 2, 12, '#3b3438');
+    rect(256, 149, 10, 2, '#d5d0b4');
+    rect(260, 149, 1, 2, '#6b5b4c');
+    line(257, 148, 264, 148, '#f0e5bd');
+    // Bunk.
+    rect(250, 163, 34, 9, '#302f38');
+    rect(252, 161, 32, 6, night > 0.5 ? '#4b5570' : '#6c8290');
+    rect(253, 160, 9, 3, '#d5d0b4');
+    rect(250, 171, 2, 3, '#292d36');
+    rect(282, 171, 2, 3, '#292d36');
+    // Pendulum clock; hands are read directly from simulated time.
+    rect(280, 140, 10, 14, '#302f38');
+    rect(281, 141, 8, 8, night > 0.5 ? '#8a7665' : '#c0aa82');
+    circle(285, 145, 3, '#e0d5ae');
+    const minuteAngle = (t % 1) * TAU - Math.PI / 2;
+    const hourAngle = (t % 12) / 12 * TAU - Math.PI / 2;
+    line(285, 145, 285 + Math.cos(hourAngle) * 2, 145 + Math.sin(hourAngle) * 2, '#302f38');
+    line(285, 145, 285 + Math.cos(minuteAngle) * 3, 145 + Math.sin(minuteAngle) * 3, '#302f38');
+    const swing = Math.sin(t * TAU);
+    line(285, 154, 285 + swing * 3, 164, '#b08a68');
+    circle(285 + swing * 3, 164, 2, '#d0aa7c');
+    if (lampOn) dither(230, 140, 60, 34, '#8a5d42', 5);
+  }
+
+  function drawGear(cx, cy, r, teeth, angle, body, edge, hole) {
+    const R = r + 2;
+    const toothWidth = (TAU / teeth) * 0.52;
+    for (let yy = -R; yy <= R; yy++) {
+      let start = -1;
+      for (let xx = -R; xx <= R + 1; xx++) {
+        let on = false;
+        if (xx <= R) {
+          const d = Math.sqrt(xx * xx + yy * yy);
+          const a = mod(Math.atan2(yy, xx) - angle, TAU / teeth);
+          const tooth = d <= r - 1 || (d <= R && a < toothWidth);
+          const centerHole = d < Math.max(1.5, r * 0.22);
+          on = tooth && !centerHole;
+        }
+        if (on && start < 0) start = xx;
+        if (!on && start >= 0) {
+          rect(cx + start, cy + yy, xx - start, 1, body);
+          start = -1;
+        }
+      }
+    }
+    for (let i = 0; i < teeth; i++) {
+      const a = angle + i * TAU / teeth;
+      rect(cx + Math.cos(a) * (r + 1), cy + Math.sin(a) * (r + 1), 1, 1, edge);
+    }
+    for (let k = 0; k < 4; k++) {
+      const a = angle + k * Math.PI / 2;
+      line(cx, cy, cx + Math.cos(a) * (r - 3), cy + Math.sin(a) * (r - 3), hole);
+    }
+    circle(cx, cy, 2, hole);
+    rect(cx, cy, 1, 1, edge);
+  }
+
+  function drawWatchRoom(t, mech, night) {
+    rect(228, 103, 62, 32, night > 0.5 ? '#252e3a' : '#3d4a52');
+    rect(230, 105, 58, 28, night > 0.5 ? '#303945' : '#52616a');
+    const gears = [
+      { x: 235, y: 115, r: 8, teeth: 24 },
+      { x: 249, y: 115, r: 6, teeth: 12 },
+      { x: 265, y: 115, r: 10, teeth: 36 },
+      { x: 281, y: 115, r: 6, teeth: 18 }
+    ];
+    for (let i = 0; i < gears.length; i++) {
+      const g = gears[i];
+      drawGear(g.x, g.y, g.r, g.teeth, mech.angles[i], night > 0.5 ? '#71808a' : '#9aa49e', night > 0.5 ? '#b0b5a5' : '#d0c9a8', '#252e3a');
+    }
+    rect(230, 130, 58, 2, '#202832');
+    text('DRIVE', 232, 106, night > 0.5 ? '#8995a3' : '#c0c5b2', 1);
+  }
+
+  function drawLantern(t, mech, night, lampOn, beam) {
+    const glass = night > 0.5 ? '#1d2c42' : '#527988';
+    rect(190, 53, 100, 46, glass);
+    // Rear lens prisms, lamp, then front prisms: rotation is visible in projection.
+    ellipse(240, 73, 17, 12, '#302f38');
+    ellipse(240, 73, 14, 9, glass);
+    const panels = [];
+    for (let i = 0; i < 8; i++) {
+      const a = mech.lensAngle + i * TAU / 8;
+      panels.push({ a, x: 240 + Math.cos(a) * 14, y: 73 + Math.sin(a) * 7, front: Math.sin(a) > 0 });
+    }
+    function panelAt(p) {
+      const color = lampOn ? (p.front ? '#f4cf72' : '#b98555') : (p.front ? '#8995a3' : '#56616a');
+      rect(p.x - 1, p.y - 5, 3, 10, color);
+      rect(p.x, p.y - 4, 1, 8, lampOn ? '#fff0a6' : '#b0b5a5');
+    }
+    for (const p of panels) if (!p.front) panelAt(p);
+    if (lampOn && beam) {
+      const edge = beam.dir > 0 ? 290 : 190;
+      line(240, 73, edge, 73, beam.power > 0.5 ? beam.color : '#8e9783');
+      dither(Math.min(240, edge), 69, Math.abs(edge - 240), 9, beam.color, 3);
+    }
+    circle(240, 73, 5, lampOn ? '#b98555' : '#56616a');
+    circle(240, 73, 3, lampOn ? '#fff0a6' : '#8995a3');
+    rect(239, 72, 2, 2, lampOn ? '#ffffff' : '#b0b5a5');
+    for (const p of panels) if (p.front) panelAt(p);
+    // Glazing and mullions.
+    for (const x of [190, 212, 268, 290]) rect(x, 53, 2, 46, '#293444');
+    rect(190, 53, 100, 2, '#293444');
+    rect(190, 96, 100, 2, '#293444');
+    // Gallery and railing.
+    rect(174, 98, 132, 4, '#292d36');
+    rect(174, 98, 132, 1, '#b08a68');
+    line(174, 87, 306, 87, night > 0.5 ? '#71808a' : '#b0b5a5');
+    for (let x = 176; x <= 304; x += 12) rect(x, 87, 1, 11, night > 0.5 ? '#71808a' : '#b0b5a5');
+    // Stepped copper dome, vent, and wind-driven weathervane.
+    const copper = night > 0.5 ? '#71463f' : '#9b5f4d';
+    const copperHi = night > 0.5 ? '#9b5f4d' : '#c47b58';
+    rect(184, 48, 112, 5, copper);
+    rect(190, 44, 100, 4, copper);
+    rect(198, 40, 84, 4, copper);
+    rect(208, 36, 64, 4, copper);
+    rect(220, 32, 40, 4, copper);
+    rect(232, 28, 16, 4, copper);
+    rect(190, 44, 100, 1, copperHi);
+    rect(208, 36, 64, 1, copperHi);
+    dither(190, 48, 100, 4, copperHi, 3);
+    rect(236, 21, 8, 8, '#3b3b46');
+    rect(234, 20, 12, 2, '#9b5f4d');
+    rect(238, 23, 4, 5, '#71463f');
+    const vaneAngle = windDirection(t) * (0.35 + windAt(t) / 40);
+    const vx = 240 + Math.cos(vaneAngle) * 16;
+    const vy = 18 + Math.sin(vaneAngle) * 5;
+    line(240, 18, vx, vy, '#d0c9a8');
+    line(vx, vy, vx - Math.cos(vaneAngle - 0.5) * 4, vy - Math.sin(vaneAngle - 0.5) * 2, '#d0c9a8');
+    line(vx, vy, vx - Math.cos(vaneAngle + 0.5) * 4, vy - Math.sin(vaneAngle + 0.5) * 2, '#d0c9a8');
+    rect(239, 17, 3, 3, '#d0c9a8');
+  }
+
+  function drawKeeper(k, t) {
+    const x = Math.round(k.x);
+    const y = Math.round(k.y);
+    if (k.activity === 'SLEEP') {
+      rect(x - 13, y - 11, 20, 5, '#6c8290');
+      rect(x - 12, y - 12, 17, 2, '#4b5570');
+      circle(x + 9, y - 10, 3, '#d6a07a');
+      rect(x + 7, y - 13, 6, 2, '#3b2d2c');
+      rect(x + 10, y - 10, 1, 1, '#302f38');
+      text('Z', x + 13, y - 19, '#d5d0b4', 1);
+      return;
+    }
+    const stride = k.moving ? (Math.sin(t * TAU * 8) > 0 ? 1 : -1) : 0;
+    line(x - 2, y - 5, x - 3 + stride, y, '#292d38');
+    line(x + 2, y - 5, x + 3 - stride, y, '#292d38');
+    rect(x - 3, y - 11, 6, 7, '#6b4c3d');
+    rect(x - 3, y - 8, 6, 2, '#8a6c52');
+    circle(x, y - 14, 3, '#d6a07a');
+    rect(x - 4, y - 17, 8, 2, '#2e3440');
+    rect(x - 3, y - 18, 6, 1, '#2e3440');
+    rect(x + 2, y - 14, 1, 1, '#302f38');
+    if (k.activity === 'WIND' || k.activity === 'CHECK') {
+      line(x + 3, y - 9, x + 8, y - 7, '#d6a07a');
+      rect(x + 8, y - 8, 2, 2, '#b0b5a5');
+    } else if (k.activity === 'OIL') {
+      line(x + 3, y - 9, x + 7, y - 3, '#d6a07a');
+    } else if (k.activity === 'LOG') {
+      line(x + 3, y - 9, x + 7, y - 6, '#d6a07a');
+      rect(x + 6, y - 7, 4, 2, '#d5d0b4');
+    } else {
+      line(x - 3, y - 9, x - 5, y - 4 - stride, '#d6a07a');
+      line(x + 3, y - 9, x + 5, y - 4 + stride, '#d6a07a');
+    }
+  }
+
+  function drawTower(t, mech, keeper, night, lampOn, beam) {
+    rect(170, 49, 140, 166, '#292d36');
+    rect(190, 53, 100, 161, '#3b3540');
+    rect(190, 56, 100, 43, night > 0.5 ? '#1d2c42' : '#527988');
+    rect(190, 101, 100, 36, night > 0.5 ? '#303945' : '#52616a');
+    rect(190, 139, 100, 36, night > 0.5 ? '#4c3b37' : '#75604d');
+    rect(190, 177, 100, 36, night > 0.5 ? '#3b3435' : '#5b4a40');
+    dither(192, 141, 96, 32, night > 0.5 ? '#6b4935' : '#8a6c52', 5);
+    dither(192, 179, 96, 32, night > 0.5 ? '#6b4935' : '#8a6c52', 5);
+    drawMasonry();
+
+    // Chain and weight sit behind the floors, with openings at each storey.
+    for (let y = 103; y < mech.weightY; y += 4) {
+      rect(221, y, 2, 1, night > 0.5 ? '#8995a3' : '#b0b5a5');
+      rect(222, y + 1, 1, 2, '#4b515a');
+    }
+    rect(217, mech.weightY, 10, 12, '#292d36');
+    rect(218, mech.weightY + 1, 8, 10, mech.drive.winding ? '#b0b5a5' : '#71808a');
+    rect(219, mech.weightY + 2, 6, 2, '#c0c5b2');
+    rect(220, mech.weightY + 6, 4, 3, '#4b515a');
+
+    drawFloor(100, night);
+    drawFloor(138, night);
+    drawFloor(176, night);
+    drawFloor(214, night);
+    drawStair(night);
+    drawOilStore(night);
+    drawQuarters(t, night, lampOn);
+    drawWatchRoom(t, mech, night);
+    drawLantern(t, mech, night, lampOn, beam);
+    drawKeeper(keeper, t);
+  }
+
+  function drawCallout(number, x, y, targetX, targetY, title, subtitle, boxW, side) {
+    const startX = side === 'left' ? x + boxW : x;
+    const startY = y + 10;
+    line(startX, startY, targetX, targetY, '#b0b5a5');
+    rect(targetX - 1, targetY - 1, 3, 3, '#f4cf72');
+    panel(x, y, boxW, 23, '#172235', '#71808a');
+    rect(x + 3, y + 3, 10, 10, '#f4cf72');
+    text(number, x + 6, y + 5, '#172235', 1);
+    text(title, x + 16, y + 3, '#f0e5bd', 1);
+    text(subtitle, x + 16, y + 12, '#a4b0ba', 1);
+  }
+
+  const TRACK_X = 208;
+  const TRACK_Y = 249;
+  const TRACK_W = 258;
+  function drawUI(t, wind, mech, keeper, lampOn) {
+    panel(6, 6, 164, 38, '#172235', '#71808a');
+    text("GULL'S REST", 11, 10, '#f4cf72', 1);
+    text('NORTH SEA - FOUNDED 1847', 11, 20, '#f0e5bd', 1);
+    text('A LIVING CUTAWAY', 11, 30, '#a4b0ba', 1);
+
+    panel(348, 6, 126, 51, '#172235', '#71808a');
+    text('TIME ' + formatTime(t), 353, 10, '#f0e5bd', 1);
+    text('WIND ' + Math.round(wind) + ' KT', 353, 19, '#a4b0ba', 1);
+    text('LAMP ' + (lampOn ? 'ON' : 'OFF'), 353, 28, lampOn ? '#f4cf72' : '#a4b0ba', 1);
+    const rpm = paused ? 0 : mech.rateBase * SPEEDS[speedIndex];
+    text('LENS ' + rpm.toFixed(1) + ' RPM', 353, 37, '#f0e5bd', 1);
+    text((paused ? 'PAUSED' : 'SPEED ' + speedLabel()), 353, 46, paused ? '#f4cf72' : '#a4b0ba', 1);
+
+    drawCallout(4, 348, 65, 290, 73, '4 LANTERN ROOM', 'FRESNEL LENS', 126, 'right');
+    drawCallout(3, 348, 108, 287, 116, '3 WATCH ROOM', 'GEARS / WEIGHT', 126, 'right');
+    drawCallout(2, 6, 143, 190, 155, "2 KEEPER'S QUARTERS", 'BUNK / STOVE / CLOCK', 160, 'left');
+    drawCallout(1, 6, 183, 190, 199, '1 OIL STORE', 'CASKS / CANS / SHELVES', 160, 'left');
+    drawCallout(5, 6, 103, 196, 137, '5 SPIRAL STAIR', 'ALL FOUR FLOORS', 160, 'left');
+
+    panel(6, 232, 190, 31, '#172235', '#71808a');
+    text('KEEPER LOG', 10, 235, '#f4cf72', 1);
+    const logLines = wrapText(keeper.log, 29);
+    text(logLines[0] || '', 10, 244, '#f0e5bd', 1);
+    text(logLines[1] || '', 10, 253, '#a4b0ba', 1);
+
+    panel(202, 232, 272, 31, '#172235', '#71808a');
+    text('SCRUB TIME  SPACE PAUSE  ARROWS SPEED', 206, 235, '#a4b0ba', 1);
+    rect(TRACK_X, TRACK_Y, TRACK_W, 2, '#71808a');
+    for (let i = 0; i <= 24; i += 3) {
+      const x = TRACK_X + i / 24 * TRACK_W;
+      rect(x, TRACK_Y - 2, 1, 6, i % 6 === 0 ? '#f0e5bd' : '#71808a');
+    }
+    const handleX = TRACK_X + t / 24 * TRACK_W;
+    rect(handleX - 2, TRACK_Y - 4, 5, 10, '#f4cf72');
+    rect(handleX - 1, TRACK_Y - 3, 3, 8, '#fff0a6');
+    text('00', TRACK_X, 257, '#a4b0ba', 1);
+    text('06', TRACK_X + TRACK_W * 0.25 - 5, 257, '#a4b0ba', 1);
+    text('12', TRACK_X + TRACK_W * 0.5 - 5, 257, '#a4b0ba', 1);
+    text('18', TRACK_X + TRACK_W * 0.75 - 5, 257, '#a4b0ba', 1);
+    text('24', TRACK_X + TRACK_W - 11, 257, '#a4b0ba', 1);
+  }
+
+  let simTime = 20;
+  const timeParam = params.get('t');
+  if (timeParam && /^\d{1,2}:\d{2}$/.test(timeParam)) {
+    const pieces = timeParam.split(':').map(Number);
+    if (pieces[0] >= 0 && pieces[0] < 24 && pieces[1] >= 0 && pieces[1] < 60) {
+      simTime = pieces[0] + pieces[1] / 60;
+    }
+  }
+  let paused = params.get('paused') === '1';
+  const SPEEDS = [0.25, 0.5, 1, 2, 4];
+  let speedIndex = 2;
+  function speedLabel() {
+    const value = SPEEDS[speedIndex];
+    return (value < 1 ? value.toFixed(2) : String(value)) + 'X';
+  }
+
+  function resize() {
+    const raw = Math.min(window.innerWidth / W, window.innerHeight / H);
+    // Integer upscaling wherever the window permits it; tiny windows are fitted.
+    const scale = raw >= 1 ? Math.floor(raw) : raw;
+    canvas.style.width = (W * scale) + 'px';
+    canvas.style.height = (H * scale) + 'px';
+  }
+  window.addEventListener('resize', resize);
+
+  function draw() {
+    ctx.imageSmoothingEnabled = false;
+    const t = mod(simTime, 24);
+    const night = nightAmount(t);
+    const wind = windAt(t);
+    const lampOn = lampAt(t);
+    const mech = mechanismAt(t);
+    const beam = makeBeam(mech.lensAngle, lampOn);
+    const keeper = keeperAt(t);
+    drawSky(t, night, beam);
+    drawSea(t, night, wind, beam);
+    drawRock(t, night, wind, beam);
+    drawCottage(t, night, lampOn, wind);
+    drawBeam(beam);
+    drawTower(t, mech, keeper, night, lampOn, beam);
+    drawFoam(t, night, wind, beam);
+    drawUI(t, wind, mech, keeper, lampOn);
+  }
+
+  let dragging = false;
+  function eventTime(event) {
+    const bounds = canvas.getBoundingClientRect();
+    const x = (event.clientX - bounds.left) * W / bounds.width;
+    const y = (event.clientY - bounds.top) * H / bounds.height;
+    return { x, y, t: clamp((x - TRACK_X) / TRACK_W, 0, 1) * 24 };
+  }
+  canvas.addEventListener('pointerdown', event => {
+    const p = eventTime(event);
+    if (p.y >= 243 && p.y <= 260 && p.x >= TRACK_X - 4 && p.x <= TRACK_X + TRACK_W + 4) {
+      dragging = true;
+      simTime = p.t;
+      if (canvas.setPointerCapture) canvas.setPointerCapture(event.pointerId);
+      event.preventDefault();
+      draw();
+    }
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (!dragging) return;
+    simTime = eventTime(event).t;
+    event.preventDefault();
+    draw();
+  });
+  function stopDrag(event) {
+    dragging = false;
+    if (canvas.releasePointerCapture && event.pointerId !== undefined) {
+      try { canvas.releasePointerCapture(event.pointerId); } catch (ignore) {}
+    }
+  }
+  canvas.addEventListener('pointerup', stopDrag);
+  canvas.addEventListener('pointercancel', stopDrag);
+
+  window.addEventListener('keydown', event => {
+    if (event.code === 'Space' || event.key === ' ') {
+      paused = !paused;
+      event.preventDefault();
+      draw();
+    } else if (event.code === 'ArrowLeft') {
+      speedIndex = Math.max(0, speedIndex - 1);
+      event.preventDefault();
+      draw();
+    } else if (event.code === 'ArrowRight') {
+      speedIndex = Math.min(SPEEDS.length - 1, speedIndex + 1);
+      event.preventDefault();
+      draw();
+    }
+  });
+
+  let previous = 0;
+  function frame(now) {
+    if (!previous) previous = now;
+    const delta = Math.max(0, (now - previous) / 1000);
+    previous = now;
+    if (!paused) simTime = mod(simTime + delta * (24 / 180) * SPEEDS[speedIndex], 24);
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  window.__lighthouse = {
+    canvas,
+    get time() { return simTime; },
+    get paused() { return paused; },
+    get speed() { return SPEEDS[speedIndex]; },
+    setTime(value) { simTime = mod(Number(value) || 0, 24); draw(); },
+    setPaused(value) { paused = !!value; draw(); },
+    getState() {
+      const t = mod(simTime, 24);
+      const mech = mechanismAt(t);
+      const keeper = keeperAt(t);
+      return {
+        time: t,
+        wind: windAt(t),
+        lampOn: lampAt(t),
+        weightY: mech.weightY,
+        lensAngle: mech.lensAngle,
+        gearAngles: mech.angles.slice(),
+        keeper: { x: keeper.x, y: keeper.y, activity: keeper.activity, log: keeper.log },
+        paused,
+        speed: SPEEDS[speedIndex]
+      };
+    }
+  };
+
+  resize();
+  draw();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,901 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alchemy Sandbox</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --paper: #f3ecdf;
+  --card: #faf5eb;
+  --ink: #302d27;
+  --muted: #776e60;
+  --rule: #c8bba5;
+  --accent: #a34f36;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: var(--paper); color: var(--ink); }
+body { font-family: Georgia, "Times New Roman", serif; }
+button, input { font: inherit; }
+button { -webkit-tap-highlight-color: transparent; }
+.app { min-height: 100vh; display: flex; flex-direction: column; padding: 18px 22px 12px; }
+.masthead { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 13px; border-bottom: 2px solid var(--ink); }
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand-mark { width: 38px; height: 38px; border: 1px solid var(--ink); display: grid; place-items: center; font: bold 15px/1 monospace; letter-spacing: -1px; transform: rotate(-3deg); }
+h1 { margin: 0; font-size: 25px; font-weight: normal; letter-spacing: .02em; }
+.subtitle { margin: 3px 0 0; color: var(--muted); font: 10px/1.2 monospace; text-transform: uppercase; letter-spacing: .12em; }
+.status { display: flex; align-items: center; gap: 9px; font: 10px monospace; text-transform: uppercase; letter-spacing: .08em; white-space: nowrap; }
+.status-dot { width: 7px; height: 7px; background: #6f8b62; border-radius: 50%; box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px #6f8b62; }
+#fps { color: var(--muted); border-left: 1px solid var(--rule); padding-left: 9px; }
+.workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 286px; gap: 18px; padding-top: 16px; }
+.specimen { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.specimen-head, .tray-footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; font: 10px monospace; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.specimen-head { padding: 0 2px 9px; }
+.eyebrow { color: var(--ink); }
+#coords { margin-left: 12px; }
+.canvas-wrap { position: relative; flex: 1; min-height: 280px; display: flex; align-items: center; justify-content: center; overflow: hidden; border: 1px solid var(--rule); background: #eee5d4; box-shadow: inset 0 0 0 5px #f6efe3; }
+.canvas-wrap::before { content: "FIELD 01 / LIVE"; position: absolute; top: 8px; left: 9px; z-index: 1; font: 9px monospace; color: #8a7c68; letter-spacing: .1em; pointer-events: none; }
+.canvas-wrap::after { content: "DRAW TO EXPERIMENT"; position: absolute; right: 9px; bottom: 8px; z-index: 1; font: 9px monospace; color: #8a7c68; letter-spacing: .1em; pointer-events: none; }
+canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; cursor: crosshair; touch-action: none; background: #eee5d4; }
+.tray-footer { padding: 9px 2px 0; border-top: 1px solid var(--rule); margin-top: 9px; }
+.lab-card { background: var(--card); border: 1px solid var(--rule); padding: 14px 14px 12px; box-shadow: 4px 4px 0 #ded2bf; min-height: 0; overflow: auto; }
+.card-heading { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--ink); padding-bottom: 8px; margin-bottom: 11px; }
+.card-heading h2 { margin: 0; font-size: 16px; font-weight: normal; }
+.card-heading span { font: 9px monospace; color: var(--muted); text-transform: uppercase; }
+.section-label { display: block; margin: 0 0 7px; font: 9px monospace; color: var(--muted); text-transform: uppercase; letter-spacing: .12em; }
+.palette { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin-bottom: 13px; }
+.material { appearance: none; border: 1px solid transparent; background: transparent; color: var(--ink); display: flex; align-items: center; gap: 7px; min-height: 31px; padding: 5px 6px; text-align: left; cursor: pointer; font: 11px monospace; }
+.material:hover { background: #eee5d5; }
+.material.selected { border-color: var(--ink); background: #eee5d5; }
+.swatch { width: 13px; height: 13px; flex: 0 0 13px; border: 1px solid rgba(48,45,39,.25); background: var(--swatch); }
+.material small { display: block; color: var(--muted); font-size: 8px; margin-top: 2px; }
+.controls { border-top: 1px solid var(--rule); padding-top: 10px; margin-bottom: 11px; }
+.control { display: grid; grid-template-columns: 58px 1fr 48px; align-items: center; gap: 7px; margin: 7px 0; font: 10px monospace; }
+.control output { text-align: right; color: var(--accent); }
+input[type=range] { width: 100%; accent-color: var(--accent); height: 14px; cursor: pointer; }
+.button-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; margin-bottom: 12px; }
+.action { border: 1px solid var(--ink); background: transparent; color: var(--ink); padding: 7px 4px; font: 10px monospace; text-transform: uppercase; cursor: pointer; }
+.action:hover { background: var(--ink); color: var(--card); }
+.action.primary { background: var(--ink); color: var(--card); }
+.action.primary:hover { background: var(--accent); border-color: var(--accent); }
+.rule-card { border-top: 1px solid var(--ink); padding-top: 9px; }
+.rule-card summary { cursor: pointer; font: 11px monospace; text-transform: uppercase; letter-spacing: .06em; list-style: none; }
+.rule-card summary::-webkit-details-marker { display: none; }
+.rule-card summary::after { content: "+"; float: right; color: var(--accent); }
+.rule-card[open] summary::after { content: "−"; }
+.rule-card ul { margin: 9px 0 0; padding: 0; list-style: none; font: 10px/1.45 monospace; color: var(--muted); }
+.rule-card li { margin: 5px 0; padding-left: 10px; position: relative; }
+.rule-card li::before { content: "·"; position: absolute; left: 0; color: var(--accent); }
+.rule-card strong { color: var(--ink); font-weight: normal; }
+.footer { display: flex; justify-content: space-between; gap: 12px; padding-top: 10px; color: var(--muted); font: 9px monospace; text-transform: uppercase; letter-spacing: .06em; }
+kbd { font: inherit; color: var(--ink); border: 1px solid var(--rule); padding: 1px 4px; }
+@media (max-width: 800px) {
+  .app { padding: 12px; }
+  .workspace { grid-template-columns: 1fr; flex: none; }
+  .canvas-wrap { height: 48vh; min-height: 280px; flex: none; }
+  .lab-card { overflow: visible; }
+  .footer { flex-wrap: wrap; }
+  .masthead { align-items: flex-start; }
+  h1 { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="masthead">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">AS</div>
+      <div>
+        <h1>Alchemy Sandbox</h1>
+        <p class="subtitle">A falling-sand field study · notebook 01</p>
+      </div>
+    </div>
+    <div class="status" aria-live="polite">
+      <span class="status-dot" id="statusDot"></span>
+      <span id="statusText">running</span>
+      <span id="fps">60 fps</span>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="specimen" aria-label="Interactive specimen tray">
+      <div class="specimen-head">
+        <div><span class="eyebrow">Specimen tray</span><span id="coords">— / —</span></div>
+        <span>2 px cells · canvas 2D</span>
+      </div>
+      <div class="canvas-wrap" id="canvasWrap">
+        <canvas id="sandCanvas" tabindex="0" aria-label="Falling sand simulation. Choose a material and draw here."></canvas>
+      </div>
+      <div class="tray-footer"><span id="particleCount">0 particles</span><span>pointer / draw · [ ] brush</span></div>
+    </section>
+
+    <aside class="lab-card" aria-label="Material bench">
+      <div class="card-heading"><h2>Material bench</h2><span>lab card 01</span></div>
+      <div class="section-label">Choose a material</div>
+      <div class="palette" id="palette">
+        <button class="material selected" type="button" data-material="1" style="--swatch:#c49b56"><span class="swatch"></span><span>sand<small>settles &amp; piles</small></span></button>
+        <button class="material" type="button" data-material="2" style="--swatch:#488595"><span class="swatch"></span><span>water<small>flows &amp; quenches</small></span></button>
+        <button class="material" type="button" data-material="3" style="--swatch:#6f6c63"><span class="swatch"></span><span>stone<small>holds its ground</small></span></button>
+        <button class="material" type="button" data-material="4" style="--swatch:#da5b30"><span class="swatch"></span><span>fire<small>rises &amp; boils</small></span></button>
+        <button class="material" type="button" data-material="5" style="--swatch:#8ea54a"><span class="swatch"></span><span>acid<small>eats stone slowly</small></span></button>
+        <button class="material" type="button" data-material="6" style="--swatch:#bcc4b8"><span class="swatch"></span><span>steam<small>rises &amp; condenses</small></span></button>
+      </div>
+
+      <div class="controls">
+        <div class="section-label">Tool settings</div>
+        <label class="control" for="brush"><span>Brush</span><input id="brush" type="range" min="1" max="8" value="3" step="1"><output id="brushValue" for="brush">3 cells</output></label>
+        <label class="control" for="gravity"><span>Gravity</span><input id="gravity" type="range" min="0" max="3" value="2" step="1"><output id="gravityValue" for="gravity">normal</output></label>
+      </div>
+
+      <div class="button-row">
+        <button id="pause" class="action primary" type="button">Pause</button>
+        <button id="step" class="action" type="button">Step</button>
+        <button id="clear" class="action" type="button">Clear</button>
+      </div>
+
+      <details class="rule-card" open>
+        <summary>Rule card <span>reactions</span></summary>
+        <ul>
+          <li><strong>Sand</strong> falls, then settles into piles.</li>
+          <li><strong>Water + fire</strong> makes steam; water quenches a flame.</li>
+          <li><strong>Fire + water</strong> boils water into rising steam.</li>
+          <li><strong>Acid + stone</strong> dissolves stone over time.</li>
+          <li><strong>Steam</strong> rises, cools, and condenses into water.</li>
+          <li><strong>Water</strong> spreads sideways to find its level.</li>
+        </ul>
+      </details>
+    </aside>
+  </main>
+
+  <footer class="footer">
+    <span><kbd>space</kbd> pause · <kbd>S</kbd> step · <kbd>C</kbd> clear</span>
+    <span><kbd>[</kbd> <kbd>]</kbd> brush · <kbd>R</kbd> reset</span>
+  </footer>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const EMPTY = 0;
+  const SAND = 1;
+  const WATER = 2;
+  const STONE = 3;
+  const FIRE = 4;
+  const ACID = 5;
+  const STEAM = 6;
+  const CELL = 2;
+  const MAX_COLS = 640;
+  const MAX_ROWS = 400;
+  const MAX_UPDATES = 14000;
+  const COLORS = [
+    [239, 231, 214],
+    [196, 155, 86],
+    [72, 133, 149],
+    [111, 108, 99],
+    [218, 91, 48],
+    [142, 165, 74],
+    [188, 196, 184]
+  ];
+
+  const canvas = document.getElementById('sandCanvas');
+  const wrap = document.getElementById('canvasWrap');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const ui = {
+    coords: document.getElementById('coords'),
+    particleCount: document.getElementById('particleCount'),
+    statusText: document.getElementById('statusText'),
+    statusDot: document.getElementById('statusDot'),
+    fps: document.getElementById('fps'),
+    brush: document.getElementById('brush'),
+    brushValue: document.getElementById('brushValue'),
+    gravity: document.getElementById('gravity'),
+    gravityValue: document.getElementById('gravityValue'),
+    pause: document.getElementById('pause'),
+    step: document.getElementById('step'),
+    clear: document.getElementById('clear')
+  };
+
+  if (!ctx) throw new Error('This browser cannot provide a 2D canvas.');
+
+  let cols = 0;
+  let rows = 0;
+  let grid = new Uint8Array(0);
+  let life = new Uint16Array(0);
+  let queued = new Uint8Array(0);
+  let current = [];
+  let next = [];
+  let image = null;
+  let initialized = false;
+  let selected = SAND;
+  let brushSize = 3;
+  let gravityLevel = 2;
+  let userPaused = false;
+  let hiddenPaused = false;
+  let drawing = false;
+  let frameNumber = 0;
+  let dirty = true;
+  let ambient = [];
+  let waves = [];
+  let lastAmbient = 0;
+  let lastCount = 0;
+  let fpsFrames = 0;
+  let fpsLast = 0;
+
+  const motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+  let reducedMotion = !!motionQuery.matches;
+
+  function setMaterial(index, material) {
+    if (index < 0 || index >= grid.length) return;
+    grid[index] = material;
+    if (material === FIRE) life[index] = 60 + Math.floor(Math.random() * 61);
+    else if (material === STEAM) life[index] = 90 + Math.floor(Math.random() * 91);
+    else life[index] = 0;
+  }
+
+  function enqueue(index) {
+    if (index < 0 || index >= grid.length || !grid[index] || queued[index]) return;
+    queued[index] = 1;
+    next.push(index);
+  }
+
+  function enqueueAround(index) {
+    const x = index % cols;
+    const y = Math.floor(index / cols);
+    for (let dy = -1; dy <= 1; dy++) {
+      const ny = y + dy;
+      if (ny < 0 || ny >= rows) continue;
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        const nx = x + dx;
+        if (nx < 0 || nx >= cols) continue;
+        const neighbor = ny * cols + nx;
+        if (grid[neighbor]) enqueue(neighbor);
+      }
+    }
+  }
+
+  function queueAll() {
+    current = [];
+    next = [];
+    queued.fill(0);
+    for (let i = 0; i < grid.length; i++) {
+      if (grid[i]) {
+        queued[i] = 1;
+        current.push(i);
+      }
+    }
+  }
+
+  function moveParticle(from, to) {
+    if (from === to || to < 0 || to >= grid.length || grid[to] !== EMPTY) return false;
+    const material = grid[from];
+    if (!material) return false;
+    grid[to] = material;
+    life[to] = life[from];
+    grid[from] = EMPTY;
+    life[from] = 0;
+    enqueue(to);
+    enqueueAround(from);
+    enqueueAround(to);
+    return true;
+  }
+
+  function findNeighbor(index, material) {
+    const x = index % cols;
+    const y = Math.floor(index / cols);
+    for (let dy = -1; dy <= 1; dy++) {
+      const ny = y + dy;
+      if (ny < 0 || ny >= rows) continue;
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        const nx = x + dx;
+        if (nx < 0 || nx >= cols) continue;
+        const neighbor = ny * cols + nx;
+        if (grid[neighbor] === material) return neighbor;
+      }
+    }
+    return -1;
+  }
+
+  function gravityChance() {
+    return [0, 0.42, 0.82, 1][gravityLevel];
+  }
+
+  function updateSand(index, x, y) {
+    const chance = gravityChance();
+    const down = y + 1 < rows ? index + cols : -1;
+    if (down >= 0 && grid[down] === EMPTY && Math.random() < chance) {
+      moveParticle(index, down);
+      return;
+    }
+    if (down >= 0 && Math.random() < chance * 0.9) {
+      let direction = Math.random() < 0.5 ? -1 : 1;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const nx = x + direction;
+        if (nx >= 0 && nx < cols && grid[down + direction] === EMPTY) {
+          moveParticle(index, down + direction);
+          return;
+        }
+        direction = -direction;
+      }
+    }
+  }
+
+  function updateWater(index, x, y) {
+    const flame = findNeighbor(index, FIRE);
+    if (flame !== -1) {
+      setMaterial(flame, STEAM);
+      enqueue(flame);
+      enqueueAround(flame);
+      return;
+    }
+    const chance = gravityChance();
+    const down = y + 1 < rows ? index + cols : -1;
+    if (down >= 0 && grid[down] === EMPTY && Math.random() < chance) {
+      moveParticle(index, down);
+      return;
+    }
+    if (down >= 0 && Math.random() < chance * 0.75) {
+      const direction = Math.random() < 0.5 ? -1 : 1;
+      const nx = x + direction;
+      if (nx >= 0 && nx < cols && grid[down + direction] === EMPTY) {
+        moveParticle(index, down + direction);
+        return;
+      }
+    }
+    if (Math.random() < 0.22) {
+      const direction = Math.random() < 0.5 ? -1 : 1;
+      const nx = x + direction;
+      if (nx >= 0 && nx < cols && grid[index + direction] === EMPTY) {
+        moveParticle(index, index + direction);
+      }
+    }
+  }
+
+  function updateFire(index, x, y) {
+    if (life[index] > 0) life[index]--;
+    if (life[index] <= 0) {
+      setMaterial(index, EMPTY);
+      enqueueAround(index);
+      return;
+    }
+    const water = findNeighbor(index, WATER);
+    if (water !== -1) {
+      setMaterial(water, STEAM);
+      setMaterial(index, EMPTY);
+      enqueue(water);
+      enqueueAround(water);
+      enqueueAround(index);
+      return;
+    }
+    if (y > 0 && grid[index - cols] === EMPTY) {
+      moveParticle(index, index - cols);
+      return;
+    }
+    if (Math.random() < 0.35) {
+      const direction = Math.random() < 0.5 ? -1 : 1;
+      const nx = x + direction;
+      if (nx >= 0 && nx < cols && grid[index + direction] === EMPTY) {
+        moveParticle(index, index + direction);
+      }
+    }
+  }
+
+  function updateAcid(index, x, y) {
+    const stone = findNeighbor(index, STONE);
+    if (stone !== -1 && Math.random() < 0.018) {
+      setMaterial(stone, EMPTY);
+      enqueueAround(stone);
+    }
+    const chance = gravityChance();
+    const down = y + 1 < rows ? index + cols : -1;
+    if (down >= 0 && grid[down] === EMPTY && Math.random() < chance * 0.8) {
+      moveParticle(index, down);
+      return;
+    }
+    if (down >= 0 && Math.random() < chance * 0.55) {
+      const direction = Math.random() < 0.5 ? -1 : 1;
+      const nx = x + direction;
+      if (nx >= 0 && nx < cols && grid[down + direction] === EMPTY) {
+        moveParticle(index, down + direction);
+        return;
+      }
+    }
+    if (Math.random() < 0.08) {
+      const direction = Math.random() < 0.5 ? -1 : 1;
+      const nx = x + direction;
+      if (nx >= 0 && nx < cols && grid[index + direction] === EMPTY) {
+        moveParticle(index, index + direction);
+      }
+    }
+  }
+
+  function updateSteam(index, x, y) {
+    if (life[index] > 0) life[index]--;
+    if (life[index] <= 0 || (y === 0 && Math.random() < 0.04)) {
+      setMaterial(index, WATER);
+      enqueueAround(index);
+      return;
+    }
+    if (y > 0 && grid[index - cols] === EMPTY) {
+      moveParticle(index, index - cols);
+      return;
+    }
+    if (Math.random() < 0.08) {
+      setMaterial(index, WATER);
+      enqueueAround(index);
+      return;
+    }
+    if (Math.random() < 0.25) {
+      const direction = Math.random() < 0.5 ? -1 : 1;
+      const nx = x + direction;
+      if (nx >= 0 && nx < cols && grid[index + direction] === EMPTY) {
+        moveParticle(index, index + direction);
+      }
+    }
+  }
+
+  function updateCell(index, material) {
+    const x = index % cols;
+    const y = Math.floor(index / cols);
+    if (material === STONE) return;
+    if (material === SAND) updateSand(index, x, y);
+    else if (material === WATER) updateWater(index, x, y);
+    else if (material === FIRE) updateFire(index, x, y);
+    else if (material === ACID) updateAcid(index, x, y);
+    else if (material === STEAM) updateSteam(index, x, y);
+    if (grid[index] === material && (material === WATER || material === FIRE || material === ACID || material === STEAM)) {
+      enqueue(index);
+    }
+  }
+
+  function stepSimulation() {
+    if (!cols || !rows) return;
+    if (!current.length && next.length) {
+      current = next;
+      next = [];
+    }
+    const batch = current;
+    current = [];
+    const limit = Math.min(batch.length, MAX_UPDATES);
+    for (let i = 0; i < limit; i++) {
+      const index = batch[i];
+      queued[index] = 0;
+      const material = grid[index];
+      if (material) updateCell(index, material);
+    }
+    current = limit < batch.length ? batch.slice(limit).concat(next) : next;
+    next = [];
+    frameNumber++;
+    dirty = true;
+  }
+
+  function put(x, y, material) {
+    if (x < 0 || x >= cols || y < 0 || y >= rows) return;
+    setMaterial(y * cols + x, material);
+  }
+
+  function seedScene() {
+    grid.fill(0);
+    life.fill(0);
+    for (let x = 0; x < cols; x++) {
+      put(x, rows - 1, STONE);
+      if ((x * 13) % 17 < 3) put(x, rows - 2, STONE);
+    }
+
+    const waterLeft = Math.max(2, Math.floor(cols * 0.06));
+    const waterRight = Math.max(waterLeft + 4, Math.floor(cols * 0.36));
+    for (let x = waterLeft; x <= waterRight && x < cols; x++) {
+      const depth = 4 + Math.floor((Math.sin(x * 0.17) + 1) * 2);
+      for (let y = rows - 2 - depth; y < rows - 2; y++) {
+        if (y >= 0 && grid[y * cols + x] === EMPTY) put(x, y, WATER);
+      }
+    }
+
+    const sandLeft = Math.floor(cols * 0.58);
+    for (let x = sandLeft; x < cols - 2; x++) {
+      const height = 3 + Math.floor((Math.sin(x * 0.09) + 1) * 3 + (x / cols) * 3);
+      for (let y = rows - 2 - height; y < rows - 2; y++) {
+        if (y >= 0 && grid[y * cols + x] === EMPTY) put(x, y, SAND);
+      }
+    }
+
+    const center = Math.floor(cols * 0.48);
+    const archTop = Math.max(4, rows - 25);
+    for (let y = archTop; y < rows - 2; y++) {
+      put(center - 7, y, STONE);
+      put(center + 7, y, STONE);
+    }
+    for (let x = center - 7; x <= center + 7; x++) put(x, archTop, STONE);
+
+    const fireX = Math.min(cols - 3, center + 15);
+    const fireY = Math.max(2, rows - 18);
+    for (let i = 0; i < 4; i++) put(fireX + (i % 2), fireY + i, FIRE);
+
+    const acidX = Math.floor(cols * 0.25);
+    const acidY = Math.max(2, rows - 22);
+    put(acidX, acidY, ACID);
+    put(acidX, acidY + 1, ACID);
+
+    for (let i = 0; i < 5; i++) put(Math.floor(cols * 0.82) + (i % 2), 3 + i * 2, STEAM);
+  }
+
+  function makeAmbient(type, initial) {
+    if (type === 'smoke') {
+      const amount = 45 + Math.random() * 45;
+      return {
+        type,
+        x: Math.random() * cols,
+        y: initial ? Math.random() * rows : rows - 3 - Math.random() * rows * 0.15,
+        vx: (Math.random() - 0.5) * 0.12,
+        vy: -0.08 - Math.random() * 0.12,
+        life: amount,
+        max: amount,
+        size: Math.random() < 0.25 ? 2 : 1
+      };
+    }
+    const amount = 18 + Math.random() * 20;
+    return {
+      type: 'spark',
+      x: Math.random() * cols,
+      y: initial ? Math.random() * rows : rows - 4,
+      vx: (Math.random() - 0.5) * 0.3,
+      vy: -0.18 - Math.random() * 0.25,
+      life: amount,
+      max: amount,
+      size: 1
+    };
+  }
+
+  function makeWave() {
+    let x = Math.random() * cols;
+    let y = rows - 4;
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const index = Math.floor(Math.random() * grid.length);
+      if (grid[index] === WATER) {
+        x = index % cols;
+        y = Math.floor(index / cols);
+        break;
+      }
+    }
+    return { x, y, r: 1, life: 35, max: 35 };
+  }
+
+  function seedAmbient() {
+    if (reducedMotion || !cols || !rows) return;
+    for (let i = 0; i < 8; i++) ambient.push(makeAmbient('smoke', true));
+    for (let i = 0; i < 5; i++) ambient.push(makeAmbient('spark', true));
+    for (let i = 0; i < 2; i++) waves.push(makeWave());
+  }
+
+  function spawnAmbient() {
+    const choice = Math.random();
+    if (choice < 0.45) ambient.push(makeAmbient('smoke', false));
+    else if (choice < 0.78) ambient.push(makeAmbient('spark', false));
+    else waves.push(makeWave());
+    if (ambient.length > 90) ambient.splice(0, ambient.length - 90);
+    if (waves.length > 14) waves.splice(0, waves.length - 14);
+  }
+
+  function updateAmbient() {
+    for (let i = ambient.length - 1; i >= 0; i--) {
+      const particle = ambient[i];
+      particle.x += particle.vx;
+      particle.y += particle.vy;
+      particle.life--;
+      if (particle.type === 'smoke') particle.vy -= 0.002;
+      else particle.vy += 0.012;
+      if (particle.life <= 0 || particle.x < -2 || particle.x > cols + 2 || particle.y < -2 || particle.y > rows + 2) ambient.splice(i, 1);
+    }
+    for (let i = waves.length - 1; i >= 0; i--) {
+      const wave = waves[i];
+      wave.r += 0.22;
+      wave.life--;
+      if (wave.life <= 0) waves.splice(i, 1);
+    }
+    if (Math.random() < 0.55) spawnAmbient();
+  }
+
+  function drawAmbient() {
+    for (const wave of waves) {
+      const alpha = Math.max(0, wave.life / wave.max) * 0.32;
+      ctx.strokeStyle = `rgba(72,133,149,${alpha})`;
+      ctx.lineWidth = 0.65;
+      ctx.beginPath();
+      ctx.ellipse(wave.x, wave.y, wave.r, Math.max(0.5, wave.r * 0.22), 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (const particle of ambient) {
+      const alpha = Math.max(0, particle.life / particle.max);
+      const x = Math.round(particle.x);
+      const y = Math.round(particle.y);
+      if (particle.type === 'smoke') {
+        ctx.fillStyle = `rgba(113,120,111,${alpha * 0.42})`;
+        ctx.fillRect(x, y, particle.size, particle.size);
+        ctx.fillRect(x + 1, y - 1, 1, 1);
+      } else {
+        ctx.fillStyle = `rgba(211,91,43,${alpha * 0.85})`;
+        ctx.fillRect(x, y, 1, 1);
+        if (particle.life % 3 === 0) {
+          ctx.fillStyle = `rgba(230,177,74,${alpha * 0.8})`;
+          ctx.fillRect(x + 1, y - 1, 1, 1);
+        }
+      }
+    }
+  }
+
+  function render() {
+    if (!ctx || !image) return;
+    const data = image.data;
+    for (let i = 0; i < grid.length; i++) {
+      const material = grid[i];
+      const p = i * 4;
+      let r;
+      let g;
+      let b;
+      if (material === EMPTY) {
+        r = 239; g = 231; b = 214;
+        const x = i % cols;
+        const y = Math.floor(i / cols);
+        if (x % 16 === 0 && y % 16 === 0) { r = 226; g = 217; b = 199; }
+      } else {
+        const color = COLORS[material];
+        const variation = ((i * 19 + Math.floor(i / cols) * 7) % 5) - 2;
+        r = Math.max(0, Math.min(255, color[0] + variation));
+        g = Math.max(0, Math.min(255, color[1] + variation));
+        b = Math.max(0, Math.min(255, color[2] + variation));
+      }
+      data[p] = r;
+      data[p + 1] = g;
+      data[p + 2] = b;
+      data[p + 3] = 255;
+    }
+    ctx.putImageData(image, 0, 0);
+    drawAmbient();
+    dirty = false;
+  }
+
+  function updateCount(force) {
+    const now = performance.now();
+    if (!force && now - lastCount < 450) return;
+    lastCount = now;
+    let count = 0;
+    for (let i = 0; i < grid.length; i++) if (grid[i]) count++;
+    ui.particleCount.textContent = `${count.toLocaleString()} particles`;
+  }
+
+  function updatePauseUI() {
+    const paused = userPaused || hiddenPaused;
+    ui.pause.textContent = paused ? 'Resume' : 'Pause';
+    ui.statusText.textContent = hiddenPaused ? 'hidden' : paused ? 'paused' : 'running';
+    ui.statusDot.style.background = paused ? '#a34f36' : '#6f8b62';
+    ui.statusDot.style.boxShadow = `0 0 0 2px var(--paper), 0 0 0 3px ${paused ? '#a34f36' : '#6f8b62'}`;
+  }
+
+  function togglePause() {
+    userPaused = !userPaused;
+    updatePauseUI();
+    dirty = true;
+  }
+
+  function stepOnce() {
+    userPaused = true;
+    stepSimulation();
+    render();
+    updatePauseUI();
+    updateCount(true);
+  }
+
+  function clearAll() {
+    grid.fill(0);
+    life.fill(0);
+    current = [];
+    next = [];
+    queued.fill(0);
+    ambient = [];
+    waves = [];
+    dirty = true;
+    render();
+    updateCount(true);
+  }
+
+  function resetScene() {
+    seedScene();
+    queueAll();
+    ambient = [];
+    waves = [];
+    seedAmbient();
+    dirty = true;
+    render();
+    updateCount(true);
+  }
+
+  function changeBrush(delta) {
+    brushSize = Math.max(1, Math.min(8, brushSize + delta));
+    ui.brush.value = String(brushSize);
+    ui.brushValue.textContent = `${brushSize} cells`;
+  }
+
+  function paintAt(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = Math.floor((clientX - rect.left) / rect.width * cols);
+    const y = Math.floor((clientY - rect.top) / rect.height * rows);
+    if (x < 0 || x >= cols || y < 0 || y >= rows) return;
+    ui.coords.textContent = `${x} / ${y}`;
+    const radius = brushSize;
+    for (let dy = -radius; dy <= radius; dy++) {
+      const ny = y + dy;
+      if (ny < 0 || ny >= rows) continue;
+      for (let dx = -radius; dx <= radius; dx++) {
+        const nx = x + dx;
+        if (nx < 0 || nx >= cols || dx * dx + dy * dy > radius * radius) continue;
+        const index = ny * cols + nx;
+        setMaterial(index, selected);
+        enqueue(index);
+        enqueueAround(index);
+      }
+    }
+    dirty = true;
+  }
+
+  function resizeCanvas() {
+    const width = wrap.clientWidth;
+    const height = wrap.clientHeight;
+    if (!width || !height) return;
+    const availableWidth = Math.max(CELL * 20, width - 18);
+    const availableHeight = Math.max(CELL * 20, height - 18);
+    const newCols = Math.max(40, Math.min(MAX_COLS, Math.floor(availableWidth / CELL)));
+    const newRows = Math.max(30, Math.min(MAX_ROWS, Math.floor(availableHeight / CELL)));
+    if (initialized && newCols === cols && newRows === rows) return;
+
+    const old = initialized ? { grid, life, cols, rows } : null;
+    cols = newCols;
+    rows = newRows;
+    canvas.width = cols;
+    canvas.height = rows;
+    canvas.style.width = `${cols * CELL}px`;
+    canvas.style.height = `${rows * CELL}px`;
+    ctx.imageSmoothingEnabled = false;
+    grid = new Uint8Array(cols * rows);
+    life = new Uint16Array(cols * rows);
+    queued = new Uint8Array(cols * rows);
+    current = [];
+    next = [];
+
+    if (old) {
+      const copyCols = Math.min(cols, old.cols);
+      const copyRows = Math.min(rows, old.rows);
+      for (let y = 0; y < copyRows; y++) {
+        for (let x = 0; x < copyCols; x++) {
+          const oldIndex = y * old.cols + x;
+          if (old.grid[oldIndex]) {
+            const index = y * cols + x;
+            grid[index] = old.grid[oldIndex];
+            life[index] = old.life[oldIndex];
+          }
+        }
+      }
+    } else {
+      seedScene();
+    }
+    queueAll();
+    image = ctx.createImageData(cols, rows);
+    initialized = true;
+    if (!old) seedAmbient();
+    dirty = true;
+    render();
+    updateCount(true);
+  }
+
+  document.getElementById('palette').addEventListener('click', event => {
+    const button = event.target.closest('[data-material]');
+    if (!button) return;
+    selected = Number(button.dataset.material);
+    document.querySelectorAll('[data-material]').forEach(item => item.classList.toggle('selected', item === button));
+    canvas.focus({ preventScroll: true });
+  });
+
+  ui.brush.addEventListener('input', () => {
+    brushSize = Number(ui.brush.value);
+    ui.brushValue.textContent = `${brushSize} cells`;
+  });
+  ui.gravity.addEventListener('input', () => {
+    gravityLevel = Number(ui.gravity.value);
+    ui.gravityValue.textContent = ['off', 'low', 'normal', 'strong'][gravityLevel];
+    queueAll();
+    dirty = true;
+  });
+  ui.pause.addEventListener('click', togglePause);
+  ui.step.addEventListener('click', stepOnce);
+  ui.clear.addEventListener('click', clearAll);
+
+  canvas.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    drawing = true;
+    if (canvas.setPointerCapture) {
+      try { canvas.setPointerCapture(event.pointerId); } catch (error) { /* Synthetic pointers may not be capturable. */ }
+    }
+    paintAt(event.clientX, event.clientY);
+    event.preventDefault();
+  });
+  canvas.addEventListener('pointermove', event => {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width && rect.height) {
+      const x = Math.floor((event.clientX - rect.left) / rect.width * cols);
+      const y = Math.floor((event.clientY - rect.top) / rect.height * rows);
+      ui.coords.textContent = `${x} / ${y}`;
+    }
+    if (drawing) paintAt(event.clientX, event.clientY);
+  });
+  const stopDrawing = event => {
+    drawing = false;
+    try {
+      if (canvas.hasPointerCapture && canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+    } catch (error) { /* Synthetic pointers may not have capture state. */ }
+  };
+  canvas.addEventListener('pointerup', stopDrawing);
+  canvas.addEventListener('pointercancel', stopDrawing);
+  canvas.addEventListener('contextmenu', event => event.preventDefault());
+
+  window.addEventListener('keydown', event => {
+    const tag = (event.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.code === 'Space') { event.preventDefault(); togglePause(); }
+    else if (event.code === 'KeyS') { event.preventDefault(); stepOnce(); }
+    else if (event.code === 'KeyC') { event.preventDefault(); clearAll(); }
+    else if (event.code === 'KeyR') { event.preventDefault(); resetScene(); }
+    else if (event.code === 'BracketLeft' || event.code === 'Minus') { event.preventDefault(); changeBrush(-1); }
+    else if (event.code === 'BracketRight' || event.code === 'Equal') { event.preventDefault(); changeBrush(1); }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    hiddenPaused = document.hidden;
+    updatePauseUI();
+    if (!document.hidden) dirty = true;
+  });
+  const motionChanged = event => {
+    reducedMotion = event.matches;
+    ambient = [];
+    waves = [];
+    dirty = true;
+  };
+  if (motionQuery.addEventListener) motionQuery.addEventListener('change', motionChanged);
+  else if (motionQuery.addListener) motionQuery.addListener(motionChanged);
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (document.hidden) return;
+    if (!userPaused && !hiddenPaused) stepSimulation();
+    if (!userPaused && !hiddenPaused && !reducedMotion && now - lastAmbient > 90) {
+      updateAmbient();
+      lastAmbient = now;
+      dirty = true;
+    }
+    if (dirty) render();
+    fpsFrames++;
+    if (!fpsLast) fpsLast = now;
+    if (now - fpsLast >= 1000) {
+      const measured = Math.round(fpsFrames * 1000 / (now - fpsLast));
+      ui.fps.textContent = `${measured} fps`;
+      fpsFrames = 0;
+      fpsLast = now;
+    }
+    updateCount(false);
+  }
+
+  if (window.ResizeObserver) new ResizeObserver(resizeCanvas).observe(wrap);
+  else window.addEventListener('resize', resizeCanvas);
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+  updatePauseUI();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
