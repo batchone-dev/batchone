@@ -378,7 +378,7 @@ models:
     detail: "Strata · UD-Q4_K_XL · 5/5 формально, слабо"
     results:
       fluid: "/showcase/builds/fluid/nemochonk.html"
-      lighthouse: "/showcase/builds/lighthouse/nemochonk.html"
+      lighthouse: "/showcase/builds/lighthouse/nemochonk.html?v=2"
       sand: "/showcase/builds/sand/nemochonk.html"
       orbit: "/showcase/builds/orbit/nemochonk.html"
       clock: "/showcase/builds/clock/nemochonk.html"
