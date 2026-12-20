@@ -3,7 +3,7 @@ title: "Qwen4 GSQ-RCO Q4_K_S on V100: tuning Strata for speed"
 date: 2026-12-20
 description: "Decode and prefill measurements for Qwen4-35B-A3B GSQ-RCO Q4_K_S on V100: lowering --kv-resident to 20480 is the main win, prefill scales to 16K."
 tags: ["qwen4", "gsq-rco", "v100", "strata", "local-llm"]
-draft: true
+draft: false
 ---
 
 The model is Qwen4-35B-A3B in GSQ-RCO Q4_K_S (ISTA-DASLab), 19.49 GiB, plus a 38.15 GiB BF16 ngram file. The engine is `strata.exe` perf5 for V100 (control — Strata 0.2.35); the config is `qwen4_gsq_q4ks_1m_vision_mtp.json`.

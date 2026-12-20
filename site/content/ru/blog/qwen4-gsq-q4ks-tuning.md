@@ -3,7 +3,7 @@ title: "Qwen4 GSQ-RCO Q4_K_S на V100: как выжать скорость и�
 date: 2026-12-20
 description: "Замеры декода и префилла Qwen4-35B-A3B GSQ-RCO Q4_K_S на V100: главный выигрыш даёт снижение --kv-resident до 20480, префилл растёт до 16K."
 tags: ["qwen4", "gsq-rco", "v100", "strata", "local-llm"]
-draft: true
+draft: false
 ---
 
 Модель — Qwen4-35B-A3B в GSQ-RCO Q4_K_S (ISTA-DASLab), 19.49 GiB, плюс ngram BF16 на 38.15 GiB. Движок — `strata.exe` perf5 под V100 (control — Strata 0.2.35), конфиг `qwen4_gsq_q4ks_1m_vision_mtp.json`.
