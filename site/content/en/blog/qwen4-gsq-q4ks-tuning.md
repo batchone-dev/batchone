@@ -20,7 +20,7 @@ Measured on an agent-style mix of prose and code (“write any code of about 200
 
 The main win is lowering `--kv-resident` from 262144 to 20480: it frees VRAM for 1550 more expert slots and adds 27.4 tok/s (+18.2%) to decode. Lowering `--vram-reserve-mib` from 512 to 256 gives +162 slots (+2.7%) but does not change speed — we keep 256 only as a small margin.
 
-For comparison, starting at 1M with `--kv-resident 262144` gave a mean decode of 122.1 tok/s over 301 requests (min 95.7, max 196.1). Moving to 20K resident is about +46% over that level. A separate 16K context + resident 16384 test showed 160.2 tok/s over 5 requests, but it cannot be compared directly with the 1M configurations.
+For comparison, our P1–P5 run before tuning (1M context, `--kv-resident 262144`, `--prefill 4096`) shows in the log: **peak prefill ~1478 tok/s** (typically around 1300–1480 tok/s on long prompts), **mean decode 121.6 tok/s**, min 95.7, max 196.1, about 310 requests. Averages over short prompts and replies are low here, so peaks and long segments are the useful comparison. Moving to 20K resident is about **+46%** over that 122 tok/s level. A separate 16K context + resident 16384 test showed 160.2 tok/s over 5 requests, but it cannot be compared directly with the 1M configurations.
 
 ## Prefill
 
