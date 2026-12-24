@@ -1,0 +1,1293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#071b16">
+<title>Clockwork Orrery</title>
+<link rel="icon" href="data:,">
+<script>
+window.__orreryErrors = [];
+window.addEventListener('error', function (event) {
+  window.__orreryErrors.push(event.message || 'JavaScript error');
+});
+window.addEventListener('unhandledrejection', function (event) {
+  window.__orreryErrors.push(String(event.reason || 'Unhandled rejection'));
+});
+</script>
+<style>
+  :root {
+    color-scheme: dark;
+    --ivory: #e9dfc5;
+    --muted: #a89e84;
+    --brass: #c3a163;
+    --line: rgba(211, 181, 119, .28);
+    --panel: rgba(5, 20, 16, .82);
+  }
+  * { box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+  body {
+    background: #071b16;
+    color: var(--ivory);
+    font-family: Georgia, 'Times New Roman', serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input { font: inherit; }
+  button { color: inherit; }
+  #app { position: relative; width: 100%; height: 100%; isolation: isolate; }
+  #stage {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+    outline: none;
+  }
+  #stage.dragging { cursor: grabbing; }
+  #stage:focus-visible { outline: 1px solid rgba(211, 181, 119, .7); outline-offset: -5px; }
+  .masthead {
+    position: absolute;
+    top: 34px;
+    left: 42px;
+    z-index: 2;
+    pointer-events: none;
+    text-shadow: 0 2px 18px rgba(0, 0, 0, .35);
+  }
+  .kicker, .eyebrow, .micro, .hint, .legend, .control-label, .speed-label {
+    font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace;
+  }
+  .kicker {
+    color: var(--brass);
+    font-size: 10px;
+    letter-spacing: .22em;
+    text-transform: uppercase;
+  }
+  h1 {
+    margin: 10px 0 7px;
+    font-size: clamp(28px, 3.2vw, 46px);
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: -.035em;
+  }
+  h1 em { color: var(--brass); font-weight: 400; }
+  .subtitle {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+    font-style: italic;
+    letter-spacing: .02em;
+  }
+  .timecard {
+    position: absolute;
+    top: 36px;
+    right: 42px;
+    z-index: 2;
+    min-width: 150px;
+    text-align: right;
+    pointer-events: none;
+  }
+  .eyebrow {
+    color: var(--brass);
+    font-size: 9px;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+  }
+  #sim-time {
+    margin-top: 7px;
+    color: var(--ivory);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 22px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .06em;
+  }
+  .wall {
+    margin-top: 5px;
+    color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 10px;
+    letter-spacing: .08em;
+  }
+  .controls {
+    position: absolute;
+    left: 42px;
+    bottom: 32px;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    max-width: calc(100% - 84px);
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: var(--panel);
+    box-shadow: 0 14px 45px rgba(0, 0, 0, .28), inset 0 1px rgba(255, 255, 255, .035);
+    backdrop-filter: blur(12px);
+  }
+  .control, .pause, .reset {
+    min-height: 36px;
+    padding: 0 12px;
+    border: 1px solid rgba(211, 181, 119, .25);
+    border-radius: 3px;
+    background: rgba(196, 161, 99, .055);
+    cursor: pointer;
+    transition: background .18s ease, border-color .18s ease, color .18s ease;
+  }
+  .control:hover, .pause:hover, .reset:hover, .control:focus-visible, .pause:focus-visible, .reset:focus-visible {
+    border-color: rgba(211, 181, 119, .7);
+    background: rgba(196, 161, 99, .14);
+    outline: none;
+  }
+  .control[aria-pressed="true"] { color: #f0dfb8; border-color: rgba(211, 181, 119, .58); }
+  .control-label {
+    font-size: 10px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+  }
+  #cutaway-state { margin-left: 8px; color: var(--brass); font-size: 10px; }
+  .speed {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 36px;
+    padding: 0 5px;
+  }
+  .speed-label { color: var(--muted); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; }
+  input[type="range"] {
+    width: 112px;
+    height: 20px;
+    margin: 0;
+    accent-color: var(--brass);
+    cursor: pointer;
+  }
+  input[type="range"]:focus-visible { outline: 1px solid var(--brass); outline-offset: 3px; }
+  #speed-value {
+    min-width: 34px;
+    color: var(--ivory);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  .pause, .reset {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 10px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  .hint {
+    position: absolute;
+    left: 50%;
+    bottom: 100px;
+    z-index: 2;
+    transform: translateX(-50%);
+    color: rgba(233, 223, 197, .58);
+    font-size: 9px;
+    letter-spacing: .12em;
+    text-align: center;
+    text-transform: uppercase;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .hint span { color: var(--brass); padding: 0 5px; }
+  .legend {
+    position: absolute;
+    right: 42px;
+    bottom: 34px;
+    z-index: 2;
+    color: rgba(233, 223, 197, .48);
+    font-size: 9px;
+    line-height: 1.7;
+    letter-spacing: .11em;
+    text-align: right;
+    text-transform: uppercase;
+    pointer-events: none;
+  }
+  .legend strong { color: var(--brass); font-weight: 400; }
+  #tooltip {
+    position: absolute;
+    z-index: 5;
+    max-width: 220px;
+    padding: 9px 11px;
+    border: 1px solid rgba(211, 181, 119, .55);
+    border-radius: 3px;
+    background: rgba(5, 20, 16, .94);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+    color: var(--ivory);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 11px;
+    line-height: 1.5;
+    letter-spacing: .04em;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(4px);
+    transition: opacity .12s ease, transform .12s ease;
+  }
+  #tooltip.visible { opacity: 1; transform: translateY(0); }
+  #tooltip strong { color: var(--brass); font-weight: 400; text-transform: uppercase; letter-spacing: .12em; }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  @media (max-width: 1050px) {
+    .hint { display: none; }
+    .legend { display: none; }
+  }
+  @media (max-width: 700px) {
+    .masthead { top: 20px; left: 20px; }
+    .kicker { font-size: 8px; letter-spacing: .16em; }
+    h1 { margin-top: 8px; font-size: 29px; }
+    .subtitle { font-size: 11px; }
+    .timecard { top: 21px; right: 20px; min-width: 112px; }
+    .eyebrow { font-size: 8px; }
+    #sim-time { font-size: 16px; }
+    .wall { font-size: 8px; }
+    .controls {
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      max-width: none;
+      flex-wrap: wrap;
+      gap: 7px;
+      padding: 9px;
+    }
+    .control, .pause, .reset { min-height: 32px; padding: 0 9px; }
+    .control-label, .pause, .reset, .speed-label { font-size: 9px; }
+    .speed { gap: 6px; padding: 0 2px; }
+    input[type="range"] { width: 82px; }
+    #speed-value { min-width: 29px; font-size: 10px; }
+  }
+  @media (max-width: 420px) {
+    .timecard { top: 19px; right: 14px; }
+    .masthead { left: 14px; }
+    .subtitle { display: none; }
+    .controls { gap: 5px; }
+    .control { padding: 0 7px; }
+    #cutaway-state { margin-left: 4px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: .01ms !important; }
+  }
+</style>
+</head>
+<body>
+<main id="app">
+  <canvas id="stage" tabindex="0" aria-label="Interactive tabletop mechanical orrery. Drag to rotate, scroll or pinch to zoom. Use arrow keys to rotate, plus and minus to zoom, C for cutaway, Space to pause, and R to reset." aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - C Space R">
+    A brass mechanical orrery with six planets, a moon, gears, an escapement and a pendulum.
+  </canvas>
+
+  <header class="masthead">
+    <div class="kicker">The Mechanical Collection · Object 06</div>
+    <h1>Clockwork <em>Orrery</em></h1>
+    <p class="subtitle">Six worlds, one heart.</p>
+  </header>
+
+  <div class="timecard" aria-label="Clock readouts">
+    <div class="eyebrow">Mechanism time</div>
+    <div id="sim-time">--:--:--</div>
+    <div class="wall" id="wall-time">LOCAL --:--:--</div>
+  </div>
+
+  <section class="controls" aria-label="Orrery controls">
+    <button class="control" id="cutaway" type="button" aria-pressed="true" aria-keyshortcuts="C">
+      <span class="control-label">Cutaway</span><span id="cutaway-state">On</span>
+    </button>
+    <label class="speed" for="speed">
+      <span class="speed-label">Speed</span>
+      <input id="speed" type="range" min="1" max="120" step="1" value="1" aria-label="Simulation speed from 1 times to 120 times">
+      <output id="speed-value" for="speed">1×</output>
+    </label>
+    <button class="pause" id="pause" type="button" aria-pressed="false" aria-keyshortcuts="Space">Pause</button>
+    <button class="reset" id="reset" type="button" aria-keyshortcuts="R">Reset to now</button>
+  </section>
+
+  <div class="hint">Drag to rotate <span>·</span> Scroll or pinch to zoom <span>·</span> Hover a world</div>
+  <div class="legend"><strong>Brass / graphite / ivory</strong><br>Hand-wound demonstration mechanism</div>
+  <div id="tooltip" role="status" aria-hidden="true"></div>
+  <div class="sr-only" id="announcer" aria-live="polite"></div>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  const TAU = Math.PI * 2;
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const cutawayButton = document.getElementById('cutaway');
+  const cutawayState = document.getElementById('cutaway-state');
+  const speedInput = document.getElementById('speed');
+  const speedValue = document.getElementById('speed-value');
+  const pauseButton = document.getElementById('pause');
+  const resetButton = document.getElementById('reset');
+  const simTimeLabel = document.getElementById('sim-time');
+  const wallTimeLabel = document.getElementById('wall-time');
+  const tooltip = document.getElementById('tooltip');
+  const announcer = document.getElementById('announcer');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  // The wall clock is the single source of truth. The display cycles are a
+  // legible time-lapse; the readout keeps the planets' actual periods.
+  const planets = [
+    { name: 'Mercury', period: '88 days', cycle: 18, radius: .27, height: .055, size: 5.0, phase: .35, color: '#a9a398', accent: '#d2c8b4' },
+    { name: 'Venus', period: '225 days', cycle: 27, radius: .39, height: .095, size: 6.8, phase: 1.70, color: '#d6b978', accent: '#f1dda7' },
+    { name: 'Earth', period: '365.25 days', cycle: 40, radius: .52, height: .135, size: 7.8, phase: 3.05, color: '#4b8b91', accent: '#8db69a' },
+    { name: 'Mars', period: '687 days', cycle: 61, radius: .65, height: .175, size: 6.2, phase: 4.25, color: '#b66c4e', accent: '#d99a70' },
+    { name: 'Jupiter', period: '11.86 years', cycle: 91, radius: .80, height: .215, size: 10.5, phase: 5.35, color: '#c5a17a', accent: '#ead0a1' },
+    { name: 'Saturn', period: '29.45 years', cycle: 137, radius: .96, height: .255, size: 8.7, phase: 2.40, color: '#c6aa72', accent: '#ead6a0' }
+  ];
+
+  const state = {
+    simTime: Date.now() / 1000,
+    speed: 1,
+    paused: reducedMotion.matches,
+    cutaway: true,
+    yaw: -.48,
+    elevation: .62,
+    zoom: 1,
+    width: 1,
+    height: 1,
+    dpr: 1,
+    cx: 0,
+    cy: 0,
+    scale: 1,
+    dragging: false,
+    dragId: null,
+    lastPointerX: 0,
+    lastPointerY: 0,
+    lastFrame: performance.now(),
+    lastUIUpdate: 0,
+    frameMs: 0,
+    hovered: -1,
+    planetScreens: [],
+    moonScreen: null
+  };
+
+  const background = document.createElement('canvas');
+  const pointers = new Map();
+  let pinch = null;
+  let rafId = 0;
+
+  function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
+  function announce(message) { announcer.textContent = message; }
+
+  function formatTime(seconds, prefix) {
+    const date = new Date(seconds * 1000);
+    const pad = value => String(value).padStart(2, '0');
+    return (prefix || '') + pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());
+  }
+
+  function updateLayout() {
+    const compact = state.width < 760 || state.height < 560;
+    state.cx = state.width * (compact ? .50 : .44);
+    state.cy = state.height * (compact ? .36 : .46);
+    state.scale = Math.min(
+      state.width * (compact ? .38 : .30),
+      state.height * (compact ? .23 : .31)
+    ) * state.zoom;
+  }
+
+  function resize() {
+    state.width = Math.max(1, window.innerWidth);
+    state.height = Math.max(1, window.innerHeight);
+    state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.round(state.width * state.dpr));
+    canvas.height = Math.max(1, Math.round(state.height * state.dpr));
+    canvas.style.width = state.width + 'px';
+    canvas.style.height = state.height + 'px';
+    background.width = canvas.width;
+    background.height = canvas.height;
+    buildBackground();
+    updateLayout();
+    draw(performance.now());
+  }
+
+  function buildBackground() {
+    const b = background.getContext('2d', { alpha: false });
+    const w = state.width;
+    const h = state.height;
+    b.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    const glow = b.createRadialGradient(w * .43, h * .35, 0, w * .43, h * .35, Math.max(w, h) * .82);
+    glow.addColorStop(0, '#16483a');
+    glow.addColorStop(.36, '#0d3026');
+    glow.addColorStop(.72, '#08221b');
+    glow.addColorStop(1, '#051510');
+    b.fillStyle = glow;
+    b.fillRect(0, 0, w, h);
+
+    // Deterministic fibers keep the velvet calm rather than sparkling.
+    let seed = 7319;
+    const random = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    b.lineWidth = .55;
+    for (let i = 0; i < 190; i += 1) {
+      const x = random() * w;
+      const y = random() * h;
+      const length = 8 + random() * 42;
+      b.strokeStyle = 'rgba(184, 204, 165, ' + (.012 + random() * .025) + ')';
+      b.beginPath();
+      b.moveTo(x, y);
+      b.lineTo(x + length, y + (random() - .5) * 3);
+      b.stroke();
+    }
+    const vignette = b.createRadialGradient(w * .5, h * .45, Math.min(w, h) * .18, w * .5, h * .45, Math.max(w, h) * .72);
+    vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vignette.addColorStop(.72, 'rgba(0, 0, 0, .08)');
+    vignette.addColorStop(1, 'rgba(0, 0, 0, .48)');
+    b.fillStyle = vignette;
+    b.fillRect(0, 0, w, h);
+  }
+
+  function project(x, y, z) {
+    const cosine = Math.cos(state.yaw);
+    const sine = Math.sin(state.yaw);
+    const rotatedX = x * cosine - z * sine;
+    const rotatedZ = x * sine + z * cosine;
+    return {
+      x: state.cx + rotatedX * state.scale,
+      y: state.cy + (rotatedZ * Math.sin(state.elevation) - y * Math.cos(state.elevation)) * state.scale,
+      depth: rotatedZ
+    };
+  }
+
+  function circlePath(radius, y, centerX, centerZ, segments) {
+    const cx = centerX || 0;
+    const cz = centerZ || 0;
+    const count = segments || 96;
+    ctx.beginPath();
+    for (let i = 0; i <= count; i += 1) {
+      const angle = (i / count) * TAU;
+      const point = project(cx + Math.cos(angle) * radius, y, cz + Math.sin(angle) * radius);
+      if (i === 0) ctx.moveTo(point.x, point.y);
+      else ctx.lineTo(point.x, point.y);
+    }
+    ctx.closePath();
+  }
+
+  function roundedRect(x, y, width, height, radius) {
+    const r = Math.min(radius, width / 2, height / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + width - r, y);
+    ctx.quadraticCurveTo(x + width, y, x + width, y + r);
+    ctx.lineTo(x + width, y + height - r);
+    ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+    ctx.lineTo(x + r, y + height);
+    ctx.quadraticCurveTo(x, y + height, x, y + height - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function drawBase() {
+    const baseY = -.30;
+    ctx.save();
+    const shadow = ctx.createRadialGradient(state.cx, state.cy + state.scale * .47, state.scale * .1, state.cx, state.cy + state.scale * .47, state.scale * 1.2);
+    shadow.addColorStop(0, 'rgba(0, 0, 0, .58)');
+    shadow.addColorStop(.55, 'rgba(0, 0, 0, .25)');
+    shadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = shadow;
+    ctx.beginPath();
+    ctx.ellipse(state.cx, state.cy + state.scale * .48, state.scale * 1.22, state.scale * .34, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+
+    circlePath(1.14, baseY, 0, 0, 128);
+    ctx.fillStyle = '#15221e';
+    ctx.fill();
+    ctx.strokeStyle = '#6f5632';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    circlePath(1.09, baseY + .008, 0, 0, 128);
+    ctx.strokeStyle = '#c09a58';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    circlePath(1.025, baseY + .015, 0, 0, 128);
+    const dial = ctx.createLinearGradient(state.cx - state.scale, state.cy, state.cx + state.scale, state.cy + state.scale * .3);
+    dial.addColorStop(0, '#e0d6b9');
+    dial.addColorStop(.5, '#c9bea0');
+    dial.addColorStop(1, '#a99d80');
+    ctx.fillStyle = dial;
+    ctx.fill();
+    ctx.strokeStyle = '#5e5039';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    circlePath(.735, baseY + .022, 0, 0, 112);
+    ctx.fillStyle = '#173a30';
+    ctx.fill();
+    ctx.strokeStyle = '#8c7445';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Engraved minute track on the ivory dial.
+    for (let i = 0; i < 60; i += 1) {
+      const angle = (i / 60) * TAU;
+      const inner = i % 5 === 0 ? .855 : .905;
+      const outer = .985;
+      const a = project(Math.cos(angle) * inner, baseY + .026, Math.sin(angle) * inner);
+      const b = project(Math.cos(angle) * outer, baseY + .026, Math.sin(angle) * outer);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = i % 5 === 0 ? 'rgba(77, 65, 43, .82)' : 'rgba(77, 65, 43, .45)';
+      ctx.lineWidth = i % 5 === 0 ? 1.5 : .7;
+      ctx.stroke();
+    }
+
+    const numerals = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = Math.max(8, state.scale * .041) + 'px Georgia, serif';
+    for (let i = 0; i < 12; i += 1) {
+      const angle = (i / 12) * TAU - Math.PI / 2;
+      const point = project(Math.cos(angle) * .785, baseY + .03, Math.sin(angle) * .785);
+      ctx.fillStyle = i % 3 === 0 ? '#4c402d' : 'rgba(76, 64, 45, .72)';
+      ctx.fillText(numerals[i], point.x, point.y);
+    }
+
+    // Four slotted screws make the plinth read as a manufactured object.
+    for (let i = 0; i < 4; i += 1) {
+      const angle = (i / 4) * TAU + Math.PI / 4;
+      const point = project(Math.cos(angle) * 1.075, baseY + .04, Math.sin(angle) * 1.075);
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, Math.max(2.5, state.scale * .014), 0, TAU);
+      ctx.fillStyle = '#b18d50';
+      ctx.fill();
+      ctx.strokeStyle = '#4d3c25';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(point.x - 3, point.y + 1);
+      ctx.lineTo(point.x + 3, point.y - 1);
+      ctx.stroke();
+    }
+
+    ctx.textAlign = 'center';
+    ctx.font = Math.max(8, state.scale * .032) + 'px ui-monospace, monospace';
+    ctx.fillStyle = 'rgba(233, 223, 197, .58)';
+    ctx.fillText('C L O C K W O R K   ·   O R R E R Y', state.cx, state.cy + state.scale * .64);
+  }
+
+  function movementPlate() {
+    const compact = state.width < 760 || state.height < 560;
+    if (compact) {
+      return { x: state.width * .08, y: state.height * .56, w: state.width * .84, h: Math.min(170, state.height * .19), compact: true };
+    }
+    return { x: state.width * .72, y: state.height * .47, w: Math.min(300, state.width * .24), h: Math.min(250, state.height * .34), compact: false };
+  }
+
+  function gearPath(radius, teeth) {
+    const step = TAU / teeth;
+    ctx.beginPath();
+    for (let i = 0; i < teeth; i += 1) {
+      const a = i * step;
+      const points = [
+        [radius * .86, a],
+        [radius, a + step * .14],
+        [radius, a + step * .38],
+        [radius * .86, a + step * .54],
+        [radius * .86, a + step * .88]
+      ];
+      for (let j = 0; j < points.length; j += 1) {
+        const x = Math.cos(points[j][1]) * points[j][0];
+        const y = Math.sin(points[j][1]) * points[j][0];
+        if (i === 0 && j === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+    }
+    ctx.closePath();
+  }
+
+  function drawGear(gear) {
+    const r = gear.r;
+    ctx.save();
+    ctx.translate(gear.x, gear.y);
+    ctx.rotate(gear.angle);
+    ctx.shadowColor = 'rgba(0, 0, 0, .45)';
+    ctx.shadowBlur = 5;
+    ctx.shadowOffsetY = 3;
+    gearPath(r, gear.teeth);
+    const metal = ctx.createRadialGradient(-r * .3, -r * .35, r * .08, 0, 0, r);
+    metal.addColorStop(0, '#e0bd78');
+    metal.addColorStop(.45, '#b28a49');
+    metal.addColorStop(.82, '#806039');
+    metal.addColorStop(1, '#4b3b26');
+    ctx.fillStyle = metal;
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = '#382d1e';
+    ctx.lineWidth = Math.max(.8, r * .025);
+    ctx.stroke();
+
+    for (let i = 0; i < 6; i += 1) {
+      const angle = (i / 6) * TAU;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(angle) * r * .25, Math.sin(angle) * r * .25);
+      ctx.lineTo(Math.cos(angle) * r * .72, Math.sin(angle) * r * .72);
+      ctx.strokeStyle = '#5b4529';
+      ctx.lineWidth = Math.max(2, r * .095);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(angle) * r * .28, Math.sin(angle) * r * .28);
+      ctx.lineTo(Math.cos(angle) * r * .70, Math.sin(angle) * r * .70);
+      ctx.strokeStyle = 'rgba(235, 199, 126, .55)';
+      ctx.lineWidth = Math.max(.7, r * .022);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, r * .25, 0, TAU);
+    ctx.fillStyle = '#26352d';
+    ctx.fill();
+    ctx.strokeStyle = '#d0aa62';
+    ctx.lineWidth = Math.max(1, r * .035);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, r * .09, 0, TAU);
+    ctx.fillStyle = '#d5b16c';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawMovement() {
+    const plate = movementPlate();
+    const reveal = state.cutaway ? 1 : .38;
+    const gs = Math.min(plate.w / 340, plate.h / 190);
+    ctx.save();
+    ctx.globalAlpha = reveal;
+
+    roundedRect(plate.x + 5, plate.y + 8, plate.w, plate.h, 7);
+    ctx.fillStyle = 'rgba(0, 0, 0, .38)';
+    ctx.fill();
+    roundedRect(plate.x, plate.y, plate.w, plate.h, 7);
+    const plateFill = ctx.createLinearGradient(plate.x, plate.y, plate.x + plate.w, plate.y + plate.h);
+    plateFill.addColorStop(0, 'rgba(30, 50, 42, .96)');
+    plateFill.addColorStop(1, 'rgba(8, 20, 16, .96)');
+    ctx.fillStyle = plateFill;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(196, 161, 99, .72)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    roundedRect(plate.x + 6, plate.y + 6, plate.w - 12, plate.h - 12, 4);
+    ctx.strokeStyle = 'rgba(211, 181, 119, .18)';
+    ctx.lineWidth = .7;
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = '9px ui-monospace, monospace';
+    ctx.fillStyle = '#c3a163';
+    ctx.fillText('EXPOSED MOVEMENT', plate.x + 15, plate.y + 21);
+    ctx.font = '8px ui-monospace, monospace';
+    ctx.fillStyle = 'rgba(233, 223, 197, .46)';
+    ctx.fillText('36 : 24 : 30 : 18 TEETH', plate.x + 15, plate.y + 35);
+    ctx.beginPath();
+    ctx.moveTo(plate.x + plate.w * .72, plate.y + 45);
+    ctx.lineTo(plate.x + plate.w * .72, plate.y + plate.h - 14);
+    ctx.strokeStyle = 'rgba(211, 181, 119, .16)';
+    ctx.lineWidth = .7;
+    ctx.stroke();
+
+    const a = { x: plate.x + plate.w * .18, y: plate.y + plate.h * .70 };
+    const ra = 46 * gs;
+    const rb = 31 * gs;
+    const rc = 40 * gs;
+    const rd = 24 * gs;
+    const b = { x: a.x + (ra + rb) * Math.cos(-.45), y: a.y + (ra + rb) * Math.sin(-.45) };
+    const c = { x: b.x + (rb + rc) * Math.cos(.55), y: b.y + (rb + rc) * Math.sin(.55) };
+    const d = { x: c.x + (rc + rd) * Math.cos(-.35), y: c.y + (rc + rd) * Math.sin(-.35) };
+    const specs = [
+      { x: a.x, y: a.y, r: ra, teeth: 36 },
+      { x: b.x, y: b.y, r: rb, teeth: 24 },
+      { x: c.x, y: c.y, r: rc, teeth: 30 },
+      { x: d.x, y: d.y, r: rd, teeth: 18 }
+    ];
+    const drive = (state.simTime * .16) % TAU;
+    const angles = [drive];
+    for (let i = 1; i < specs.length; i += 1) {
+      angles.push(-angles[i - 1] * specs[i - 1].teeth / specs[i].teeth);
+    }
+    specs.forEach((gear, index) => {
+      gear.angle = angles[index];
+      drawGear(gear);
+      ctx.font = '8px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(233, 223, 197, .56)';
+      ctx.fillText(gear.teeth + 'T', gear.x, Math.min(plate.y + plate.h - 10, gear.y + gear.r + 12));
+    });
+
+    const ex = plate.x + plate.w * .84;
+    const ey = plate.y + plate.h * .28;
+    const er = 22 * gs;
+    ctx.textAlign = 'center';
+    ctx.font = '7px ui-monospace, monospace';
+    ctx.fillStyle = 'rgba(233, 223, 197, .48)';
+    ctx.fillText('ESCAPEMENT', ex, plate.y + 45);
+    ctx.fillText('PENDULUM', ex, plate.y + plate.h - 10);
+    const pendulumPhase = ((state.simTime % 4) / 4) * TAU;
+    const pendulumAngle = Math.sin(pendulumPhase) * .32;
+    const pivot = { x: ex, y: ey - er * 1.85 };
+    const length = plate.h * .54;
+    const bob = {
+      x: pivot.x + Math.sin(pendulumAngle) * length * .48,
+      y: pivot.y + Math.cos(pendulumAngle) * length
+    };
+
+    // Pendulum, anchor and escape wheel share the very same simulation time.
+    ctx.beginPath();
+    ctx.moveTo(pivot.x, pivot.y);
+    ctx.lineTo(bob.x, bob.y);
+    ctx.strokeStyle = '#2b251b';
+    ctx.lineWidth = Math.max(3, 5 * gs);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(pivot.x - 1, pivot.y);
+    ctx.lineTo(bob.x - 1, bob.y);
+    ctx.strokeStyle = '#c29a55';
+    ctx.lineWidth = Math.max(1, 1.6 * gs);
+    ctx.stroke();
+    const bobRadius = Math.max(7, 12 * gs);
+    const bobGradient = ctx.createRadialGradient(bob.x - bobRadius * .35, bob.y - bobRadius * .4, 1, bob.x, bob.y, bobRadius);
+    bobGradient.addColorStop(0, '#e2c17b');
+    bobGradient.addColorStop(.5, '#a47b3e');
+    bobGradient.addColorStop(1, '#4c3823');
+    ctx.beginPath();
+    ctx.arc(bob.x, bob.y, bobRadius, 0, TAU);
+    ctx.fillStyle = bobGradient;
+    ctx.fill();
+    ctx.strokeStyle = '#d0aa62';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    drawGear({ x: ex, y: ey, r: er, teeth: 18, angle: (state.simTime * .65) % TAU });
+    const rock = Math.sin(((state.simTime % 2) / 2) * TAU) * .20;
+    ctx.save();
+    ctx.translate(ex, pivot.y);
+    ctx.rotate(rock);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-er * .82, er * .92);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(er * .82, er * .92);
+    ctx.strokeStyle = '#d0aa62';
+    ctx.lineWidth = Math.max(2, 3 * gs);
+    ctx.stroke();
+    ctx.fillStyle = '#e0bd78';
+    ctx.fillRect(-er * .98, er * .82, er * .32, er * .20);
+    ctx.fillRect(er * .66, er * .82, er * .32, er * .20);
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(pivot.x, pivot.y, Math.max(2, 3.5 * gs), 0, TAU);
+    ctx.fillStyle = '#e0bd78';
+    ctx.fill();
+    ctx.strokeStyle = '#4b3b26';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.textAlign = 'right';
+    ctx.font = '8px ui-monospace, monospace';
+    ctx.fillStyle = 'rgba(233, 223, 197, .48)';
+    ctx.fillText(state.cutaway ? 'CUTAWAY OPEN' : 'CUTAWAY CLOSED', plate.x + plate.w - 14, plate.y + 21);
+    ctx.restore();
+  }
+
+  function drawOrbitRings() {
+    planets.forEach((planet, index) => {
+      circlePath(planet.radius, planet.height, 0, 0, 112);
+      ctx.strokeStyle = 'rgba(0, 0, 0, .42)';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      circlePath(planet.radius, planet.height + .002, 0, 0, 112);
+      ctx.strokeStyle = index === planets.length - 1 ? 'rgba(211, 181, 119, .72)' : 'rgba(184, 145, 75, .52)';
+      ctx.lineWidth = index === planets.length - 1 ? 1.5 : 1.1;
+      ctx.stroke();
+      circlePath(planet.radius, planet.height + .004, 0, 0, 112);
+      ctx.strokeStyle = 'rgba(240, 218, 165, .16)';
+      ctx.lineWidth = .55;
+      ctx.stroke();
+
+      // Small engraved graduations on each orbit, not just decorative rings.
+      for (let i = 0; i < 12; i += 1) {
+        const angle = (i / 12) * TAU;
+        const inner = planet.radius - .012;
+        const outer = planet.radius + .012;
+        const p1 = project(Math.cos(angle) * inner, planet.height + .006, Math.sin(angle) * inner);
+        const p2 = project(Math.cos(angle) * outer, planet.height + .006, Math.sin(angle) * outer);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.strokeStyle = 'rgba(211, 181, 119, .32)';
+        ctx.lineWidth = .7;
+        ctx.stroke();
+      }
+    });
+  }
+
+  function drawSphere(position, radius, color, accent, kind) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(position.x + radius * .18, position.y + radius * .30, radius * 1.05, radius * .62, 0, 0, TAU);
+    ctx.fillStyle = 'rgba(0, 0, 0, .32)';
+    ctx.fill();
+    if (kind === 'saturn') {
+      ctx.save();
+      ctx.translate(position.x, position.y);
+      ctx.rotate(-.24);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, radius * 1.75, radius * .52, 0, 0, TAU);
+      ctx.strokeStyle = '#4c3b25';
+      ctx.lineWidth = Math.max(3, radius * .30);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(0, 0, radius * 1.75, radius * .52, 0, 0, TAU);
+      ctx.strokeStyle = '#d2b577';
+      ctx.lineWidth = Math.max(1.2, radius * .13);
+      ctx.stroke();
+      ctx.restore();
+    }
+    const gradient = ctx.createRadialGradient(position.x - radius * .36, position.y - radius * .42, radius * .08, position.x, position.y, radius * 1.12);
+    gradient.addColorStop(0, accent);
+    gradient.addColorStop(.42, color);
+    gradient.addColorStop(1, '#17201d');
+    ctx.beginPath();
+    ctx.arc(position.x, position.y, radius, 0, TAU);
+    ctx.fillStyle = gradient;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(239, 218, 165, .55)';
+    ctx.lineWidth = .8;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(position.x, position.y, radius * .96, 0, TAU);
+    ctx.clip();
+    if (kind === 'earth') {
+      ctx.fillStyle = 'rgba(104, 145, 105, .85)';
+      ctx.beginPath();
+      ctx.ellipse(position.x - radius * .25, position.y + radius * .10, radius * .42, radius * .25, -.45, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(239, 239, 213, .65)';
+      ctx.lineWidth = Math.max(1, radius * .13);
+      ctx.beginPath();
+      ctx.arc(position.x, position.y, radius * .72, .2, 2.25);
+      ctx.stroke();
+    } else if (kind === 'jupiter') {
+      ctx.strokeStyle = 'rgba(102, 71, 52, .52)';
+      ctx.lineWidth = Math.max(1, radius * .16);
+      for (let i = -2; i <= 2; i += 1) {
+        ctx.beginPath();
+        ctx.moveTo(position.x - radius, position.y + i * radius * .30);
+        ctx.lineTo(position.x + radius, position.y + i * radius * .30 + radius * .08);
+        ctx.stroke();
+      }
+    } else if (kind === 'mercury') {
+      ctx.fillStyle = 'rgba(60, 55, 48, .35)';
+      ctx.beginPath();
+      ctx.arc(position.x + radius * .28, position.y - radius * .18, radius * .18, 0, TAU);
+      ctx.fill();
+    } else if (kind === 'mars') {
+      ctx.fillStyle = 'rgba(70, 40, 30, .35)';
+      ctx.beginPath();
+      ctx.ellipse(position.x - radius * .2, position.y + radius * .2, radius * .35, radius * .18, .4, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.restore();
+  }
+
+  function drawArmAndPlanet(planet, index) {
+    const angle = planet.phase + ((state.simTime / planet.cycle) % 1) * TAU;
+    const x = Math.cos(angle) * planet.radius;
+    const z = Math.sin(angle) * planet.radius;
+    const position = project(x, planet.height, z);
+    const hub = project(0, Math.max(.02, planet.height - .025), 0);
+    const radius = clamp(planet.size * state.scale / 260, 3.4, 14);
+
+    ctx.beginPath();
+    ctx.moveTo(hub.x, hub.y);
+    ctx.lineTo(position.x, position.y);
+    ctx.strokeStyle = 'rgba(0, 0, 0, .48)';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(hub.x, hub.y);
+    ctx.lineTo(position.x, position.y);
+    ctx.strokeStyle = '#a77e42';
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(hub.x - .5, hub.y - .7);
+    ctx.lineTo(position.x - .5, position.y - .7);
+    ctx.strokeStyle = 'rgba(239, 205, 137, .68)';
+    ctx.lineWidth = .75;
+    ctx.stroke();
+
+    // A short counterweight opposite each planet reinforces the mechanical arm.
+    const counter = project(-x * .16, planet.height, -z * .16);
+    ctx.beginPath();
+    ctx.moveTo(hub.x, hub.y);
+    ctx.lineTo(counter.x, counter.y);
+    ctx.strokeStyle = '#8c6939';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(counter.x, counter.y, Math.max(2, radius * .32), 0, TAU);
+    ctx.fillStyle = '#b28a49';
+    ctx.fill();
+
+    const kind = planet.name.toLowerCase();
+    drawSphere(position, radius, planet.color, planet.accent, kind);
+
+    if (index === 2) {
+      const moonAngle = 1.1 + ((state.simTime / 3.6) % 1) * TAU;
+      const moonX = x + Math.cos(moonAngle) * .11;
+      const moonZ = z + Math.sin(moonAngle) * .11;
+      const moonY = planet.height + .035;
+      circlePath(.11, moonY, x, z, 40);
+      ctx.strokeStyle = 'rgba(233, 223, 197, .48)';
+      ctx.lineWidth = .8;
+      ctx.stroke();
+      const moonPosition = project(moonX, moonY, moonZ);
+      const moonRadius = clamp(radius * .55, 3, 6);
+      drawSphere(moonPosition, moonRadius, '#a9aaa1', '#e0ddc9', 'moon');
+      state.moonScreen = { x: moonPosition.x, y: moonPosition.y };
+      if (state.scale > 150) {
+        ctx.font = '7px ui-monospace, monospace';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = 'rgba(233, 223, 197, .68)';
+        ctx.fillText('MOON', moonPosition.x + 6, moonPosition.y - 6);
+      }
+    }
+
+    ctx.font = Math.max(8, Math.min(10, state.scale * .035)) + 'px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = state.hovered === index ? '#f0d49a' : 'rgba(233, 223, 197, .78)';
+    const labelX = clamp(position.x + radius + 7, 8, state.width - 78);
+    const labelY = clamp(position.y - radius - 7, 16, state.height - 12);
+    ctx.fillText(planet.name.toUpperCase(), labelX, labelY);
+
+    state.planetScreens.push({ name: planet.name, period: planet.period, x: position.x, y: position.y, r: radius, index });
+    return { position, depth: position.depth };
+  }
+
+  function drawSun() {
+    const position = project(0, .19, 0);
+    const radius = clamp(state.scale * .083, 17, 29);
+    const glow = ctx.createRadialGradient(position.x, position.y, radius * .2, position.x, position.y, radius * 2.6);
+    glow.addColorStop(0, 'rgba(246, 211, 133, .42)');
+    glow.addColorStop(.38, 'rgba(211, 161, 82, .16)');
+    glow.addColorStop(1, 'rgba(211, 161, 82, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(position.x, position.y, radius * 2.6, 0, TAU);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(position.x, position.y);
+    ctx.rotate((state.simTime * .025) % TAU);
+    for (let i = 0; i < 16; i += 1) {
+      const angle = (i / 16) * TAU;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(angle) * radius * 1.18, Math.sin(angle) * radius * 1.18);
+      ctx.lineTo(Math.cos(angle) * radius * (i % 2 ? 1.38 : 1.52), Math.sin(angle) * radius * (i % 2 ? 1.38 : 1.52));
+      ctx.strokeStyle = 'rgba(211, 181, 119, .58)';
+      ctx.lineWidth = i % 2 ? .7 : 1.1;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    const stemTop = project(0, .19, 0);
+    const stemBottom = project(0, -.26, 0);
+    ctx.beginPath();
+    ctx.moveTo(stemBottom.x, stemBottom.y);
+    ctx.lineTo(stemTop.x, stemTop.y);
+    ctx.strokeStyle = '#4b3925';
+    ctx.lineWidth = 7;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(stemBottom.x - 1, stemBottom.y);
+    ctx.lineTo(stemTop.x - 1, stemTop.y);
+    ctx.strokeStyle = '#c39b56';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const sunGradient = ctx.createRadialGradient(position.x - radius * .35, position.y - radius * .4, radius * .08, position.x, position.y, radius);
+    sunGradient.addColorStop(0, '#fff0bd');
+    sunGradient.addColorStop(.35, '#e5bd68');
+    sunGradient.addColorStop(.78, '#b77b32');
+    sunGradient.addColorStop(1, '#6c4525');
+    ctx.beginPath();
+    ctx.arc(position.x, position.y, radius, 0, TAU);
+    ctx.fillStyle = sunGradient;
+    ctx.fill();
+    ctx.strokeStyle = '#f0d18c';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(position.x, position.y, radius * .72, .15, 2.4);
+    ctx.strokeStyle = 'rgba(255, 239, 183, .42)';
+    ctx.lineWidth = .8;
+    ctx.stroke();
+  }
+
+  function updateHover(x, y) {
+    if (state.dragging) return;
+    let found = -1;
+    let best = Infinity;
+    state.planetScreens.forEach(planet => {
+      const distance = Math.hypot(x - planet.x, y - planet.y);
+      const hitRadius = Math.max(17, planet.r + 10);
+      if (distance < hitRadius && distance < best) {
+        best = distance;
+        found = planet.index;
+      }
+    });
+    state.hovered = found;
+    if (found < 0) {
+      tooltip.classList.remove('visible');
+      tooltip.setAttribute('aria-hidden', 'true');
+      return;
+    }
+    const planet = planets[found];
+    tooltip.replaceChildren();
+    const name = document.createElement('strong');
+    name.textContent = planet.name;
+    const period = document.createElement('span');
+    period.textContent = '  ·  ' + planet.period;
+    tooltip.append(name, period);
+    tooltip.style.left = clamp(x + 17, 8, state.width - 230) + 'px';
+    tooltip.style.top = clamp(y + 17, 8, state.height - 62) + 'px';
+    tooltip.classList.add('visible');
+    tooltip.setAttribute('aria-hidden', 'false');
+  }
+
+  function hideTooltip() {
+    state.hovered = -1;
+    tooltip.classList.remove('visible');
+    tooltip.setAttribute('aria-hidden', 'true');
+  }
+
+  function draw(now) {
+    const start = performance.now();
+    updateLayout();
+    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+    ctx.drawImage(background, 0, 0, state.width, state.height);
+    state.planetScreens = [];
+    state.moonScreen = null;
+
+    drawBase();
+    drawMovement();
+    drawOrbitRings();
+
+    const items = planets.map((planet, index) => {
+      const angle = planet.phase + ((state.simTime / planet.cycle) % 1) * TAU;
+      return { index, depth: Math.sin(angle + state.yaw) * planet.radius };
+    }).sort((a, b) => a.depth - b.depth);
+    items.forEach(item => drawArmAndPlanet(planets[item.index], item.index));
+    drawSun();
+
+    state.frameMs = performance.now() - start;
+    if (now - state.lastUIUpdate > 100) {
+      simTimeLabel.textContent = formatTime(state.simTime);
+      wallTimeLabel.textContent = formatTime(Date.now() / 1000, 'LOCAL ');
+      state.lastUIUpdate = now;
+    }
+  }
+
+  function tick(now) {
+    rafId = 0;
+    if (document.hidden) return;
+    const elapsed = Math.max(0, (now - state.lastFrame) / 1000);
+    state.lastFrame = now;
+    if (!state.paused) state.simTime += Math.min(elapsed, .25) * state.speed;
+    draw(now);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function startLoop() {
+    if (!rafId && !document.hidden) {
+      state.lastFrame = performance.now();
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function setPaused(paused, message) {
+    state.paused = paused;
+    state.lastFrame = performance.now();
+    pauseButton.textContent = paused ? 'Resume' : 'Pause';
+    pauseButton.setAttribute('aria-pressed', String(paused));
+    if (message) announce(message);
+    draw(performance.now());
+  }
+
+  function togglePause() {
+    setPaused(!state.paused, state.paused ? 'Mechanism resumed' : 'Mechanism paused');
+  }
+
+  function toggleCutaway() {
+    state.cutaway = !state.cutaway;
+    cutawayButton.setAttribute('aria-pressed', String(state.cutaway));
+    cutawayState.textContent = state.cutaway ? 'On' : 'Off';
+    announce(state.cutaway ? 'Cutaway open' : 'Cutaway closed');
+    draw(performance.now());
+  }
+
+  function resetToNow() {
+    state.simTime = Date.now() / 1000;
+    state.lastFrame = performance.now();
+    hideTooltip();
+    announce('Mechanism reset to the current local time');
+    draw(performance.now());
+  }
+
+  function zoomBy(factor) {
+    state.zoom = clamp(state.zoom * factor, .65, 1.8);
+    updateLayout();
+    draw(performance.now());
+  }
+
+  cutawayButton.addEventListener('click', toggleCutaway);
+  pauseButton.addEventListener('click', togglePause);
+  resetButton.addEventListener('click', resetToNow);
+  speedInput.addEventListener('input', () => {
+    state.speed = Number(speedInput.value);
+    speedValue.textContent = state.speed + '×';
+    announce('Speed ' + state.speed + ' times');
+  });
+
+  canvas.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    try { canvas.setPointerCapture(event.pointerId); } catch (error) { /* capture is best effort */ }
+    hideTooltip();
+    if (pointers.size === 2) {
+      const values = Array.from(pointers.values());
+      pinch = { distance: Math.hypot(values[0].x - values[1].x, values[0].y - values[1].y), zoom: state.zoom };
+      state.dragging = false;
+    } else if (pointers.size === 1) {
+      state.dragging = true;
+      state.dragId = event.pointerId;
+      state.lastPointerX = event.clientX;
+      state.lastPointerY = event.clientY;
+      canvas.classList.add('dragging');
+    }
+    event.preventDefault();
+  });
+
+  canvas.addEventListener('pointermove', event => {
+    if (pointers.has(event.pointerId)) pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.size >= 2 && pinch) {
+      const values = Array.from(pointers.values());
+      const distance = Math.hypot(values[0].x - values[1].x, values[0].y - values[1].y);
+      if (distance > 0 && pinch.distance > 0) state.zoom = clamp(pinch.zoom * distance / pinch.distance, .65, 1.8);
+      draw(performance.now());
+      event.preventDefault();
+      return;
+    }
+    if (state.dragging && event.pointerId === state.dragId) {
+      const dx = event.clientX - state.lastPointerX;
+      const dy = event.clientY - state.lastPointerY;
+      state.yaw += dx * .008;
+      state.elevation = clamp(state.elevation + dy * .006, .24, 1.12);
+      state.lastPointerX = event.clientX;
+      state.lastPointerY = event.clientY;
+      draw(performance.now());
+    } else {
+      updateHover(event.clientX, event.clientY);
+    }
+    event.preventDefault();
+  });
+
+  function releasePointer(event) {
+    pointers.delete(event.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (pointers.size === 1) {
+      const remaining = Array.from(pointers.entries())[0];
+      state.dragging = true;
+      state.dragId = remaining[0];
+      state.lastPointerX = remaining[1].x;
+      state.lastPointerY = remaining[1].y;
+    } else {
+      state.dragging = false;
+      state.dragId = null;
+      canvas.classList.remove('dragging');
+    }
+    if (event.pointerType !== 'mouse') updateHover(event.clientX, event.clientY);
+  }
+  canvas.addEventListener('pointerup', releasePointer);
+  canvas.addEventListener('pointercancel', releasePointer);
+  canvas.addEventListener('pointerleave', () => { if (!state.dragging) hideTooltip(); });
+  canvas.addEventListener('wheel', event => {
+    event.preventDefault();
+    zoomBy(Math.exp(-event.deltaY * .001));
+  }, { passive: false });
+
+  canvas.addEventListener('keydown', event => {
+    const key = event.key;
+    if (key === 'ArrowLeft') { state.yaw -= .12; event.preventDefault(); }
+    else if (key === 'ArrowRight') { state.yaw += .12; event.preventDefault(); }
+    else if (key === 'ArrowUp') { state.elevation = clamp(state.elevation - .08, .24, 1.12); event.preventDefault(); }
+    else if (key === 'ArrowDown') { state.elevation = clamp(state.elevation + .08, .24, 1.12); event.preventDefault(); }
+    else if (key === '+' || key === '=') { zoomBy(1.1); event.preventDefault(); }
+    else if (key === '-' || key === '_') { zoomBy(1 / 1.1); event.preventDefault(); }
+    else if (key === ' ' || key.toLowerCase() === 'p') { togglePause(); event.preventDefault(); }
+    else if (key.toLowerCase() === 'c') { toggleCutaway(); event.preventDefault(); }
+    else if (key.toLowerCase() === 'r') { resetToNow(); event.preventDefault(); }
+    else return;
+    draw(performance.now());
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = 0;
+      hideTooltip();
+    } else {
+      startLoop();
+    }
+  });
+  window.addEventListener('resize', resize);
+  const onReducedMotion = event => { if (event.matches) setPaused(true, 'Reduced motion: mechanism paused'); };
+  if (reducedMotion.addEventListener) reducedMotion.addEventListener('change', onReducedMotion);
+  else reducedMotion.addListener(onReducedMotion);
+
+  // A small read-only diagnostic surface makes browser verification explicit.
+  window.__orrery = {
+    snapshot: () => ({
+      simTime: state.simTime,
+      speed: state.speed,
+      paused: state.paused,
+      cutaway: state.cutaway,
+      yaw: state.yaw,
+      elevation: state.elevation,
+      zoom: state.zoom,
+      frameMs: state.frameMs,
+      planets: state.planetScreens.map(planet => ({ name: planet.name, x: planet.x, y: planet.y })),
+      moon: state.moonScreen,
+      errors: window.__orreryErrors.slice()
+    })
+  };
+
+  if (state.paused) {
+    pauseButton.textContent = 'Resume';
+    pauseButton.setAttribute('aria-pressed', 'true');
+  }
+  resize();
+  startLoop();
+})();
+</script>
+</body>
+</html>

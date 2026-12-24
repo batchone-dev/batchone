@@ -374,8 +374,8 @@ models:
       clock: "/showcase/builds/clock/deepseek-v4.1-flash-1214.html"
 
   - id: nemochonk
-    label: "NemoChonk Nano 95B A7B Preview"
-    detail: "Strata · UD-Q4_K_XL · 5/5 формально, слабо"
+    label: "NemoChonk Nano UD-Q4_K_XL"
+    detail: "UD-Q4_K_XL · 5/5 формально, слабо"
     results:
       fluid: "/showcase/builds/fluid/nemochonk.html"
       lighthouse: "/showcase/builds/lighthouse/nemochonk.html?v=2"
@@ -392,3 +392,13 @@ models:
       sand: "/showcase/builds/sand/glimmer.html"
       orbit: "/showcase/builds/orbit/glimmer.html"
       clock: "/showcase/builds/clock/glimmer.html"
+
+  - id: nemochonk-ultra
+    label: "NemoChonk Nano Ultra"
+    detail: "Strata · Ultra quant · P1–P5"
+    results:
+      fluid: "/showcase/builds/fluid/nemochonk-ultra.html"
+      lighthouse: "/showcase/builds/lighthouse/nemochonk-ultra.html?v=2"
+      sand: "/showcase/builds/sand/nemochonk-ultra.html"
+      orbit: "/showcase/builds/orbit/nemochonk-ultra.html"
+      clock: "/showcase/builds/clock/nemochonk-ultra.html"
