@@ -3,7 +3,7 @@ title: "NemoChonk, NemoChonk Ultra и Muse-Glimmer на V100: три прого�
 date: 2026-12-24
 description: "NemoChonk UD-Q4_K_XL, NemoChonk Nano Ultra и Muse-Glimmer 30B на локальном стеке: P1–P5, качество и вопросы к кванту/движку."
 tags: ["showcase", "nemochonk", "nemochonk-ultra", "glimmer", "v100", "local-llm"]
-draft: true
+draft: false
 ---
 
 Прогнали через Showcase P1–P5 три локальные конфигурации: NemoChonk-Nano-95B-A7B-Preview в UD-Q4_K_XL (MoE, 95B total / 7B active), NemoChonk Nano Ultra — ультра-квант Stratы на доработанном движке, и Muse-Glimmer-1.5-30B (dense, 30B).

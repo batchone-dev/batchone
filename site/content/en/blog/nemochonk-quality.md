@@ -3,7 +3,7 @@ title: "NemoChonk, NemoChonk Ultra and Muse-Glimmer on V100: three runs"
 date: 2026-12-24
 description: "NemoChonk UD-Q4_K_XL, NemoChonk Nano Ultra and Muse-Glimmer 30B on the local stack: P1–P5, quality, and questions about quant/engine."
 tags: ["showcase", "nemochonk", "nemochonk-ultra", "glimmer", "v100", "local-llm"]
-draft: true
+draft: false
 ---
 
 We ran three local configurations through Showcase P1–P5: NemoChonk-Nano-95B-A7B-Preview in UD-Q4_K_XL (MoE, 95B total / 7B active), NemoChonk Nano Ultra — Strata's ultra quant on a newer engine, and Muse-Glimmer-1.5-30B (dense, 30B).
