@@ -1,0 +1,823 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<title>Alchemy Sandbox</title>
+<style>
+  :root{
+    --paper:#f2e8d3;
+    --plate:#f7f0de;
+    --ink:#3a2f21;
+    --muted:#7c6c52;
+    --rule:#d5c5a3;
+    --rust:#b4552d;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:Georgia,'Iowan Old Style','Palatino Linotype','Book Antiqua','Times New Roman',serif;
+    font-size:15px;
+    line-height:1.45;
+  }
+  .frame{
+    max-width:1180px;margin:0 auto;padding:18px 20px 14px;
+    min-height:100%;display:flex;flex-direction:column;
+  }
+  header{
+    display:flex;justify-content:space-between;align-items:baseline;gap:16px;
+    border-bottom:3px double var(--ink);padding-bottom:10px;flex-wrap:wrap;
+  }
+  h1{margin:0;font-size:26px;letter-spacing:.14em;font-variant:small-caps;font-weight:600}
+  .sub{margin:2px 0 0;color:var(--muted);font-size:13px;letter-spacing:.06em}
+  .status{font-family:'Courier New',Courier,monospace;font-size:12px;color:var(--muted);white-space:nowrap}
+  main{display:grid;grid-template-columns:minmax(0,1fr) 296px;gap:18px;padding:14px 0;flex:1;min-height:0}
+  @media (max-width:900px){ main{grid-template-columns:1fr} }
+  .stage{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .plate{
+    border:2px solid var(--ink);background:var(--plate);
+    padding:8px;box-shadow:3px 3px 0 rgba(58,47,33,.15);
+    height:clamp(300px,58vh,640px);
+    display:flex;
+  }
+  @media (max-width:900px){ .plate{height:clamp(260px,46vh,480px)} }
+  canvas{flex:1;display:block;width:100%;height:100%;touch-action:none;cursor:crosshair;background:var(--plate)}
+  .caption{margin:0;font-size:12px;color:var(--muted);font-style:italic}
+  .transport{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  button{
+    font:inherit;font-size:13px;letter-spacing:.06em;
+    background:var(--plate);color:var(--ink);
+    border:1px solid var(--ink);border-radius:3px;
+    padding:6px 12px;cursor:pointer;
+    box-shadow:2px 2px 0 rgba(58,47,33,.18);
+  }
+  button:hover{background:#fbf5e6}
+  button:active{transform:translate(1px,1px);box-shadow:1px 1px 0 rgba(58,47,33,.18)}
+  button[aria-pressed="true"]{background:#ead9b4;box-shadow:1px 1px 0 rgba(58,47,33,.2)}
+  button:focus-visible,input:focus-visible{outline:2px solid var(--rust);outline-offset:2px}
+  .panel{display:flex;flex-direction:column;gap:14px;min-width:0}
+  .group{border:1px solid var(--rule);background:rgba(255,252,243,.6);padding:10px 12px}
+  .group h2{
+    margin:0 0 8px;font-size:12px;letter-spacing:.18em;font-variant:small-caps;
+    color:var(--muted);border-bottom:1px solid var(--rule);padding-bottom:4px;font-weight:600;
+  }
+  .palette{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .pmat{
+    display:flex;align-items:center;gap:7px;padding:5px 7px;font-size:13px;
+    background:var(--plate);border:1px solid var(--ink);
+    box-shadow:2px 2px 0 rgba(58,47,33,.15);cursor:pointer;font-family:inherit;color:var(--ink);
+    border-radius:2px;text-align:left;
+  }
+  .pmat[aria-pressed="true"]{background:#ead9b4;box-shadow:1px 1px 0 rgba(58,47,33,.2);transform:translate(1px,1px)}
+  .swatch{width:14px;height:14px;border:1px solid var(--ink);flex:none;display:inline-block}
+  .swatch-eraser{background:repeating-linear-gradient(45deg,#fffdf5 0 4px,#e4dbc4 4px 8px)}
+  .pname{flex:1}
+  .pkey{font-family:'Courier New',monospace;font-size:11px;color:var(--muted)}
+  .sliderrow{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}
+  .sliderrow input[type=range]{flex:1;accent-color:var(--rust);min-width:60px}
+  .sliderrow output{font-family:'Courier New',monospace;font-size:12px;color:var(--muted);min-width:40px;text-align:right}
+  .keys{font-family:'Courier New',monospace;font-size:11.5px;color:var(--muted);margin:6px 0 0}
+  dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:5px 10px;font-size:13px}
+  dt{font-weight:600;white-space:nowrap}
+  dd{margin:0}
+  .dot{display:inline-block;width:9px;height:9px;border:1px solid var(--ink);margin-right:6px;vertical-align:-1px}
+  .dot.sand{background:#c9973d}.dot.water{background:#4d7f8f}.dot.stone{background:#8b8577}
+  .dot.fire{background:#d95f2b}.dot.acid{background:#9fae3e}.dot.steam{background:#d8d2c2}
+  footer{border-top:1px solid var(--rule);padding-top:8px;font-size:11.5px;color:var(--muted);text-align:center;letter-spacing:.05em}
+  .motion-note{font-size:12px;color:var(--rust)}
+  @media (prefers-reduced-motion: reduce){
+    *{transition:none !important;animation:none !important}
+  }
+</style>
+</head>
+<body>
+<div class="frame">
+  <header>
+    <div class="titleblock">
+      <h1>Alchemy Sandbox</h1>
+      <p class="sub">a falling-sand laboratory &middot; field card no. 7</p>
+    </div>
+    <div class="status" id="status">warming the grid&hellip;</div>
+  </header>
+
+  <main>
+    <section class="stage" aria-label="Sandbox">
+      <div class="plate">
+        <canvas id="sandbox" aria-label="Falling-sand simulation. Choose a material, then draw with the pointer."></canvas>
+      </div>
+      <p class="caption">fig. 1 &mdash; the sandbox, live. pick a material from the palette and draw; the ledger on the right explains every reaction.</p>
+      <div class="transport">
+        <button id="btnPause" type="button" title="Pause or resume (Space)" aria-pressed="false">Pause</button>
+        <button id="btnStep" type="button" title="Advance one frame (S), works while paused">Step</button>
+        <button id="btnClear" type="button" title="Sweep the plate clean (C)">Clear</button>
+        <button id="btnSeed" type="button" title="Pour a fresh still-life scene">Still life</button>
+        <span class="motion-note" id="motionNote" hidden>reduced motion is on &mdash; the sandbox starts paused; press Play or Space to run it.</span>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="group">
+        <h2>Materials</h2>
+        <div class="palette" id="palette" role="group" aria-label="Material palette"></div>
+      </div>
+
+      <div class="group">
+        <h2>Brush &amp; gravity</h2>
+        <label class="sliderrow">size
+          <input type="range" id="brush" min="1" max="24" value="6" aria-label="Brush size">
+          <output id="brushOut" for="brush">6</output>
+        </label>
+        <label class="sliderrow">gravity
+          <input type="range" id="gravity" min="0" max="100" value="70" aria-label="Gravity strength">
+          <output id="gravOut" for="gravity">70%</output>
+        </label>
+        <p class="keys">[ &nbsp;] brush size &middot; 1&ndash;6 material &middot; E eraser</p>
+      </div>
+
+      <div class="group">
+        <h2>Interaction ledger</h2>
+        <dl>
+          <dt><i class="dot sand"></i>Sand</dt><dd>falls, piles at its rest angle, sinks through liquids.</dd>
+          <dt><i class="dot water"></i>Water</dt><dd>flows flat; quenches fire; flashes to steam near flame.</dd>
+          <dt><i class="dot stone"></i>Stone</dt><dd>an inert wall; acid eats it, slowly.</dd>
+          <dt><i class="dot fire"></i>Fire</dt><dd>rises and gutters out; boils water &amp; acid into steam.</dd>
+          <dt><i class="dot acid"></i>Acid</dt><dd>flows like water but weighs more; dissolves stone.</dd>
+          <dt><i class="dot steam"></i>Steam</dt><dd>rises, wanders; cools and condenses back to water.</dd>
+        </dl>
+      </div>
+
+      <div class="group">
+        <h2>Shortcuts</h2>
+        <p class="keys">Space pause &middot; S step &middot; C clear<br>[ ] brush size &middot; 1&ndash;6 pick &middot; E eraser</p>
+      </div>
+    </aside>
+  </main>
+
+  <footer>printed on recycled pixels &mdash; no external inks, type or libraries &middot; card no. 7</footer>
+</div>
+<noscript><p style="text-align:center">This laboratory card needs JavaScript to work its powders.</p></noscript>
+
+<script>
+(function(){
+'use strict';
+
+/* ================= materials ================= */
+const EMPTY=0, SAND=1, WATER=2, STONE=3, FIRE=4, ACID=5, STEAM=6;
+const MATS=[null,'Sand','Water','Stone','Fire','Acid','Steam'];
+const MAT_KEYS={1:'1',2:'2',3:'3',4:'4',5:'5',6:'6'};
+const MAT_ORDER=[SAND,WATER,STONE,FIRE,ACID,STEAM];
+const KEY_TO_MAT={'1':SAND,'2':WATER,'3':STONE,'4':FIRE,'5':ACID,'6':STEAM,'e':0,'E':0,'0':0};
+
+/* mineral palette, four flat shades per material (no gradients per particle) */
+function u32(r,g,b){ return (255<<24)|(b<<16)|(g<<8)|r; }
+const PAPER=[u32(243,233,210),u32(238,226,200),u32(246,238,218),u32(236,224,196)];
+const PAL={};
+PAL[SAND] =[u32(201,151,61),u32(189,140,51),u32(210,162,74),u32(178,129,41)];
+PAL[WATER]=[u32(77,127,143),u32(68,116,133),u32(87,137,154),u32(61,106,122)];
+PAL[STONE]=[u32(139,133,119),u32(129,123,109),u32(148,142,128),u32(118,112,98)];
+PAL[FIRE] =[u32(217,95,43),u32(224,127,51),u32(201,79,34),u32(232,154,69)];
+PAL[ACID] =[u32(159,174,62),u32(147,162,51),u32(173,188,74),u32(135,150,43)];
+PAL[STEAM]=[u32(216,210,194),u32(207,201,184),u32(222,216,202),u32(198,192,174)];
+const UI_COLOR={1:'#c9973d',2:'#4d7f8f',3:'#8b8577',4:'#d95f2b',5:'#9fae3e',6:'#d8d2c2'};
+
+/* ================= limits ================= */
+const MAX_CELLS=140000;        // hard ceiling on grid size
+const UPDATE_BUDGET=120000;    // cap on particle updates per frame
+const MAX_STEPS_PER_FRAME=2;   // fixed 60 Hz timestep, at most 2 catch-up steps
+const DRIP_EVERY=420;          // frames between idle water drips (~7 s)
+
+/* ================= dom ================= */
+const canvas=document.getElementById('sandbox');
+const ctx=canvas.getContext('2d');
+const statusEl=document.getElementById('status');
+const btnPause=document.getElementById('btnPause');
+const btnStep=document.getElementById('btnStep');
+const btnClear=document.getElementById('btnClear');
+const btnSeed=document.getElementById('btnSeed');
+const brushInput=document.getElementById('brush');
+const brushOut=document.getElementById('brushOut');
+const gravityInput=document.getElementById('gravity');
+const gravOut=document.getElementById('gravOut');
+const paletteEl=document.getElementById('palette');
+const motionNote=document.getElementById('motionNote');
+
+/* ================= state ================= */
+let cols=0,rows=0,N=0;
+let type=new Uint8Array(0), life=new Uint8Array(0), noise=new Uint8Array(0), moved=new Uint8Array(0);
+let devCell=2;                       // device pixels per cell (2 CSS px = crisp)
+let dpr=1;
+const off=document.createElement('canvas');
+const offCtx=off.getContext('2d');
+let offImg=null, buf32=null;
+
+let frame=0, particleCount=0;
+let brushVal=6, gravityVal=0.7, selected=SAND;
+let userPaused=false, reducedMotion=false;
+let rafId=0, last=0, acc=0, fpsEMA=60, lastStatus=0, dripTimer=0;
+
+const idx=(x,y)=>y*cols+x;
+const isLiquid=m=>m===WATER||m===ACID;
+
+/* ================= grid ================= */
+function setCell(i,m){
+  type[i]=m;
+  if(m===FIRE) life[i]=40+((Math.random()*90)|0);
+  else if(m===STEAM) life[i]=70+((Math.random()*110)|0);
+  else life[i]=0;
+}
+function clearGrid(){ type.fill(0); life.fill(0); }
+
+function buildGrid(nc,nr,preserve){
+  const nt=new Uint8Array(nc*nr), nl=new Uint8Array(nc*nr), nn=new Uint8Array(nc*nr);
+  if(preserve && type.length){
+    const w=Math.min(cols,nc), h=Math.min(rows,nr);
+    const yOld=rows-h, yNew=nr-h;          // keep the scene anchored to the ground
+    for(let y=0;y<h;y++){
+      const s=(y+yOld)*cols, d=(y+yNew)*nc;
+      for(let x=0;x<w;x++){ nt[d+x]=type[s+x]; nl[d+x]=life[s+x]; }
+    }
+  }
+  for(let i=0;i<nc*nr;i++) nn[i]=(Math.random()*256)|0;
+  cols=nc; rows=nr; N=nc*nr;
+  type=nt; life=nl; noise=nn; moved=new Uint8Array(N);
+  off.width=cols; off.height=rows;
+  offImg=offCtx.createImageData(cols,rows);
+  buf32=new Uint32Array(offImg.data.buffer);
+}
+
+function fitCanvas(){
+  const r=canvas.getBoundingClientRect();
+  const d=Math.min(2,window.devicePixelRatio||1);
+  const w=Math.max(120,Math.round(r.width*d)), h=Math.max(120,Math.round(r.height*d));
+  if(cols>0 && w===canvas.width && h===canvas.height){ dpr=d; return; }
+  dpr=d;
+  canvas.width=w; canvas.height=h;
+  devCell=Math.max(2,Math.round(2*dpr));
+  let nc=Math.max(24,Math.floor(w/devCell)), nr=Math.max(24,Math.floor(h/devCell));
+  while(nc*nr>MAX_CELLS && nc>24 && nr>24){ devCell++; nc=Math.floor(w/devCell); nr=Math.floor(h/devCell); }
+  buildGrid(nc,nr,true);
+}
+
+/* ================= seed scene (a small still life) ================= */
+function seed(){
+  clearGrid();
+  const w=cols,h=rows;
+  const put=(x,y,m)=>{ if(x>=0&&x<w&&y>=0&&y<h) setCell(idx(x,y),m); };
+
+  // stone basin holding water (left)
+  const bx=Math.floor(w*0.10), bw=Math.max(18,Math.floor(w*0.30)), by=Math.floor(h*0.58);
+  for(let x=bx;x<bx+bw;x++) put(x,h-1,STONE);
+  for(let y=by;y<h;y++){ put(bx,y,STONE); put(bx+bw-1,y,STONE); }
+  for(let y=by+3;y<h-1;y++) for(let x=bx+1;x<bx+bw-1;x++) put(x,y,WATER);
+
+  // sand dune (right)
+  const sx=Math.floor(w*0.60), sw=Math.max(12,Math.floor(w*0.28));
+  for(let x=sx;x<sx+sw;x++){
+    const t=(x-sx)/sw;
+    const depth=Math.floor(4+14*Math.sin(Math.PI*t));
+    for(let y=h-1-depth;y<h-1;y++) put(x,y,SAND);
+  }
+
+  // stone shelf with acid drops above it (middle)
+  const shx=Math.floor(w*0.44), shw=Math.max(12,Math.floor(w*0.16)), shy=Math.floor(h*0.50);
+  for(let x=shx;x<shx+shw;x++) put(x,shy,STONE);
+  const dropX=shx+Math.floor(shw*0.55);
+  for(let k=0;k<4;k++) put(dropX+k*3, shy-6-(k%2)*3, ACID);
+
+  // stone candle with a long-burning flame on the shelf's left shoulder
+  const cx=shx+2;
+  for(let y=shy-6;y<shy;y++) put(cx,y,STONE);
+  for(let k=0;k<5;k++){
+    const yy=shy-7-k;
+    if(yy>=0){ const j=idx(cx,yy); setCell(j,FIRE); life[j]=200+((Math.random()*80)|0); }
+  }
+}
+
+/* ================= simulation ================= */
+function swapCells(a,b){
+  const t=type[a]; type[a]=type[b]; type[b]=t;
+  const l=life[a]; life[a]=life[b]; life[b]=l;
+  moved[a]=1; moved[b]=1;
+}
+
+function updSand(i,x,y,g){
+  if(y+1<rows){
+    const b=i+cols, bt=type[b];
+    if(bt===EMPTY){ type[b]=SAND; type[i]=EMPTY; moved[b]=1; return; }
+    if(isLiquid(bt)){ swapCells(i,b); return; }
+  }
+  if(Math.random()>=0.4+0.6*g) return;           // gravity gates the slide
+  const dir=Math.random()<0.5?1:-1;
+  if(y+1>=rows) return;
+  for(let k=0;k<2;k++){
+    const nx=x+(k===0?dir:-dir);
+    if(nx<0||nx>=cols) continue;
+    const j=(y+1)*cols+nx, jt=type[j];
+    if(jt===EMPTY){ type[j]=SAND; type[i]=EMPTY; moved[j]=1; return; }
+    if(isLiquid(jt)){ swapCells(i,j); return; }
+  }
+}
+
+function quenchAround(i,x,y,boilChance){
+  // water-side view: fire touching water is quenched (and may boil)
+  let j;
+  if(y>0){ j=i-cols; if(type[j]===FIRE && Math.random()<boilChance){ type[j]=EMPTY; life[j]=0; } }
+  if(y+1<rows){ j=i+cols; if(type[j]===FIRE && Math.random()<boilChance){ type[j]=EMPTY; life[j]=0; } }
+  if(x>0){ j=i-1; if(type[j]===FIRE && Math.random()<boilChance){ type[j]=EMPTY; life[j]=0; } }
+  if(x+1<cols){ j=i+1; if(type[j]===FIRE && Math.random()<boilChance){ type[j]=EMPTY; life[j]=0; } }
+}
+
+function updWater(i,x,y,g){
+  quenchAround(i,x,y,0.2);
+  if(y+1<rows){
+    const b=i+cols, bt=type[b];
+    if(bt===EMPTY){ type[b]=WATER; type[i]=EMPTY; moved[b]=1; return; }
+    if(bt===ACID){ swapCells(i,b); return; }     // acid is heavier, sinks
+  }
+  if(Math.random()>=g) return;
+  if(y+1<rows){
+    const dir=Math.random()<0.5?1:-1;
+    for(let k=0;k<2;k++){
+      const nx=x+(k===0?dir:-dir);
+      if(nx<0||nx>=cols) continue;
+      const j=(y+1)*cols+nx, jt=type[j];
+      if(jt===EMPTY){ type[j]=WATER; type[i]=EMPTY; moved[j]=1; return; }
+      if(jt===ACID){ swapCells(i,j); return; }
+    }
+  }
+  if(Math.random()<g){
+    const d=Math.random()<0.5?1:-1, nx=x+d;
+    if(nx>=0&&nx<cols&&type[i+d]===EMPTY){ type[i+d]=WATER; type[i]=EMPTY; moved[i+d]=1; }
+  }
+}
+
+function updAcid(i,x,y,g){
+  // acid dissolves stone slowly
+  let j;
+  if(y>0){ j=i-cols; if(type[j]===STONE&&Math.random()<0.05){ type[j]=EMPTY; life[j]=0; } }
+  if(y+1<rows){ j=i+cols; if(type[j]===STONE&&Math.random()<0.05){ type[j]=EMPTY; life[j]=0; } }
+  if(x>0){ j=i-1; if(type[j]===STONE&&Math.random()<0.05){ type[j]=EMPTY; life[j]=0; } }
+  if(x+1<cols){ j=i+1; if(type[j]===STONE&&Math.random()<0.05){ type[j]=EMPTY; life[j]=0; } }
+  // fire boils acid too
+  quenchAround(i,x,y,0.35);
+  if(y+1<rows){
+    const b=i+cols, bt=type[b];
+    if(bt===EMPTY){ type[b]=ACID; type[i]=EMPTY; moved[b]=1; return; }
+    if(bt===WATER){ swapCells(i,b); return; }
+  }
+  if(Math.random()>=g) return;
+  if(y+1<rows){
+    const dir=Math.random()<0.5?1:-1;
+    for(let k=0;k<2;k++){
+      const nx=x+(k===0?dir:-dir);
+      if(nx<0||nx>=cols) continue;
+      const j=(y+1)*cols+nx, jt=type[j];
+      if(jt===EMPTY){ type[j]=ACID; type[i]=EMPTY; moved[j]=1; return; }
+      if(jt===WATER){ swapCells(i,j); return; }
+    }
+  }
+  if(Math.random()<g){
+    const d=Math.random()<0.5?1:-1, nx=x+d;
+    if(nx>=0&&nx<cols&&type[i+d]===EMPTY){ type[i+d]=ACID; type[i]=EMPTY; moved[i+d]=1; }
+  }
+}
+
+function updFire(i,x,y){
+  // fire-side view: boiling water/acid, or being quenched
+  let j, died=false;
+  const touch=(jj)=>{
+    const t=type[jj];
+    if(t===WATER||t===ACID){
+      const r=Math.random();
+      if(r<0.35) setCell(jj,STEAM);              // boil
+      else if(r<0.75) died=true;                 // quenched
+    }
+  };
+  if(y>0) touch(i-cols);
+  if(y+1<rows) touch(i+cols);
+  if(x>0) touch(i-1);
+  if(x+1<cols) touch(i+1);
+  if(died){ type[i]=EMPTY; life[i]=0; return; }
+
+  const l=life[i]-1;
+  if(l<=0){
+    if(Math.random()<0.3){ setCell(i,STEAM); }   // a wisp of smoke on the way out
+    else { type[i]=EMPTY; life[i]=0; }
+    return;
+  }
+  life[i]=l;
+  if(y>0 && Math.random()<0.6){
+    const a=i-cols;
+    if(type[a]===EMPTY){ type[a]=FIRE; type[i]=EMPTY; life[a]=l; moved[a]=1; return; }
+  }
+  if(Math.random()<0.12){
+    const d=Math.random()<0.5?1:-1, nx=x+d;
+    if(nx>=0&&nx<cols&&type[i+d]===EMPTY){ type[i+d]=FIRE; type[i]=EMPTY; life[i+d]=l; moved[i+d]=1; }
+  }
+}
+
+function updSteam(i,x,y){
+  let l=life[i]-1;
+  if(l<=0 || (y===0 && Math.random()<0.6)){ setCell(i,WATER); return; }  // condense
+  life[i]=l;
+  if(Math.random()<0.75){
+    if(y>0){
+      const a=i-cols, at=type[a];
+      if(at===EMPTY){ type[a]=STEAM; type[i]=EMPTY; life[a]=l; moved[a]=1; return; }
+      if(at===WATER && Math.random()<0.15){ swapCells(i,a); return; }    // bubble through water
+    }
+    if(y-1>=0){
+      const dir=Math.random()<0.5?1:-1;
+      for(let k=0;k<2;k++){
+        const nx=x+(k===0?dir:-dir);
+        if(nx<0||nx>=cols) continue;
+        const j=(y-1)*cols+nx;
+        if(type[j]===EMPTY){ type[j]=STEAM; type[i]=EMPTY; life[j]=l; moved[j]=1; return; }
+      }
+    }
+  }
+  if(Math.random()<0.35){
+    const d=Math.random()<0.5?1:-1, nx=x+d;
+    if(nx>=0&&nx<cols&&type[i+d]===EMPTY){ type[i+d]=STEAM; type[i]=EMPTY; life[i+d]=l; moved[i+d]=1; }
+  }
+}
+
+function step(){
+  frame++;
+  moved.fill(0);
+  const g=gravityVal;
+  let budget=UPDATE_BUDGET;
+  const ltr=(frame&1)===1;
+  for(let y=rows-1;y>=0;y--){
+    const row=y*cols;
+    if(ltr){
+      for(let x=0;x<cols;x++){
+        if(--budget<0) return;
+        const i=row+x;
+        if(moved[i]) continue;
+        const t=type[i];
+        if(t===EMPTY||t===STONE) continue;
+        moved[i]=1;
+        if(t===SAND) updSand(i,x,y,g);
+        else if(t===WATER) updWater(i,x,y,g);
+        else if(t===ACID) updAcid(i,x,y,g);
+        else if(t===FIRE) updFire(i,x,y);
+        else if(t===STEAM) updSteam(i,x,y);
+      }
+    } else {
+      for(let x=cols-1;x>=0;x--){
+        if(--budget<0) return;
+        const i=row+x;
+        if(moved[i]) continue;
+        const t=type[i];
+        if(t===EMPTY||t===STONE) continue;
+        moved[i]=1;
+        if(t===SAND) updSand(i,x,y,g);
+        else if(t===WATER) updWater(i,x,y,g);
+        else if(t===ACID) updAcid(i,x,y,g);
+        else if(t===FIRE) updFire(i,x,y);
+        else if(t===STEAM) updSteam(i,x,y);
+      }
+    }
+  }
+}
+
+/* ================= ambient life (smoke, waves, sparks) ================= */
+const wisps=[], sparks=[];
+function spawnDroplet(){
+  const x=2+((Math.random()*(cols-4))|0);
+  for(let k=0;k<4;k++){
+    const j=idx(x,1+((Math.random()*4)|0));
+    if(type[j]===EMPTY) setCell(j,WATER);
+  }
+}
+function ambientTick(){
+  if(reducedMotion) return;
+  const W=canvas.width, H=canvas.height;
+  if(wisps.length<20 && Math.random()<0.06){
+    wisps.push({x:Math.random()*W, y:H+3, vy:(0.2+Math.random()*0.45)*devCell*0.5,
+                ph:Math.random()*6.283, life:0, max:260+((Math.random()*240)|0)});
+  }
+  for(let k=wisps.length-1;k>=0;k--){
+    const s=wisps[k]; s.life++; s.y-=s.vy; s.ph+=0.035;
+    if(s.life>s.max||s.y<-4) wisps.splice(k,1);
+  }
+  if(sparks.length<36 && Math.random()<0.14){
+    const max=22+((Math.random()*30)|0);
+    sparks.push({x:Math.random()*W, y:H*(0.15+Math.random()*0.75),
+                 vx:(Math.random()-0.5)*0.3, vy:-(0.1+Math.random()*0.3), life:max, max:max});
+  }
+  for(let k=sparks.length-1;k>=0;k--){
+    const s=sparks[k]; s.life--; s.x+=s.vx; s.y+=s.vy;
+    if(s.life<=0) sparks.splice(k,1);
+  }
+  if(++dripTimer>=DRIP_EVERY){
+    dripTimer=0;
+    if(particleCount<cols*rows*0.25) spawnDroplet();
+  }
+}
+function drawAmbient(){
+  ctx.save();
+  // two faint printed wave lines along the bottom of the plate
+  ctx.globalAlpha=0.07;
+  ctx.strokeStyle='#6b5b40';
+  ctx.lineWidth=Math.max(1,devCell*0.5);
+  const t=frame*0.02;
+  for(let wv=0;wv<2;wv++){
+    const baseY=canvas.height-(10+wv*8)*devCell*0.6;
+    ctx.beginPath();
+    for(let px=0;px<=canvas.width;px+=6){
+      const yy=baseY+Math.sin(px*0.02+t+wv*2)*devCell*1.5;
+      if(px===0) ctx.moveTo(px,yy); else ctx.lineTo(px,yy);
+    }
+    ctx.stroke();
+  }
+  // rising smoke wisps
+  ctx.fillStyle='#8a7a5f';
+  for(let k=0;k<wisps.length;k++){
+    const s=wisps[k];
+    const fade=s.life/s.max;
+    ctx.globalAlpha=Math.max(0.02,0.09*fade*(0.6+0.4*Math.sin(s.life*0.05)));
+    const wx=s.x+Math.sin(s.ph)*devCell*3;
+    ctx.fillRect(wx,s.y,devCell,devCell);
+    ctx.fillRect(wx+devCell*0.8,s.y-devCell*0.6,devCell*0.7,devCell*0.7);
+  }
+  // sparks
+  ctx.fillStyle='#c96f2f';
+  for(let k=0;k<sparks.length;k++){
+    const s=sparks[k];
+    ctx.globalAlpha=0.2+0.35*Math.abs(Math.sin(s.life*0.7))*(s.life/s.max);
+    ctx.fillRect(s.x,s.y,devCell*0.8,devCell*0.8);
+  }
+  ctx.restore();
+}
+
+/* ================= render ================= */
+function render(){
+  let pc=0;
+  for(let i=0;i<N;i++){
+    const t=type[i];
+    if(t===EMPTY){ buf32[i]=PAPER[noise[i]&3]; }
+    else{
+      pc++;
+      let s=noise[i]&3;
+      if(t===FIRE) s=(s+(life[i]&1))&3;          // flicker between two embers
+      buf32[i]=PAL[t][s];
+    }
+  }
+  particleCount=pc;
+  offCtx.putImageData(offImg,0,0);
+  ctx.imageSmoothingEnabled=false;
+  ctx.fillStyle='#f3e9d2';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(off,0,0,cols*devCell,rows*devCell);
+  drawAmbient();
+}
+
+/* ================= main loop ================= */
+function tick(ts){
+  rafId=requestAnimationFrame(tick);
+  if(!last) last=ts;
+  let dt=ts-last; last=ts;
+  if(dt>120) dt=120;
+  if(dt>0) fpsEMA+=((1000/dt)-fpsEMA)*0.06;
+  if(!userPaused){
+    acc+=dt;
+    const stepMs=1000/60;
+    let n=0;
+    while(acc>=stepMs && n<MAX_STEPS_PER_FRAME){ step(); acc-=stepMs; n++; }
+    if(acc>stepMs*3) acc=stepMs*3;
+  } else {
+    acc=0;
+  }
+  ambientTick();
+  render();
+  if(ts-lastStatus>400){
+    lastStatus=ts;
+    statusEl.textContent=cols+'\u00d7'+rows+' cells \u00b7 '+particleCount+' particles \u00b7 '+
+      Math.round(fpsEMA)+' fps \u00b7 grain '+(devCell/dpr)+'px';
+  }
+}
+
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden){
+    if(rafId){ cancelAnimationFrame(rafId); rafId=0; }
+  } else if(!rafId){
+    last=0; acc=0; dripTimer=0;
+    rafId=requestAnimationFrame(tick);
+  }
+});
+
+/* ================= reduced motion ================= */
+const mq=window.matchMedia('(prefers-reduced-motion: reduce)');
+function applyMotionPref(initial){
+  reducedMotion=mq.matches;
+  motionNote.hidden=!reducedMotion;
+  if(reducedMotion && (initial||!userPaused)){
+    userPaused=true;
+    updatePauseUI();
+  }
+}
+if(mq.addEventListener) mq.addEventListener('change',function(){ applyMotionPref(false); });
+else if(mq.addListener) mq.addListener(function(){ applyMotionPref(false); });
+
+/* ================= ui ================= */
+function updatePauseUI(){
+  btnPause.textContent=userPaused?'Play':'Pause';
+  btnPause.setAttribute('aria-pressed',userPaused?'true':'false');
+}
+function togglePause(){
+  userPaused=!userPaused;
+  updatePauseUI();
+  if(!userPaused){ last=0; acc=0; }
+}
+function setBrush(v){
+  brushVal=Math.max(1,Math.min(24,v));
+  brushInput.value=String(brushVal);
+  brushOut.textContent=String(brushVal);
+}
+
+function buildPalette(){
+  for(let k=0;k<MAT_ORDER.length;k++){
+    const m=MAT_ORDER[k];
+    const b=document.createElement('button');
+    b.type='button';
+    b.className='pmat';
+    b.dataset.mat=String(m);
+    b.setAttribute('aria-pressed',m===selected?'true':'false');
+    b.title=MATS[m]+' (key '+MAT_KEYS[m]+')';
+    const sw=document.createElement('span');
+    sw.className='swatch';
+    sw.style.background=UI_COLOR[m];
+    const nm=document.createElement('span');
+    nm.className='pname';
+    nm.textContent=MATS[m];
+    const ky=document.createElement('span');
+    ky.className='pkey';
+    ky.textContent=MAT_KEYS[m];
+    b.appendChild(sw); b.appendChild(nm); b.appendChild(ky);
+    b.addEventListener('click',function(){ selectMaterial(m); b.blur(); });
+    paletteEl.appendChild(b);
+  }
+  const eb=document.createElement('button');
+  eb.type='button';
+  eb.className='pmat';
+  eb.dataset.mat='0';
+  eb.setAttribute('aria-pressed','false');
+  eb.title='Eraser (key E)';
+  const sw=document.createElement('span');
+  sw.className='swatch swatch-eraser';
+  const nm=document.createElement('span');
+  nm.className='pname';
+  nm.textContent='Eraser';
+  const ky=document.createElement('span');
+  ky.className='pkey';
+  ky.textContent='E';
+  eb.appendChild(sw); eb.appendChild(nm); eb.appendChild(ky);
+  eb.addEventListener('click',function(){ selectMaterial(0); eb.blur(); });
+  paletteEl.appendChild(eb);
+}
+function selectMaterial(m){
+  selected=m;
+  for(let k=0;k<paletteEl.children.length;k++){
+    const b=paletteEl.children[k];
+    b.setAttribute('aria-pressed',(+b.dataset.mat)===m?'true':'false');
+  }
+}
+
+btnPause.addEventListener('click',function(){ togglePause(); btnPause.blur(); });
+btnStep.addEventListener('click',function(){ if(userPaused){ step(); render(); } btnStep.blur(); });
+btnClear.addEventListener('click',function(){ clearGrid(); btnClear.blur(); });
+btnSeed.addEventListener('click',function(){ seed(); btnSeed.blur(); });
+brushInput.addEventListener('input',function(){ setBrush(brushInput.valueAsNumber); });
+gravityInput.addEventListener('input',function(){
+  gravityVal=gravityInput.valueAsNumber/100;
+  gravOut.textContent=gravityInput.value+'%';
+});
+
+/* ================= pointer drawing ================= */
+let drawing=false, lastCell=null;
+function cellFromEvent(e){
+  const r=canvas.getBoundingClientRect();
+  const x=Math.floor((e.clientX-r.left)/r.width*canvas.width/devCell);
+  const y=Math.floor((e.clientY-r.top)/r.height*canvas.height/devCell);
+  return {x:Math.min(cols-1,Math.max(0,x)), y:Math.min(rows-1,Math.max(0,y))};
+}
+function paintCell(x,y){
+  if(x<0||y<0||x>=cols||y>=rows) return;
+  const i=idx(x,y);
+  const cur=type[i];
+  if(selected===0){ if(cur!==EMPTY){ type[i]=EMPTY; life[i]=0; } return; }
+  if(cur===STONE) return;                        // stone is stubborn; only the eraser moves it
+  if(cur===selected){
+    if(selected===FIRE) life[i]=40+((Math.random()*90)|0);
+    return;
+  }
+  setCell(i,selected);
+}
+function paintDisc(cx,cy){
+  const r=brushVal, r2=r*r;
+  for(let dy=-r;dy<=r;dy++){
+    const y=cy+dy;
+    if(y<0||y>=rows) continue;
+    for(let dx=-r;dx<=r;dx++){
+      if(dx*dx+dy*dy>r2) continue;
+      const x=cx+dx;
+      if(x<0||x>=cols) continue;
+      if(Math.random()<0.12) continue;           // organic, hand-poured edge
+      paintCell(x,y);
+    }
+  }
+}
+function paintLine(a,b){
+  if(!a){ paintDisc(b.x,b.y); return; }
+  const dx=b.x-a.x, dy=b.y-a.y;
+  const steps=Math.max(1,Math.max(Math.abs(dx),Math.abs(dy)));
+  for(let k=0;k<=steps;k++){
+    paintDisc(a.x+Math.round(dx*k/steps), a.y+Math.round(dy*k/steps));
+  }
+}
+canvas.addEventListener('pointerdown',function(e){
+  e.preventDefault();
+  drawing=true; lastCell=null;
+  try{ canvas.setPointerCapture(e.pointerId); }catch(_){/* synthetic pointers may not capture */}
+  const c=cellFromEvent(e);
+  paintDisc(c.x,c.y);
+  lastCell=c;
+});
+canvas.addEventListener('pointermove',function(e){
+  if(!drawing) return;
+  const c=cellFromEvent(e);
+  paintLine(lastCell,c);
+  lastCell=c;
+});
+function endDraw(){ drawing=false; lastCell=null; }
+canvas.addEventListener('pointerup',endDraw);
+canvas.addEventListener('pointercancel',endDraw);
+
+/* ================= keyboard ================= */
+window.addEventListener('keydown',function(e){
+  const tag=e.target&&e.target.tagName;
+  if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT') return;
+  const k=e.key;
+  if(Object.prototype.hasOwnProperty.call(KEY_TO_MAT,k)){
+    selectMaterial(KEY_TO_MAT[k]);
+    e.preventDefault();
+    return;
+  }
+  switch(k){
+    case ' ': togglePause(); e.preventDefault(); break;
+    case 'c': case 'C': clearGrid(); e.preventDefault(); break;
+    case 's': case 'S': if(userPaused){ step(); render(); } break;
+    case '[': setBrush(brushVal-1); e.preventDefault(); break;
+    case ']': setBrush(brushVal+1); e.preventDefault(); break;
+    case '-': setBrush(brushVal-1); e.preventDefault(); break;
+    case '+': case '=': setBrush(brushVal+1); e.preventDefault(); break;
+  }
+});
+
+/* ================= resize ================= */
+let resizeTimer=0;
+function scheduleFit(){
+  clearTimeout(resizeTimer);
+  resizeTimer=setTimeout(fitCanvas,120);
+}
+if(window.ResizeObserver){
+  const ro=new ResizeObserver(scheduleFit);
+  ro.observe(canvas.parentElement);
+}
+window.addEventListener('resize',scheduleFit);
+
+/* ================= boot ================= */
+buildPalette();
+fitCanvas();
+seed();
+applyMotionPref(true);
+updatePauseUI();
+rafId=requestAnimationFrame(tick);
+
+/* ================= test hook ================= */
+window.__lab={
+  get frames(){ return frame; },
+  get particles(){ return particleCount; },
+  get paused(){ return userPaused; },
+  get rafActive(){ return rafId!==0; },
+  get brush(){ return brushVal; },
+  get gravity(){ return gravityVal; },
+  get selected(){ return selected; },
+  get cols(){ return cols; },
+  get rows(){ return rows; },
+  counts(){
+    const c={};
+    for(let i=0;i<N;i++){ const t=type[i]; if(t) c[t]=(c[t]||0)+1; }
+    return c;
+  }
+};
+})();
+</script>
+</body>
+</html>

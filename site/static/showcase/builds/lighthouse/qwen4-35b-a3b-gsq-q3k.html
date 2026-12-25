@@ -1,0 +1,1390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Morren Rock Light - pixel cutaway lighthouse</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;background:#05070d;overflow:hidden}
+  canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none;cursor:crosshair}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+"use strict";
+/* =====================================================================
+   MORREN ROCK LIGHT - an animated pixel-art cutaway of a 19th-century
+   lighthouse on a rock at sea, running a full day/night cycle.
+
+   - One file, inline CSS/JS, no network requests, no Math.random.
+   - Internal buffer 480x270, integer-scaled nearest-neighbour, letterbox.
+   - Every visual state is a pure function of simulated time (deterministic:
+     jumping to any time shows the correct keeper position, weight height,
+     lamp state, sky, etc.).
+   - URL params: ?t=HH:MM  ?paused=1  ?seed=N
+   - Keys: SPACE pause, LEFT/RIGHT simulation speed. Drag the timeline.
+   ===================================================================== */
+
+/* ---------------- buffer / display ---------------- */
+const BW = 480, BH = 270;          // internal pixel buffer
+const RS = 480;                    // sim seconds per real second at speed 1 (24h in 180s)
+const buf = document.createElement("canvas");
+buf.width = BW; buf.height = BH;
+const g = buf.getContext("2d");
+const disp = document.getElementById("c");
+const dg = disp.getContext("2d");
+let scale = 1, offX = 0, offY = 0;
+
+/* ---------------- params ---------------- */
+const params = new URLSearchParams(location.search);
+const SEED = (parseInt(params.get("seed") || "1337", 10) >>> 0) || 1337;
+let paused = params.get("paused") === "1";
+let speedIdx = 2;                  // index into SPEEDS
+const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16];
+let speed = SPEEDS[speedIdx];
+let simT = 67200;                  // default 18:40
+{
+  const tp = params.get("t");
+  const m = tp && /^(\d{1,2}):(\d{2})$/.exec(tp);
+  if (m) {
+    const hh = Math.min(23, parseInt(m[1], 10)), mm = Math.min(59, parseInt(m[2], 10));
+    simT = hh * 3600 + mm * 60;
+  }
+}
+
+/* ---------------- seeded PRNG (never Math.random) ---------------- */
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rnd = mulberry32(SEED);
+function hash2(x, y) {
+  let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(SEED, 1014013);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/* ---------------- colour helpers (palette discipline) ---------------- */
+const colCache = new Map();
+function css(r, gg, b) {
+  const k = ((r & 255) << 16) | ((gg & 255) << 8) | (b & 255);
+  let s = colCache.get(k);
+  if (s === undefined) { s = "rgb(" + (r & 255) + "," + (gg & 255) + "," + (b & 255) + ")"; colCache.set(k, s); }
+  return s;
+}
+function pal(list, lvl) { const c = list[lvl < 0 ? 0 : lvl > 4 ? 4 : lvl | 0]; return css(c[0], c[1], c[2]); }
+function mixc(a, b, f) {
+  return [Math.round(a[0] + (b[0] - a[0]) * f), Math.round(a[1] + (b[1] - a[1]) * f), Math.round(a[2] + (b[2] - a[2]) * f)];
+}
+
+/* Palettes: index 0 = deep night, 1 = twilight, 2 = golden, 3 = mild, 4 = full day.
+   Light comes from palette shifts / banding / dithering - never smooth alpha. */
+const P = {
+  stone:  [[[78,80,98],[62,64,80],[48,50,64],[38,40,52]],
+           [[112,108,124],[92,88,104],[72,70,84],[58,56,68]],
+           [[180,160,132],[150,132,110],[120,106,88],[94,84,70]],
+           [[188,180,160],[158,150,130],[128,120,102],[102,96,82]],
+           [[204,196,172],[172,164,140],[138,130,110],[110,102,86]]],
+  wood:   [[[62,52,56],[50,42,46],[40,34,38],[30,26,30]],
+           [[88,72,68],[72,58,56],[58,46,46],[44,36,36]],
+           [[150,108,72],[120,88,58],[94,70,46],[72,54,36]],
+           [[142,110,78],[116,90,62],[92,70,48],[70,54,38]],
+           [[152,118,82],[124,94,64],[98,74,50],[74,56,38]]],
+  rock:   [[[58,60,74],[46,48,60],[36,38,48],[28,30,38]],
+           [[80,76,86],[64,62,72],[50,48,58],[40,38,48]],
+           [[118,102,86],[94,82,70],[74,64,56],[58,50,44]],
+           [[112,104,92],[90,84,74],[70,66,58],[54,50,44]],
+           [[124,114,100],[100,92,80],[78,72,62],[60,56,48]]],
+  sea:    [[[10,22,48],[15,31,62],[27,47,84],[100,120,164],[146,162,200]],
+           [[18,40,74],[25,53,90],[50,78,112],[154,154,174],[194,200,218]],
+           [[30,66,104],[41,83,120],[88,118,140],[230,200,164],[244,228,204]],
+           [[26,76,120],[35,93,140],[74,132,170],[200,222,234],[230,240,246]],
+           [[28,84,132],[39,101,152],[88,150,188],[218,234,242],[240,246,250]]],
+  copper: [[[36,54,60],[28,44,50],[22,34,40],[16,26,30]],
+           [[56,88,84],[44,70,68],[34,54,54],[26,42,42]],
+           [[122,142,112],[98,116,92],[76,92,74],[58,70,58]],
+           [[90,152,130],[68,118,102],[50,90,78],[38,68,60]],
+           [[98,160,138],[74,126,108],[54,94,82],[40,72,62]]],
+  wall:   [[[66,68,86],[54,56,72],[44,46,60],[36,38,50]],
+           [[104,102,118],[86,84,100],[70,68,84],[56,56,70]],
+           [[196,178,150],[168,152,130],[138,124,108],[110,100,88]],
+           [[206,198,180],[180,172,156],[150,142,128],[122,116,104]],
+           [[216,208,190],[190,182,166],[158,150,136],[130,124,112]]],
+  roof:   [[[40,42,56],[32,34,46],[26,28,38],[20,22,30]],
+           [[62,62,78],[50,50,64],[40,40,52],[32,32,42]],
+           [[96,84,84],[78,68,70],[62,54,58],[48,42,46]],
+           [[84,86,100],[68,70,84],[54,56,68],[44,46,56]],
+           [[90,92,108],[74,76,90],[58,60,72],[48,50,60]]],
+  iron:   [[[44,46,58],[36,38,48],[28,30,38],[22,24,30]],
+           [[64,66,78],[52,54,66],[42,44,54],[34,36,44]],
+           [[84,78,76],[68,62,62],[54,50,52],[44,40,42]],
+           [[78,80,90],[62,64,74],[50,52,60],[40,42,50]],
+           [[84,86,96],[68,70,80],[54,56,66],[44,46,54]]],
+  cloud:  [[[46,52,78],[36,42,64],[28,34,52]],
+           [[98,98,122],[78,78,100],[60,60,82]],
+           [[248,216,180],[224,180,148],[188,148,124]],
+           [[238,240,246],[208,216,228],[170,182,200]],
+           [[246,248,252],[216,222,232],[178,188,204]]],
+  head:   [[26,32,52],[48,54,76],[112,106,120],[86,102,124],[96,114,138]]
+};
+const BRASS  = [[210,168,76],[168,130,58],[122,94,42]];
+const FLAME  = [[255,228,100],[255,164,52],[228,100,28]];
+const BEAM   = [[255,244,190],[255,218,102],[232,170,56]];
+const UI     = { bg:"rgb(12,15,24)", panel:"rgb(16,20,32)", border:"rgb(78,88,112)",
+                 text:"rgb(234,230,218)", dim:"rgb(152,152,164)", accent:"rgb(255,214,66)",
+                 accentDim:"rgb(196,158,48)" };
+const WARM   = [255,196,104];
+
+/* ---------------- time-of-day helpers (pure functions of t) ---------------- */
+function dlLevel(t) {           // discrete light level 0..4 (banding, not gradients)
+  const h = t / 3600;
+  if (h < 4.8 || h >= 20.8) return 0;
+  if (h < 6)   return 1;
+  if (h < 7.2) return 2;
+  if (h < 9)   return 3;
+  if (h < 17)  return 4;
+  if (h < 18.6) return 3;
+  if (h < 19.6) return 2;
+  return 1;
+}
+const LIGHT_T = 19.33 * 3600, DOUSE_T = 5.93 * 3600;
+function lampOn(t) { return t >= LIGHT_T || t < DOUSE_T; }
+
+const SKY_KEYS = [
+  [0.0,  [8,12,34],  [14,20,48],  [24,32,66]],
+  [4.6,  [16,20,48], [36,36,76],  [96,64,88]],
+  [6.1,  [42,58,102],[122,86,102],[232,148,88]],
+  [7.4,  [74,122,176],[122,160,200],[200,216,224]],
+  [12.0, [63,118,192],[111,159,208],[184,212,228]],
+  [16.4, [74,120,180],[134,164,196],[224,200,160]],
+  [18.5, [44,53,96], [138,79,102],[240,160,80]],
+  [19.9, [20,26,60], [58,48,96],  [138,74,88]],
+  [21.3, [8,12,34],  [14,20,48],  [24,32,66]],
+  [24.0, [8,12,34],  [14,20,48],  [24,32,66]]
+];
+function skyAt(h) {
+  let i = 0;
+  while (i < SKY_KEYS.length - 2 && SKY_KEYS[i + 1][0] <= h) i++;
+  const a = SKY_KEYS[i], b = SKY_KEYS[i + 1];
+  const f = (h - a[0]) / (b[0] - a[0]);
+  return [mixc(a[1], b[1], f), mixc(a[2], b[2], f), mixc(a[3], b[3], f)];
+}
+function skyMix(tp, md, hr, f) {
+  return f < 0.55 ? mixc(tp, md, f / 0.55) : mixc(md, hr, (f - 0.55) / 0.45);
+}
+
+/* ---------------- wind (pure function of t; drives everything) ---------------- */
+const WP1 = rnd() * 6.28, WP2 = rnd() * 6.28, WP3 = rnd() * 6.28, WP4 = rnd() * 6.28;
+function windSpd(t) {
+  const d = t / 86400 * Math.PI * 2;
+  return 9 + 4 * Math.sin(d * 3 + WP1) + 2.5 * Math.sin(d * 7 + WP2);
+}
+function windDir(t) {
+  const d = t / 86400 * Math.PI * 2;
+  return 2.2 + 1.4 * Math.sin(d * 2 + WP3) + 0.8 * Math.sin(d * 5 + WP4);
+}
+const COMPASS = ["N","NE","E","SE","S","SW","W","NW"];
+function compassOf(a) {
+  const x = ((a % 6.28318) + 6.28318) % 6.28318;
+  return COMPASS[Math.round(x / (Math.PI / 4)) % 8];
+}
+
+/* ---------------- gear train (the coupled mechanism) ----------------
+   One drive weight descends at a constant rate. The drum it hangs from
+   turns the gear train; the last gear turns the Fresnel lens. Everything
+   below is derived from the same angular quantity, so the mechanisms are
+   coupled, not independent loops. */
+const WIND_EV = [9.1 * 3600, 21.1 * 3600];   // keeper wind events (09:10, 21:10)
+const WIND_DUR = 720;                        // 12 min crank
+const DESCEND = 11.5 * 3600;                 // 11.5 h descent
+const W_TRAP = 43200;                        // 12 h between events
+const W_TOP = 136, W_BOT = 196;              // weight top-y travel
+const V_DROP = (W_BOT - W_TOP) / DESCEND;    // px per sim second
+const DRUM_R = 4;
+const OMEGA0 = V_DROP / DRUM_R;              // drum / barrel gear rad per sim s
+const N0 = 30, N1 = 12, N2 = 21, N3 = 12;    // tooth counts
+const OMEGA3 = OMEGA0 * (N0 / N1) * (N2 / N3); // lens angular rate
+const LENS_PERIOD = 2 * Math.PI / OMEGA3;    // sim seconds per lens revolution
+function weightFrac(t) {
+  for (const E of WIND_EV) {
+    const u = ((t - E) % 86400 + 86400) % 86400;
+    if (u < WIND_DUR) return 1 - u / WIND_DUR;          // being wound up
+    if (u < WIND_DUR + DESCEND) return (u - WIND_DUR) / DESCEND; // descending
+    if (u < WIND_DUR + DESCEND + (W_TRAP - WIND_DUR - DESCEND)) return 1; // at bottom
+  }
+  return 1;
+}
+function gearAngles(t) {
+  const p0 = OMEGA0 * t;
+  const p1 = -p0 * (N0 / N1) + Math.PI / N1;
+  const p3 = -p1 * (N2 / N3) + Math.PI / N3;
+  return { p0, p1, p3 };
+}
+
+/* ---------------- bitmap pixel font (3x5) ---------------- */
+const FONT = {
+  "A":[2,5,7,5,5],"B":[6,5,6,5,6],"C":[3,4,4,4,3],"D":[6,5,5,5,6],"E":[7,4,6,4,7],
+  "F":[7,4,6,4,4],"G":[3,4,5,5,3],"H":[5,5,7,5,5],"I":[7,2,2,2,7],"J":[1,1,1,5,2],
+  "K":[5,5,6,5,5],"L":[4,4,4,4,7],"M":[5,7,5,5,5],"N":[5,7,7,5,5],"O":[2,5,5,5,2],
+  "P":[6,5,6,4,4],"Q":[2,5,5,6,3],"R":[6,5,6,5,5],"S":[3,4,2,1,6],"T":[7,2,2,2,2],
+  "U":[5,5,5,5,7],"V":[5,5,5,2,2],"W":[5,5,7,7,5],"X":[5,5,2,5,5],"Y":[5,5,2,2,2],
+  "Z":[7,1,2,4,7],
+  "0":[2,5,5,5,2],"1":[2,6,2,2,7],"2":[6,1,2,4,7],"3":[6,1,2,1,6],"4":[5,5,7,1,1],
+  "5":[7,4,6,1,6],"6":[3,4,6,5,2],"7":[7,1,2,2,2],"8":[2,5,2,5,2],"9":[2,5,3,1,6],
+  ":":[0,2,0,2,0],".":[0,0,0,0,2],",":[0,0,0,2,4],"-":[0,0,7,0,0],"/":[1,1,2,4,4],
+  "'":[2,2,0,0,0],"!":[2,2,2,0,2],"?":[6,1,2,0,2],"+":[0,2,7,2,0],"°":[2,5,2,0,0],
+  " ":[0,0,0,0,0]
+};
+function text(s, x, y, col, sc) {
+  sc = sc || 1;
+  s = String(s).toUpperCase();
+  g.fillStyle = col;
+  let cx = x;
+  for (let i = 0; i < s.length; i++) {
+    const gl = FONT[s[i]] || FONT["?"];
+    for (let r = 0; r < 5; r++) {
+      const row = gl[r];
+      if (row & 4) g.fillRect(cx, y + r * sc, sc, sc);
+      if (row & 2) g.fillRect(cx + sc, y + r * sc, sc, sc);
+      if (row & 1) g.fillRect(cx + 2 * sc, y + r * sc, sc, sc);
+    }
+    cx += 4 * sc;
+  }
+}
+function textW(s, sc) { sc = sc || 1; return String(s).length * 4 * sc; }
+function line(x0, y0, x1, y1, col) {
+  g.fillStyle = col;
+  x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+  const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+  const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  let err = dx - dy, e2;
+  for (;;) {
+    g.fillRect(x0, y0, 1, 1);
+    if (x0 === x1 && y0 === y1) break;
+    e2 = 2 * err;
+    if (e2 > -dy) { err -= dy; x0 += sx; }
+    if (e2 < dx) { err += dx; y0 += sy; }
+  }
+}
+function disc(cx, cy, r, colFn) {
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const d2 = dx * dx + dy * dy;
+      if (d2 <= r * r) {
+        const c = colFn(d2, r, dx, dy);
+        if (c) { g.fillStyle = c; g.fillRect(cx + dx, cy + dy, 1, 1); }
+      }
+    }
+  }
+}
+
+/* ---------------- static scene data (seeded) ---------------- */
+const stars = [];
+for (let i = 0; i < 110; i++) stars.push({ x: (rnd() * BW) | 0, y: (rnd() * 132) | 0, tier: rnd() });
+
+const clouds = [];
+for (let i = 0; i < 6; i++) {
+  const blobs = [];
+  const nb = 3 + ((rnd() * 3) | 0);
+  for (let b = 0; b < nb; b++) {
+    blobs.push({ dx: (rnd() * 22 - 11) | 0, dy: (rnd() * 6 - 3) | 0, w: 5 + ((rnd() * 8) | 0), h: 2 + ((rnd() * 3) | 0) });
+  }
+  clouds.push({ x: rnd() * 560, y: 34 + ((rnd() * 70) | 0), s: 0.7 + rnd() * 0.9, tier: (rnd() * 3) | 0, blobs });
+}
+
+/* headland profile (right horizon) */
+const headTop = new Int16Array(BW);
+{
+  let v = 8;
+  for (let x = 416; x < BW; x++) {
+    v += (rnd() - 0.5) * 2.4;
+    if (v < 3) v = 3; if (v > 11) v = 11;
+    headTop[x] = 140 - Math.round(v * (0.4 + 0.6 * Math.sin((x - 416) / 64 * Math.PI)));
+  }
+}
+
+/* rock island profile */
+const rockTop = new Int16Array(BW).fill(9999);
+{
+  for (let x = 190; x <= 415; x++) {
+    let y;
+    if (x < 210)      y = 246 - (x - 190) / 20 * 39;
+    else if (x > 392) y = 207 + (x - 392) / 23 * 39;
+    else              y = 207 + (hash2(x, 7) - 0.5) * 3;
+    rockTop[x] = Math.round(y);
+  }
+}
+const rockLx = new Int16Array(250).fill(-1), rockRx = new Int16Array(250).fill(-1);
+for (let y = 0; y < 250; y++) {
+  for (let x = 190; x <= 415; x++) {
+    if (rockTop[x] <= y) { if (rockLx[y] < 0) rockLx[y] = x; rockRx[y] = x; }
+  }
+}
+function inRock(x, y) { return y >= 200 && y < 250 && rockLx[y] >= 0 && x >= rockLx[y] && x <= rockRx[y]; }
+
+/* ---------------- geometry constants ---------------- */
+const IX0 = 306, IX1 = 354;                 // interior columns
+const WALL_L0 = 298, WALL_R1 = 362;         // exterior wall strips
+const FEET = [0, 206, 178, 150, 122];       // keeper feet y per floor (1..4)
+const HORIZON = 140;
+
+/* ---------------- pre-rendered static layers ---------------- */
+function mkCanvas(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+const bgStatic = [];   // per light level: headland, rock, cottage, tower shell, dome, gallery
+const inStatic = [];   // interior: back wall, slabs, stair, furniture (3 modes: day/dusk/night)
+const uiStatic = mkCanvas(BW, BH);
+
+function renderBg(L) {
+  const c = mkCanvas(BW, BH), o = c.getContext("2d");
+  function rect(x, y, w, h, col) { o.fillStyle = col; o.fillRect(x, y, w, h); }
+  // headland
+  const hc = css(P.head[L][0], P.head[L][1], P.head[L][2]);
+  for (let x = 416; x < BW; x++) rect(x, headTop[x], 1, HORIZON + 1 - headTop[x], hc);
+  // rock
+  for (let x = 190; x <= 415; x++) {
+    const top = rockTop[x];
+    for (let y = top; y < 250; y++) {
+      let col;
+      const d = y - top;
+      if (d < 3) col = pal(P.rock, L) ;
+      else if (d < 12) col = pal(P.rock, L) && shade(P.rock[L][1], L);
+      else col = shade(P.rock[L][2], L);
+      if (hash2(x, y) > 0.86) col = shade(P.rock[L][3], L);
+      if (y >= 228 && y < 241) col = shade(P.rock[L][3], L); // wet band
+      rect(x, y, 1, 1, col);
+    }
+  }
+  function shade(base, lvl) {
+    // palette shift by light level (banded, no gradients)
+    const f = [0.34, 0.55, 0.8, 0.92, 1][lvl];
+    const tint = lvl <= 1 ? [0.9, 0.95, 1.15] : [1, 1, 1];
+    return css(Math.round(base[0] * f * tint[0]), Math.round(base[1] * f * tint[1]), Math.round(base[2] * f * tint[2]));
+  }
+  // tower plinth
+  for (let y = 198; y < 207; y++) {
+    rect(290, y, 80, 1, y === 198 ? shade(P.stone[L][0], L) : shade(P.stone[L][2], L));
+  }
+  // tower side walls (cutaway: near wall removed, side walls show thickness)
+  for (const wx of [WALL_L0, WALL_R1 - 8]) {
+    for (let y = 88; y < 198; y++) {
+      const row = ((y - 88) / 4) | 0;
+      for (let x = 0; x < 8; x++) {
+        let col = shade(P.stone[L][1], L);
+        if (x === 0 || x === 7) col = shade(P.stone[L][3], L);
+        if ((y - 88) % 4 === 3) col = shade(P.stone[L][3], L);            // mortar course
+        if ((x + (row % 2) * 3) % 7 === 0) col = shade(P.stone[L][3], L); // vertical joints
+        if (hash2(wx + x, y) > 0.9) col = shade(P.stone[L][2], L);
+        rect(wx + x, y, 1, 1, col);
+      }
+    }
+  }
+  // cut edges (inner face of the removed wall shows thickness)
+  rect(IX0 - 1, 88, 1, 110, shade(P.stone[L][3], L));
+  rect(IX1, 88, 1, 110, shade(P.stone[L][3], L));
+  // gallery platform + railing
+  rect(292, 84, 76, 4, shade(P.iron[L][1], L));
+  rect(292, 84, 76, 1, shade(P.iron[L][3], L));
+  for (let x = 294; x <= 366; x += 6) rect(x, 76, 1, 8, shade(P.iron[L][2], L));
+  rect(293, 76, 74, 1, shade(P.iron[L][3], L));
+  rect(293, 82, 74, 1, shade(P.iron[L][2], L));
+  // copper dome with vent
+  for (let x = 302; x <= 358; x++) {
+    const u = (x - 330) / 28;
+    if (Math.abs(u) > 1) continue;
+    const hgt = Math.round(26 * Math.sqrt(1 - u * u));
+    const topY = 84 - hgt;
+    for (let y = topY; y < 84; y++) {
+      const band = Math.min(3, ((84 - y) / 7) | 0);
+      let col = shade(P.copper[L][band], L);
+      if ((x - 302) % 6 === 0) col = shade(P.copper[L][3], L);
+      rect(x, y, 1, 1, col);
+    }
+  }
+  // vent box + louvres
+  rect(325, 51, 11, 8, shade(P.copper[L][2], L));
+  rect(325, 51, 11, 1, shade(P.copper[L][0], L));
+  rect(326, 54, 9, 1, shade(P.copper[L][3], L));
+  rect(326, 56, 9, 1, shade(P.copper[L][3], L));
+  // weathervane mast (arrow is dynamic)
+  rect(330, 38, 1, 13, shade(P.iron[L][3], L));
+  rect(329, 38, 3, 1, shade(P.iron[L][2], L));
+  // cottage
+  const cw = P.wall[L];
+  rect(214, 182, 52, 24, shade(cw[0], L));
+  rect(214, 182, 52, 1, shade(cw[2], L));
+  for (let x = 208; x <= 272; x++) {
+    const u = Math.abs(x - 240) / 32;
+    if (u > 1) continue;
+    const ry = Math.round(182 - (1 - u) * 19);
+    for (let y = ry; y < 182; y++) {
+      let col = shade(P.roof[L][(y - ry) % 3 === 0 ? 1 : 0], L);
+      rect(x, y, 1, 1, col);
+    }
+    rect(x, ry, 1, 1, shade(P.roof[L][2], L));
+  }
+  rect(254, 156, 6, 17, shade(P.stone[L][1], L));   // chimney
+  rect(253, 156, 8, 2, shade(P.stone[L][3], L));
+  rect(236, 192, 7, 14, shade(P.wood[L][3], L));    // door
+  rect(241, 199, 1, 1, shade(BRASS[0], 4));
+  // window frames (glass drawn dynamically)
+  for (const wx of [220, 248]) {
+    rect(wx, 188, 7, 7, shade(P.wood[L][3], L));
+    rect(wx + 1, 189, 5, 5, shade(P.wood[L][2], L));
+  }
+  return c;
+}
+
+function renderInterior(mode) {
+  // mode: 0 day, 1 dusk, 2 night  (static structure; warm light is dynamic)
+  const c = mkCanvas(BW, BH), o = c.getContext("2d");
+  function rect(x, y, w, h, col) { o.fillStyle = col; o.fillRect(x, y, w, h); }
+  const wall = [["rgb(168,160,142)","rgb(146,138,120)","rgb(128,98,66)","rgb(98,74,50)"],
+                ["rgb(128,110,96)","rgb(108,92,82)","rgb(110,84,60)","rgb(80,62,46)"],
+                ["rgb(66,66,86)","rgb(54,54,74)","rgb(88,72,56)","rgb(58,48,40)"]][mode];
+  // back wall per floor
+  for (const f of [1, 2, 3, 4]) {
+    const y0 = [0, 180, 152, 124, 88][f], y1 = [0, 206, 178, 150, 122][f];
+    rect(IX0, y0, IX1 - IX0, y1 - y0, wall[0]);
+    for (let y = y0 + 5; y < y1; y += 6) rect(IX0, y, IX1 - IX0, 1, wall[1]); // plank lines
+  }
+  rect(IX0, 88, IX1 - IX0, 110, wall[0]); // unify lantern room + parapet base
+  // cut-edge shadow lines
+  rect(IX0, 88, 1, 118, wall[1]);
+  rect(IX1 - 1, 88, 1, 118, wall[1]);
+  // floor slabs with holes for chain (x331..337) and drive shaft (x344..350)
+  function slab(y, holeA, holeB) {
+    for (let x = IX0; x < IX1; x++) {
+      if ((holeA && x >= holeA[0] && x <= holeA[1]) || (holeB && x >= holeB[0] && x <= holeB[1])) continue;
+      rect(x, y, 1, 1, wall[2]);
+      rect(x, y + 1, 1, 1, wall[3]);
+    }
+    if (holeA) { rect(holeA[0], y, 1, 2, wall[3]); rect(holeA[1] + 1, y, 1, 2, wall[3]); }
+    if (holeB) { rect(holeB[0], y, 1, 2, wall[3]); rect(holeB[1] + 1, y, 1, 2, wall[3]); }
+  }
+  slab(122, [344, 350], null);
+  slab(150, [331, 337], null);
+  slab(178, [331, 337], null);
+  slab(206, null, null);
+  // spiral stair: treads + stringer + newel posts + rail, per flight
+  const treadCol = ["rgb(150,116,80)", "rgb(126,98,70)", "rgb(104,84,60)"][mode];
+  const flights = [[1, 2], [2, 3], [3, 4]];
+  for (const [fa, fb] of flights) {
+    const x0 = 309, y0 = FEET[fa], x1 = 319, y1 = FEET[fb];
+    for (let k = 0; k <= 6; k++) {
+      const u = k / 6;
+      const tx = Math.round(x0 + (x1 - x0) * u), ty = Math.round(y0 + (y1 - y0) * u);
+      rect(tx - 2, ty, 4, 1, treadCol);
+    }
+    lineOn(o, x0, y0, x1, y1, wall[3]);
+    rect(x0, y0 - 8, 1, 8, wall[3]);
+    rect(x1, y1 - 8, 1, 8, wall[3]);
+    lineOn(o, x0, y0 - 8, x1, y1 - 8, wall[2]);
+  }
+  function lineOn(ctx, xa, ya, xb, yb, col) {
+    ctx.fillStyle = col;
+    const dx = Math.abs(xb - xa), dy = Math.abs(yb - ya);
+    const sx = xa < xb ? 1 : -1, sy = ya < yb ? 1 : -1;
+    let err = dx - dy;
+    for (;;) {
+      ctx.fillRect(xa, ya, 1, 1);
+      if (xa === xb && ya === yb) break;
+      const e2 = 2 * err;
+      if (e2 > -dy) { err -= dy; xa += sx; }
+      if (e2 < dx) { err += dx; ya += sy; }
+    }
+  }
+  /* ---- floor 1: oil store ---- */
+  rect(307, 186, 12, 2, wall[2]); rect(307, 194, 12, 2, wall[2]);       // shelves
+  rect(307, 188, 1, 6, wall[3]); rect(318, 188, 1, 6, wall[3]);
+  rect(308, 182, 2, 4, css(...BRASS[1])); rect(312, 182, 2, 4, css(...BRASS[0])); rect(315, 183, 2, 3, css(...BRASS[2]));
+  rect(309, 190, 2, 4, css(...BRASS[0])); rect(313, 191, 2, 3, css(...BRASS[1]));
+  rect(321, 201, 2, 5, css(...BRASS[2])); rect(324, 202, 2, 4, css(...BRASS[1])); // floor cans
+  // casks
+  for (const cx of [338, 345]) {
+    rect(cx, 190, 6, 16, wall[2]);
+    rect(cx, 190, 6, 1, wall[1]);
+    rect(cx, 195, 6, 1, wall[3]); rect(cx, 201, 6, 1, wall[3]);
+    rect(cx + 5, 190, 1, 16, wall[3]);
+  }
+  /* ---- floor 2: keeper's quarters ---- */
+  // bunk
+  rect(345, 162, 1, 16, wall[3]); rect(352, 162, 1, 16, wall[3]);
+  rect(345, 168, 8, 4, wall[2]);
+  rect(346, 166, 3, 2, "rgb(214,208,190)"); // pillow
+  // stove + pipe
+  rect(337, 160, 7, 18, css(70, 68, 78));
+  rect(337, 160, 7, 1, css(96, 94, 104));
+  rect(339, 167, 3, 5, "rgb(24,22,28)");    // firebox mouth (flame dynamic)
+  rect(340, 152, 1, 8, css(70, 68, 78));    // pipe
+  // table + logbook + bowl
+  rect(320, 168, 11, 2, wall[2]);
+  rect(321, 170, 1, 8, wall[3]); rect(329, 170, 1, 8, wall[3]);
+  rect(322, 166, 6, 2, "rgb(232,228,212)");
+  rect(323, 166, 4, 1, "rgb(150,146,132)");
+  rect(328, 166, 2, 1, css(...BRASS[2]));
+  // clock case (face/hands/pendulum dynamic)
+  rect(321, 152, 9, 15, wall[2]);
+  rect(321, 152, 9, 2, wall[3]);
+  rect(323, 155, 5, 5, "rgb(226,220,200)");
+  rect(323, 161, 5, 6, "rgb(30,28,36)");    // pendulum window
+  // window above bunk (glass dynamic)
+  rect(345, 153, 7, 7, wall[3]);
+  rect(346, 154, 5, 5, wall[1]);
+  /* ---- floor 3: watch room ---- */
+  rect(322, 146, 16, 1, wall[3]);           // gear bed plate
+  /* ---- floor 4: lantern room ---- */
+  rect(IX0, 110, IX1 - IX0, 12, wall[0]);   // parapet
+  for (let y = 112; y < 122; y += 4) rect(IX0, y, IX1 - IX0, 1, wall[1]);
+  // mullions (glass panes dynamic)
+  for (const mx of [310, 318, 344, 350]) rect(mx, 88, 1, 22, wall[3]);
+  rect(IX0, 88, IX1 - IX0, 1, wall[3]);
+  // lens uprights + rings
+  rect(321, 93, 2, 18, css(...BRASS[1])); rect(339, 93, 2, 18, css(...BRASS[1]));
+  rect(320, 94, 22, 1, css(...BRASS[2])); rect(320, 110, 22, 1, css(...BRASS[2]));
+  // drive shaft from gear train up to lens
+  rect(347, 108, 1, 36, css(...BRASS[2]));
+  rect(345, 106, 5, 4, css(...BRASS[1]));
+  rect(339, 108, 7, 1, css(...BRASS[2]));
+  return c;
+}
+
+/* ---- UI static layer ---- */
+function renderUI() {
+  const o = uiStatic.getContext("2d");
+  function txt(s, x, y, col, sc) {
+    sc = sc || 1; s = String(s).toUpperCase(); o.fillStyle = col;
+    let cx = x;
+    for (let i = 0; i < s.length; i++) {
+      const gl = FONT[s[i]] || FONT["?"];
+      for (let r = 0; r < 5; r++) {
+        const row = gl[r];
+        if (row & 4) o.fillRect(cx, y + r * sc, sc, sc);
+        if (row & 2) o.fillRect(cx + sc, y + r * sc, sc, sc);
+        if (row & 1) o.fillRect(cx + 2 * sc, y + r * sc, sc, sc);
+      }
+      cx += 4 * sc;
+    }
+  }
+  function ln(x0, y0, x1, y1, col) {
+    o.fillStyle = col;
+    x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+    const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let err = dx - dy;
+    for (;;) {
+      o.fillRect(x0, y0, 1, 1);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 > -dy) { err -= dy; x0 += sx; }
+      if (e2 < dx) { err += dx; y0 += sy; }
+    }
+  }
+  function panel(x, y, w, h) {
+    o.fillStyle = UI.panel; o.fillRect(x, y, w, h);
+    o.fillStyle = UI.border;
+    o.fillRect(x, y, w, 1); o.fillRect(x, y + h - 1, w, 1);
+    o.fillRect(x, y, 1, h); o.fillRect(x + w - 1, y, 1, h);
+  }
+  // title
+  txt("MORREN ROCK LIGHT", 8, 6, UI.accent, 2);
+  txt("NORTH SEA - EST 1847 - KEEPER A. BRINE", 8, 20, UI.dim, 1);
+  // status panel
+  panel(372, 6, 100, 56);
+  const labels = ["TIME", "WIND", "LAMP", "LENS", "SPD"];
+  for (let i = 0; i < labels.length; i++) txt(labels[i], 377, 10 + i * 10, UI.dim, 1);
+  // callouts
+  const calls = [
+    { n: "4", t: "4 LANTERN ROOM", s: "FRESNEL LENS - LAMP - DOME", y: 56,  tx: 322, ty: 100 },
+    { n: "3", t: "3 WATCH ROOM",   s: "GEAR TRAIN - DRIVE WEIGHT",  y: 96,  tx: 332, ty: 136 },
+    { n: "2", t: "2 KEEPER'S QUARTERS", s: "BUNK - STOVE - LOG - CLOCK", y: 136, tx: 330, ty: 164 },
+    { n: "1", t: "1 OIL STORE",    s: "CASKS - OIL CANS - SHELVES", y: 176, tx: 314, ty: 192 },
+    { n: "5", t: "5 SPIRAL STAIR", s: "CONNECTS ALL FOUR FLOORS",   y: 212, tx: 312, ty: 188 }
+  ];
+  for (const c of calls) {
+    panel(10, c.y, 132, 16);
+    txt(c.t, 14, c.y + 2, UI.text, 1);
+    txt(c.s, 14, c.y + 9, UI.dim, 1);
+    ln(142, c.y + 8, c.tx - 12, c.y + 8, "rgb(58,64,86)");
+    ln(c.tx - 12, c.y + 8, c.tx, c.ty, "rgb(58,64,86)");
+    o.fillStyle = UI.accent; o.fillRect(c.tx, c.ty, 2, 2);
+  }
+  // keeper log panel
+  panel(8, 230, 240, 22);
+  txt("KEEPER'S LOG", 12, 233, UI.accentDim, 1);
+  // hints (on a panel so they stay readable over the sea)
+  panel(296, 230, 172, 16);
+  txt("SPACE:PAUSE  LEFT/RIGHT:SPEED", 300, 232, UI.dim, 1);
+  txt("DRAG TIMELINE TO SCRUB TIME", 300, 239, UI.dim, 1);
+  // timeline track
+  o.fillStyle = UI.border; o.fillRect(16, 260, 448, 1);
+  for (let i = 0; i <= 8; i++) o.fillRect(16 + i * 56, 257, 1, 7);
+  txt("00", 16, 265, "rgb(184,184,196)", 1);
+  txt("06", 128, 265, "rgb(184,184,196)", 1);
+  txt("12", 240, 265, "rgb(184,184,196)", 1);
+  txt("18", 352, 265, "rgb(184,184,196)", 1);
+}
+
+/* ---------------- dynamic drawing ---------------- */
+function drawSky(t) {
+  const h = t / 3600;
+  const [tp, md, hr] = skyAt(h);
+  const NB = 14, HOR = HORIZON;
+  for (let b = 0; b < NB; b++) {
+    const f0 = b / NB, f1 = (b + 1) / NB;
+    const c = skyMix(tp, md, hr, f0);
+    g.fillStyle = css(c[0], c[1], c[2]);
+    const y0 = Math.round(f0 * HOR), y1 = Math.round(f1 * HOR);
+    g.fillRect(0, y0, BW, y1 - y0);
+    if (b < NB - 1) {
+      const c2 = skyMix(tp, md, hr, f1);
+      const y = y1 - 1;
+      g.fillStyle = css(c2[0], c2[1], c2[2]);
+      for (let x = 0; x < BW; x += 2) if (hash2(x, b) > 0.5) g.fillRect(x, y, 2, 1);
+    }
+  }
+}
+function drawStars(t, rt, lvl) {
+  const sf = lvl === 0 ? 2 : lvl === 1 ? 1 : lvl === 2 ? 0.4 : 0;
+  if (sf <= 0) return;
+  const tw = (rt * 2) | 0;
+  for (let i = 0; i < stars.length; i++) {
+    const s = stars[i];
+    if (s.tier * 2 >= sf) continue;
+    if (s.tier < 0.5 && hash2(i, tw) < 0.3) continue; // twinkle out
+    g.fillStyle = sf >= 2 ? "rgb(232,236,248)" : "rgb(150,160,196)";
+    g.fillRect(s.x, s.y, 1, 1);
+  }
+}
+function drawSunMoon(t, rt) {
+  const h = t / 3600;
+  if (h > 5.7 && h < 18.9) {
+    const u = (h - 6) / 12.6;
+    if (u >= 0 && u <= 1) {
+      const x = Math.round(28 + u * 424), y = Math.round(134 - Math.sin(Math.PI * u) * 108);
+      disc(x, y, 9, (d2, r, dx, dy) => (d2 > 49 && hash2(x + dx, y + dy) < 0.25) ? "rgb(255,140,32)" : null);
+      disc(x, y, 7, (d2, r, dx, dy) => (d2 > 25 && hash2(x - dx, y + dy) < 0.5) ? "rgb(255,176,32)" : null);
+      disc(x, y, 5, (d2) => d2 > 16 ? "rgb(255,176,32)" : "rgb(255,216,64)");
+    }
+  }
+  const mt = ((h - 17.8) % 24 + 24) % 24;
+  if (mt < 12.4) {
+    const u = mt / 12.4;
+    const x = Math.round(28 + u * 424), y = Math.round(134 - Math.sin(Math.PI * u) * 100);
+    disc(x, y, 6, (d2, r, dx, dy) => (d2 > 16 && hash2(x + dx, y - dy) < 0.4) ? "rgb(143,160,204)" : null);
+    disc(x, y, 4, (d2) => "rgb(232,236,244)");
+    g.fillStyle = "rgb(184,192,212)";
+    g.fillRect(x - 2, y - 1, 1, 1); g.fillRect(x + 1, y + 1, 1, 1); g.fillRect(x, y - 2, 1, 1);
+  }
+}
+function drawClouds(t, rt, lvl) {
+  const wf = 0.6 + windSpd(t) / 12;
+  const set = P.cloud[lvl];
+  for (const cl of clouds) {
+    const cx = Math.round(((cl.x + rt * (1.2 + windSpd(t) * 0.18) * cl.s) % 560) - 40);
+    for (let b = 0; b < cl.blobs.length; b++) {
+      const bl = cl.blobs[b];
+      const sh = set[(cl.tier + b) % 3];
+      const col = css(sh[0], sh[1], sh[2]);
+      for (let dx = -bl.w; dx <= bl.w; dx++) {
+        const q = dx / bl.w;
+        const hh = Math.max(1, Math.round(bl.h * Math.sqrt(Math.max(0, 1 - q * q))));
+        g.fillStyle = col;
+        g.fillRect(cx + bl.dx + dx, cl.y + bl.dy - hh, 1, hh * 2);
+      }
+    }
+  }
+}
+function drawSea(t, rt, lvl) {
+  const wf = 0.6 + windSpd(t) / 12;
+  const sea = P.sea[lvl];
+  const bandOrder = [2, 1, 0, 0]; // far water lighter (sky reflection), near water deep
+  for (let y = HORIZON + 1; y < BH; y++) {
+    const band = Math.min(3, ((y - HORIZON) / 32) | 0);
+    const sh = sea[bandOrder[band]];
+    g.fillStyle = css(sh[0], sh[1], sh[2]);
+    g.fillRect(0, y, BW, 1);
+  }
+  // crests
+  for (let y = HORIZON + 2; y < BH; y += 2) {
+    const depth = (y - HORIZON) / 130;
+    for (let x = 0; x < BW; x += 2) {
+      const v = Math.sin(x * 0.055 + y * 0.33 + rt * 0.9 * wf) + 0.6 * Math.sin(x * 0.13 - rt * 1.4 * wf + y * 0.11);
+      if (v > 1.05) {
+        g.fillStyle = css(sea[3][0], sea[3][1], sea[3][2]);
+        g.fillRect(x, y, 1 + ((depth * 3) | 0), 1);
+        if (v > 1.4) { g.fillStyle = css(sea[4][0], sea[4][1], sea[4][2]); g.fillRect(x, y, 1, 1); }
+      }
+    }
+  }
+  // moon reflection
+  const h = t / 3600;
+  const mt = ((h - 17.8) % 24 + 24) % 24;
+  if (mt < 12.4 && dlLevel(t) <= 1) {
+    const u = mt / 12.4;
+    const mx = Math.round(28 + u * 424);
+    for (let y = HORIZON + 2; y < 238; y += 2) {
+      if (inRock(mx, y)) continue;
+      if (hash2(mx, y + ((rt * 3) | 0)) < 0.55) {
+        g.fillStyle = "rgb(196,208,236)";
+        g.fillRect(mx + ((hash2(y, mx) * 5) | 0) - 2, y, 2, 1);
+      }
+    }
+  }
+}
+function drawFoam(t, rt, lvl, flash) {
+  const wf = 0.6 + windSpd(t) / 12;
+  const fc = P.sea[lvl][4];
+  const foamCol = flash > 0.4 ? "rgb(255,238,180)" : css(fc[0], fc[1], fc[2]);
+  // foam on rock edges
+  for (let y = 206; y < 245; y++) {
+    if (rockLx[y] < 0) continue;
+    const ph = Math.sin(rt * 2.2 * wf + y * 0.7);
+    if (ph + wf * 0.4 > 0.85) {
+      g.fillStyle = foamCol;
+      g.fillRect(rockLx[y] - 1, y, 2, 1);
+      g.fillRect(rockRx[y], y, 2, 1);
+      if (ph > 1.1) { g.fillRect(rockLx[y] - 2, y - 2, 1, 1); g.fillRect(rockRx[y] + 2, y - 2, 1, 1); }
+    }
+  }
+  // foreground waterline foam
+  for (let x = 188; x <= 418; x += 2) {
+    const ph = Math.sin(rt * 3 * wf + x * 0.31) + 0.5 * Math.sin(rt * 5.1 * wf + x * 0.17);
+    if (ph > 0.6) {
+      g.fillStyle = foamCol;
+      g.fillRect(x, 239 + ((hash2(x, 3) * 2) | 0), 2, 1);
+      if (ph > 1.2 && wf > 0.9) { g.fillRect(x, 236, 1, 1); g.fillRect(x + 1, 234, 1, 1); }
+    }
+  }
+}
+function drawForegroundWater(t, rt, lvl) {
+  const wf = 0.6 + windSpd(t) / 12;
+  const sea = P.sea[lvl];
+  for (let y = 240; y < BH; y++) {
+    g.fillStyle = css(sea[0][0], sea[0][1], sea[0][2]);
+    g.fillRect(0, y, BW, 1);
+  }
+  for (let y = 242; y < BH; y += 2) {
+    for (let x = 0; x < BW; x += 2) {
+      const v = Math.sin(x * 0.05 + y * 0.4 + rt * 1.1 * wf) + 0.6 * Math.sin(x * 0.11 - rt * 1.7 * wf);
+      if (v > 1.0) {
+        g.fillStyle = css(sea[3][0], sea[3][1], sea[3][2]);
+        g.fillRect(x, y, 3, 1);
+      }
+    }
+  }
+}
+function drawSmoke(t, rt, lvl) {
+  const w = windSpd(t);
+  const set = P.cloud[lvl];
+  const N = 9;
+  for (let i = 0; i < N; i++) {
+    const age = ((rt / 6) + i / N) % 1;
+    if (age > 0.92) continue;
+    const px = Math.round(257 + w * 0.35 * age * 6 + Math.sin(age * 7 + i) * 2);
+    const py = Math.round(155 - age * 42);
+    const sz = 1 + ((age * 3.4) | 0);
+    const band = age < 0.33 ? 0 : age < 0.66 ? 1 : 2;
+    g.fillStyle = css(set[band][0], set[band][1], set[band][2]);
+    g.fillRect(px, py, sz, sz);
+    if (sz > 2) g.fillRect(px + 1, py - 1, sz - 1, 1);
+  }
+}
+function drawGear(cx, cy, r, N, rot, bodyCol, toothCol, hubCol) {
+  const R = r - 2;
+  g.fillStyle = bodyCol;
+  for (let dy = -R; dy <= R; dy++) {
+    const w2 = R * R - dy * dy;
+    if (w2 < 0) continue;
+    const w = Math.round(Math.sqrt(w2));
+    g.fillRect(cx - w, cy + dy, w * 2 + 1, 1);
+  }
+  g.fillStyle = toothCol;
+  for (let k = 0; k < N; k++) {
+    const a = rot + k * 2 * Math.PI / N;
+    g.fillRect(Math.round(cx + Math.cos(a) * (r - 0.5)), Math.round(cy + Math.sin(a) * (r - 0.5)), 1, 1);
+    if (r > 6) g.fillRect(Math.round(cx + Math.cos(a) * (r - 1.6)), Math.round(cy + Math.sin(a) * (r - 1.6)), 1, 1);
+  }
+  g.fillStyle = hubCol;
+  g.fillRect(cx - 1, cy - 1, 2, 2);
+}
+function drawMechanism(t, rt) {
+  const { p0, p1, p3 } = gearAngles(t);
+  const brassB = css(BRASS[1][0], BRASS[1][1], BRASS[1][2]);
+  const brassL = css(BRASS[0][0], BRASS[0][1], BRASS[0][2]);
+  const brassD = css(BRASS[2][0], BRASS[2][1], BRASS[2][2]);
+  const ironD = "rgb(40,42,52)";
+  // gear train: G0 (barrel, 30T) -> G1 (12T) = G2 (21T, same shaft) -> G3 (12T)
+  drawGear(330, 134, 10, N0, p0, brassB, brassL, ironD);
+  drawGear(344, 134, 7, N2, p1, brassD, brassB, ironD);
+  drawGear(344, 145, 4, N3, p3, brassB, brassL, ironD);
+  drawGear(344, 134, 4, N1, p1, brassL, brassB, ironD);
+  // crank on barrel shaft
+  const hx = 330 + Math.cos(p0) * 6, hy = 134 + Math.sin(p0) * 6;
+  line(330, 134, hx, hy, ironD);
+  g.fillStyle = brassL; g.fillRect(Math.round(hx) - 1, Math.round(hy) - 1, 2, 2);
+  // drum
+  disc(330, 126, 4, (d2) => d2 > 9 ? ironD : "rgb(64,66,78)");
+  // chain + drive weight
+  const frac = weightFrac(t);
+  const wTop = Math.round(W_TOP + (W_BOT - W_TOP) * frac);
+  for (let y = 130; y < wTop; y += 2) {
+    g.fillStyle = ((y >> 1) & 1) ? "rgb(96,94,104)" : "rgb(64,62,72)";
+    g.fillRect(334, y, 1, 2);
+  }
+  g.fillStyle = "rgb(52,50,60)"; g.fillRect(331, wTop, 6, 10);
+  g.fillStyle = "rgb(88,86,96)"; g.fillRect(331, wTop + 3, 6, 1); g.fillRect(331, wTop + 7, 6, 1);
+  g.fillStyle = ironD; g.fillRect(334, wTop - 1, 1, 1);
+  return { frac, wTop, hx, hy, p0 };
+}
+function drawLensAndLamp(t, rt) {
+  const { p3 } = gearAngles(t);
+  const theta = p3;
+  const lamp = lampOn(t);
+  const lvl = dlLevel(t);
+  // lens body
+  const x0 = 323, x1 = 337, y0 = 95, y1 = 109;
+  const glass = lamp ? "rgb(96,84,56)" : lvl >= 3 ? "rgb(168,204,220)" : "rgb(30,44,66)";
+  g.fillStyle = glass; g.fillRect(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+  for (let y = y0; y <= y1; y += 2) {
+    g.fillStyle = lamp ? "rgb(120,102,64)" : lvl >= 3 ? "rgb(140,180,200)" : "rgb(24,36,56)";
+    g.fillRect(x0, y, x1 - x0 + 1, 1);
+  }
+  // rotating highlight band (shows lens rotation from the side)
+  const hxo = Math.round(330 + Math.cos(theta) * 5);
+  g.fillStyle = lamp ? "rgb(255,236,150)" : "rgb(206,226,244)";
+  g.fillRect(hxo - 1, y0, 2, y1 - y0 + 1);
+  g.fillStyle = lamp ? "rgb(255,214,96)" : "rgb(160,190,216)";
+  const hxo2 = Math.round(330 + Math.cos(theta + Math.PI) * 5);
+  g.fillRect(hxo2, y0, 1, y1 - y0 + 1);
+  // lamp flame
+  if (lamp) {
+    const fl = hash2(0, (rt * 6) | 0);
+    disc(330, 101, 4, (d2, r, dx, dy) => (d2 > 4 && hash2(330 + dx, 101 + dy) < 0.5) ? "rgb(255,190,80)" : null);
+    g.fillStyle = css(FLAME[0][0], FLAME[0][1], FLAME[0][2]);
+    g.fillRect(329, 99, 2, 3);
+    if (fl > 0.4) { g.fillStyle = css(FLAME[1][0], FLAME[1][1], FLAME[1][2]); g.fillRect(330, 97 + ((fl * 2) | 0), 1, 2); }
+    if (fl > 0.7) { g.fillStyle = css(FLAME[2][0], FLAME[2][1], FLAME[2][2]); g.fillRect(329, 97, 1, 1); }
+  }
+  return { theta, lamp };
+}
+function drawBeam(t, rt, lvl) {
+  const { theta, lamp } = drawLensAndLampState;
+  if (!lamp) return;
+  const c = Math.cos(theta), s = Math.sin(theta);
+  const f = Math.max(0, s);           // beam points at viewer -> flash
+  const ac = Math.abs(c);
+  // side beam: lengthens/shortens as it sweeps (continuous, pixel-column based)
+  if (ac > 0.06) {
+    const L = 26 + 148 * ac;
+    const dir = c > 0 ? 1 : -1;
+    const tipX = 330 + dir * L, tipY = 101 + 0.22 * L;
+    const xa = Math.min(330, Math.round(tipX)), xb = Math.max(330, Math.round(tipX));
+    const span = Math.max(1, Math.abs(tipX - 330));
+    for (let x = xa; x <= xb; x++) {
+      const u = Math.abs(x - 330) / span;
+      const y = Math.round(101 + (tipY - 101) * u);
+      const h = 2 + Math.round(u * 5);
+      const band = u < 0.25 ? 0 : u < 0.6 ? 1 : 2;
+      if (hash2(x * 7, y * 13) > 0.95 && u > 0.65) continue; // dithered far edge only
+      g.fillStyle = css(BEAM[band][0], BEAM[band][1], BEAM[band][2]);
+      g.fillRect(x, y - (h >> 1), 1, h);
+      if (u < 0.7) { g.fillStyle = css(BEAM[0][0], BEAM[0][1], BEAM[0][2]); g.fillRect(x, y, 1, 1); } // bright core
+    }
+    // light what the beam crosses:
+    // clouds
+    for (const cl of clouds) {
+      const cx = Math.round(((cl.x + rt * (1.2 + windSpd(t) * 0.18) * cl.s) % 560) - 40);
+      if (cx < Math.min(330, tipX) - 8 || cx > Math.max(330, tipX) + 8) continue;
+      const by = 101 + 0.22 * Math.abs(cx - 330);
+      if (Math.abs(cl.y - by) < 7) {
+        g.fillStyle = "rgb(255,240,176)";
+        for (const bl of cl.blobs) {
+          for (let dx = -bl.w; dx <= bl.w; dx += 2) {
+            if (hash2(cx + dx, cl.y) > 0.45) continue;
+            const q = dx / bl.w;
+            const hh = Math.max(1, Math.round(bl.h * Math.sqrt(Math.max(0, 1 - q * q))));
+            g.fillRect(cx + bl.dx + dx, cl.y + bl.dy - hh, 1, hh * 2);
+          }
+        }
+      }
+    }
+    // headland
+    if (tipX > 416 && tipX < BW && ac > 0.7) {
+      for (let x = Math.max(416, Math.round(tipX) - 8); x <= Math.min(BW - 1, Math.round(tipX) + 8); x++) {
+        if (hash2(x, 5) < 0.6) {
+          g.fillStyle = "rgb(255,232,150)";
+          g.fillRect(x, headTop[x], 1, Math.min(10, HORIZON - headTop[x]));
+        }
+      }
+    }
+    // sea sparkle where the beam tip meets the water
+    if (tipY >= HORIZON - 4) {
+      for (let k = 0; k < 14; k++) {
+        const sx = Math.round(tipX + (hash2(k, 1) - 0.5) * 14);
+        const sy = HORIZON + 2 + ((hash2(k, 2) * 8) | 0);
+        if (!inRock(sx, sy)) { g.fillStyle = "rgb(255,240,180)"; g.fillRect(sx, sy, 2, 1); }
+      }
+    }
+  }
+  // flare lights nearby clouds when the beam sweeps past the viewer
+  if (f > 0.45) {
+    for (const cl of clouds) {
+      const cx = Math.round(((cl.x + rt * (1.2 + windSpd(t) * 0.18) * cl.s) % 560) - 40);
+      const ddx = cx - 330, ddy = cl.y - 101;
+      if (ddx * ddx + ddy * ddy >= 34 * 34) continue;
+      g.fillStyle = "rgb(255,240,176)";
+      for (const bl of cl.blobs) {
+        for (let dx = -bl.w; dx <= bl.w; dx += 2) {
+          if (hash2(cx + dx, cl.y + 1) > 0.5) continue;
+          const q = dx / bl.w;
+          const hh = Math.max(1, Math.round(bl.h * Math.sqrt(Math.max(0, 1 - q * q))));
+          g.fillRect(cx + bl.dx + dx, cl.y + bl.dy - hh, 1, hh * 2);
+        }
+      }
+    }
+  }
+  // flare when sweeping past the viewer
+  if (f > 0.03) {
+    for (const rr of [4, 7, 10, 13]) {
+      if (f < rr / 16) continue;
+      for (let dy = -rr; dy <= rr; dy++) {
+        for (let dx = -rr; dx <= rr; dx++) {
+          const d2 = dx * dx + dy * dy;
+          if (d2 <= rr * rr && d2 > (rr - 2) * (rr - 2) && hash2(330 + dx, 101 + dy) < f * 1.1) {
+            const band = rr < 6 ? 0 : rr < 9 ? 1 : 2;
+            g.fillStyle = css(BEAM[band][0], BEAM[band][1], BEAM[band][2]);
+            g.fillRect(330 + dx, 101 + dy, 1, 1);
+          }
+        }
+      }
+    }
+    // beam reflection on the sea + flare-lit rock foam
+    for (let y = HORIZON + 2; y < 238; y += 2) {
+      const spread = 1 + Math.round(f * 5);
+      for (let x = 330 - spread; x <= 330 + spread; x++) {
+        if (inRock(x, y)) continue;
+        if (hash2(x, y + ((rt * 4) | 0)) < f * 0.8) {
+          g.fillStyle = css(BEAM[1][0], BEAM[1][1], BEAM[1][2]);
+          g.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+    if (f > 0.55) {
+      for (let y = 206; y < 240; y += 2) {
+        if (rockLx[y] < 0) continue;
+        g.fillStyle = "rgb(255,238,180)";
+        g.fillRect(rockLx[y] - 1, y, 1, 1);
+        g.fillRect(rockRx[y], y, 1, 1);
+      }
+      // warm rim on gallery + dome
+      g.fillStyle = "rgb(255,224,140)";
+      for (let x = 293; x <= 367; x += 3) if (hash2(x, 9) < f) g.fillRect(x, 76, 1, 1);
+      for (let x = 304; x <= 356; x += 2) {
+        const u = (x - 330) / 28;
+        if (Math.abs(u) > 1) continue;
+        const topY = 84 - Math.round(26 * Math.sqrt(1 - u * u));
+        if (hash2(x, 11) < f * 0.8) g.fillRect(x, topY, 1, 1);
+      }
+    }
+  }
+}
+let drawLensAndLampState = { theta: 0, lamp: false };
+
+function drawGlassAndClock(t, rt, lvl) {
+  const lamp = lampOn(t);
+  // lantern room glass panes
+  const panes = [[306, 310], [310, 318], [318, 344], [344, 350], [350, 354]];
+  for (const [a, b] of panes) {
+    if (lamp && lvl <= 2) {
+      g.fillStyle = "rgb(64,52,40)";
+      g.fillRect(a + 1, 89, b - a - 1, 21);
+      for (let y = 89; y < 110; y += 2)
+        for (let x = a + 1; x < b; x++)
+          if (hash2(x, y) < 0.2) { g.fillStyle = "rgb(238,178,86)"; g.fillRect(x, y, 1, 1); }
+    } else {
+      g.fillStyle = lvl >= 3 ? "rgb(152,192,216)" : "rgb(16,24,48)";
+      g.fillRect(a + 1, 89, b - a - 1, 21);
+      if (lvl >= 3 && hash2(a, 1) > 0.5) { g.fillStyle = "rgb(206,228,240)"; g.fillRect(a + 2, 91, 2, 8); }
+    }
+  }
+  // quarters window
+  if (lvl <= 1) {
+    g.fillStyle = "rgb(238,178,86)"; g.fillRect(346, 154, 5, 5);
+    g.fillStyle = "rgb(255,214,120)"; g.fillRect(347, 155, 2, 2);
+  } else {
+    g.fillStyle = lvl >= 3 ? "rgb(152,192,216)" : "rgb(20,28,52)";
+    g.fillRect(346, 154, 5, 5);
+  }
+  // cottage windows
+  for (const wx of [221, 249]) {
+    if (lvl <= 1) {
+      g.fillStyle = "rgb(238,178,86)"; g.fillRect(wx, 189, 5, 5);
+      g.fillStyle = "rgb(255,214,120)"; g.fillRect(wx + 1, 190, 2, 2);
+    } else {
+      g.fillStyle = lvl >= 3 ? "rgb(152,192,216)" : "rgb(20,28,52)";
+      g.fillRect(wx, 189, 5, 5);
+    }
+  }
+  // clock face + hands + pendulum (shows simulated time)
+  const cx = 325, cy = 157;
+  g.fillStyle = "rgb(40,38,46)";
+  const mA = ((t / 3600) % 1) * Math.PI * 2;
+  const hA = ((t / 43200) % 1) * Math.PI * 2;
+  g.fillRect(cx, cy, 1, 1);
+  g.fillStyle = "rgb(30,28,36)";
+  g.fillRect(cx + Math.round(Math.sin(mA) * 2), cy - Math.round(Math.cos(mA) * 2), 1, 1);
+  g.fillRect(cx + Math.round(Math.sin(hA) * 1), cy - Math.round(Math.cos(hA) * 1), 1, 1);
+  const pa = Math.sin(t / 768 * Math.PI * 2) * 0.45;
+  const bx = Math.round(cx + Math.sin(pa) * 3);
+  g.fillStyle = "rgb(120,116,104)";
+  line(cx, 161, bx, 165, "rgb(120,116,104)");
+  g.fillStyle = css(BRASS[0][0], BRASS[0][1], BRASS[0][2]);
+  g.fillRect(bx - 1, 165, 2, 2);
+  // stove fire
+  const fl = (rt * 8) | 0;
+  for (let i = 0; i < 3; i++) {
+    if (hash2(i, fl) > 0.35) {
+      g.fillStyle = css(FLAME[i][0], FLAME[i][1], FLAME[i][2]);
+      g.fillRect(339 + i, 169 + ((hash2(i, fl + 1) * 2) | 0), 1, 2);
+    }
+  }
+  if (lvl <= 2) {
+    for (let dy = -5; dy <= 5; dy++)
+      for (let dx = -6; dx <= 6; dx++) {
+        if (dx * dx + dy * dy > 30) continue;
+        if (hash2(340 + dx, 170 + dy) < (lvl <= 1 ? 0.22 : 0.1)) {
+          g.fillStyle = "rgb(255,170,70)";
+          g.fillRect(340 + dx, 170 + dy, 1, 1);
+        }
+      }
+  }
+}
+function drawWeathervane(t) {
+  const a = windDir(t);
+  const ax = Math.sin(a) * 4;
+  g.fillStyle = "rgb(210,214,224)";
+  const x0 = 330 - ax, x1 = 330 + ax;
+  line(x0, 42, x1, 42, "rgb(210,214,224)");
+  const hd = ax >= 0 ? 1 : -1;
+  g.fillRect(Math.round(x1), 41, 1, 3);
+  g.fillRect(Math.round(x1 + hd), 42, 1, 1);
+  g.fillRect(Math.round(x0 - hd), 41, 1, 1);
+  g.fillRect(Math.round(x0 - hd), 43, 1, 1);
+}
+function drawWarmOverlay(t, rt, lvl) {
+  if (!lampOn(t) || lvl > 2) return;
+  // warm lamp glow confined to the upper rooms (lantern + watch room);
+  // lower floors keep their warm-wood palette instead of a speckle field
+  const dens = 0.035;
+  for (let y = 88; y < 126; y++) {
+    for (let x = IX0 + 1; x < IX1 - 1; x++) {
+      if (hash2(x, y) < dens) {
+        g.fillStyle = "rgb(" + WARM[0] + "," + WARM[1] + "," + WARM[2] + ")";
+        g.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+}
+
+/* ---------------- keeper: schedule + sprite ---------------- */
+function routePts(fA, xA, fB, xB) {
+  const w = [[xA, FEET[fA]]];
+  if (fB > fA) {
+    w.push([309, FEET[fA]]);
+    for (let f = fA; f < fB; f++) {
+      w.push([319, FEET[f + 1]]);
+      if (f + 1 < fB) w.push([309, FEET[f + 1]]);
+    }
+    if (xB !== 319) w.push([xB, FEET[fB]]);
+  } else if (fB < fA) {
+    w.push([319, FEET[fA]]);
+    for (let f = fA; f > fB; f--) {
+      w.push([309, FEET[f - 1]]);
+      if (f - 1 > fB) w.push([319, FEET[f - 1]]);
+    }
+    if (xB !== 309) w.push([xB, FEET[fB]]);
+  } else if (xB !== xA) {
+    w.push([xB, FEET[fA]]);
+  }
+  const segs = [];
+  for (let i = 0; i < w.length - 1; i++) {
+    const [x0, y0] = w[i], [x1, y1] = w[i + 1];
+    segs.push({ x0, y0, x1, y1, len: Math.hypot(x1 - x0, y1 - y0), stair: y1 !== y0 });
+  }
+  return segs;
+}
+const SCH = [
+  { t0: 0.0,  t1: 5.5,  k: "sleep" },
+  { t0: 5.5,  t1: 5.86, k: "route", fA: 2, xA: 347, fB: 4, xB: 336 },
+  { t0: 5.86, t1: 6.0,  k: "task", task: "douse", f: 4, x: 336, face: -1 },
+  { t0: 6.0,  t1: 6.42, k: "route", fA: 4, xA: 336, fB: 2, xB: 325 },
+  { t0: 6.42, t1: 7.0,  k: "task", task: "eat",   f: 2, x: 325, face: 1 },
+  { t0: 7.0,  t1: 7.75, k: "task", task: "write", f: 2, x: 325, face: 1 },
+  { t0: 7.75, t1: 8.08, k: "route", fA: 2, xA: 325, fB: 1, xB: 314 },
+  { t0: 8.08, t1: 8.75, k: "task", task: "oil",   f: 1, x: 314, face: -1 },
+  { t0: 8.75, t1: 9.1,  k: "route", fA: 1, xA: 314, fB: 3, xB: 326 },
+  { t0: 9.1,  t1: 9.22, k: "task", task: "wind",  f: 3, x: 326, face: 1 },
+  { t0: 9.22, t1: 9.75, k: "stand", f: 3, x: 326, face: 1 },
+  { t0: 9.75, t1: 10.1, k: "route", fA: 3, xA: 326, fB: 2, xB: 333 },
+  { t0: 10.1, t1: 10.8, k: "stand", f: 2, x: 333, face: 1 },
+  { t0: 10.8, t1: 11.5, k: "task", task: "eat",   f: 2, x: 325, face: 1 },
+  { t0: 11.5, t1: 12.2, k: "task", task: "write", f: 2, x: 325, face: 1 },
+  { t0: 12.2, t1: 13.2, k: "stand", f: 2, x: 333, face: 1 },
+  { t0: 13.2, t1: 13.9, k: "route", fA: 2, xA: 333, fB: 1, xB: 314 },
+  { t0: 13.9, t1: 14.4, k: "task", task: "oil",   f: 1, x: 314, face: -1 },
+  { t0: 14.4, t1: 14.75,k: "route", fA: 1, xA: 314, fB: 2, xB: 346 },
+  { t0: 14.75,t1: 17.3, k: "stand", f: 2, x: 346, face: 1 },
+  { t0: 17.3, t1: 18.5, k: "task", task: "eat",   f: 2, x: 325, face: 1 },
+  { t0: 18.5, t1: 18.9, k: "task", task: "write", f: 2, x: 325, face: 1 },
+  { t0: 18.9, t1: 19.25,k: "route", fA: 2, xA: 346, fB: 4, xB: 336 },
+  { t0: 19.25,t1: 19.42,k: "task", task: "light", f: 4, x: 336, face: -1 },
+  { t0: 19.42,t1: 19.8, k: "route", fA: 4, xA: 336, fB: 2, xB: 325 },
+  { t0: 19.8, t1: 20.5, k: "task", task: "write", f: 2, x: 325, face: 1 },
+  { t0: 20.5, t1: 20.9, k: "route", fA: 2, xA: 325, fB: 3, xB: 326 },
+  { t0: 20.9, t1: 21.1, k: "stand", f: 3, x: 326, face: 1 },
+  { t0: 21.1, t1: 21.22,k: "task", task: "wind",  f: 3, x: 326, face: 1 },
+  { t0: 21.22,t1: 21.6, k: "route", fA: 3, xA: 326, fB: 2, xB: 333 },
+  { t0: 21.6, t1: 22.0, k: "route", fA: 2, xA: 333, fB: 2, xB: 347 },
+  { t0: 22.0, t1: 24.0, k: "sleep" }
+];
+function evalSch(h) {
+  for (const e of SCH) {
+    if (h < e.t0 || h >= e.t1) continue;
+    if (e.k === "sleep") return { x: 347, y: 176, face: -1, mode: "sleep" };
+    if (e.k === "route") {
+      if (!e._segs) e._segs = routePts(e.fA, e.xA, e.fB, e.xB);
+      const segs = e._segs;
+      let total = 0;
+      for (const s of segs) total += s.len;
+      let d = (h - e.t0) / (e.t1 - e.t0) * total;
+      let px = segs[0].x0, py = segs[0].y0, face = 1, mode = "walk", acc = 0;
+      for (const s of segs) {
+        if (d <= s.len || s === segs[segs.length - 1]) {
+          const u = s.len > 0 ? d / s.len : 0;
+          px = s.x0 + (s.x1 - s.x0) * u;
+          py = s.y0 + (s.y1 - s.y0) * u;
+          if (s.x1 !== s.x0) face = s.x1 > s.x0 ? 1 : -1;
+          mode = s.stair ? "stair" : "walk";
+          acc += d;
+          break;
+        }
+        acc += s.len; d -= s.len;
+      }
+      return { x: px, y: py, face, mode, phase: acc / 5 };
+    }
+    if (e.k === "task") return { x: e.x, y: FEET[e.f], face: e.face, mode: e.task, task: e.task };
+    return { x: e.x, y: FEET[e.f], face: e.face, mode: "stand" };
+  }
+  return { x: 347, y: 176, face: -1, mode: "sleep" };
+}
+function logLine(h) {
+  for (const e of SCH) {
+    if (h < e.t0 || h >= e.t1) continue;
+    if (e.k === "sleep") return "KEEPER BRINE SLEEPS. THE LAMP KEEPS WATCH.";
+    if (e.k === "route") {
+      const up = e.fB > e.fA;
+      const names = { 1: "OIL STORE", 2: "QUARTERS", 3: "WATCH ROOM", 4: "LANTERN ROOM" };
+      return up ? "CLIMBING THE SPIRAL STAIR TO THE " + names[e.fB] + "."
+                : "DESCENDING THE SPIRAL STAIR TO THE " + names[e.fB] + ".";
+    }
+    if (e.k === "task") {
+      return { eat: "BREAKING BREAD AT THE TABLE.",
+               write: "WRITING IN THE LOGBOOK.",
+               oil: "CHECKING THE OIL STORE. CASKS SOUND FULL.",
+               wind: "WINDING THE DRIVE WEIGHT BACK UP.",
+               light: "LIGHTING THE LAMP AT DUSK.",
+               douse: "PUTTING OUT THE LAMP AT DAWN." }[e.task] || "AT WORK.";
+    }
+    return { 3: "INSPECTING THE GEAR TRAIN.", 2: "TENDING THE STOVE FIRE." }[e.f] || "STANDING WATCH.";
+  }
+  return "AT REST.";
+}
+function drawKeeper(k, t, rt, mech) {
+  const px = Math.round(k.x), py = Math.round(k.y);
+  if (k.mode === "sleep") {
+    g.fillStyle = "rgb(216,168,124)"; g.fillRect(345, 166, 2, 2);       // head
+    g.fillStyle = "rgb(40,44,64)";    g.fillRect(345, 165, 2, 1);       // cap
+    g.fillStyle = "rgb(96,74,52)";    g.fillRect(347, 167, 5, 4);       // blanket
+    g.fillStyle = "rgb(78,60,42)";    g.fillRect(347, 170, 5, 1);
+    return;
+  }
+  const lvl = dlLevel(t);
+  const coat = lvl <= 1 ? "rgb(44,48,70)" : lvl === 2 ? "rgb(64,66,86)" : "rgb(58,74,104)";
+  const trouser = "rgb(38,38,48)";
+  const skin = "rgb(216,168,124)";
+  const bob = (k.mode === "walk" || k.mode === "stair") ? ((k.phase | 0) & 1) : 0;
+  const y0 = py - 11 + (k.mode === "oil" ? 2 : 0) + bob;
+  // legs
+  g.fillStyle = trouser;
+  if (k.mode === "walk" || k.mode === "stair") {
+    const lo = ((k.phase | 0) & 1) ? 1 : -1;   // alternating stride, no clearRect
+    g.fillRect(px - 1 + lo, py - 3, 1, 3);
+    g.fillRect(px + 1 - lo, py - 3, 1, 3);
+  } else {
+    g.fillRect(px - 1, py - 3, 1, 3);
+    g.fillRect(px + 1, py - 3, 1, 3);
+  }
+  // body
+  g.fillStyle = coat;
+  g.fillRect(px - 2, y0 + 3, 4, 5);
+  // head + cap
+  g.fillStyle = skin; g.fillRect(px - 1, y0, 2, 2);
+  g.fillStyle = "rgb(34,36,52)"; g.fillRect(px - 1, y0 - 1, 3, 1);
+  // arms per activity
+  g.fillStyle = coat;
+  if (k.mode === "wind" && mech) {
+    line(px + 1, y0 + 4, Math.round(mech.hx), Math.round(mech.hy), coat);
+    g.fillStyle = skin; g.fillRect(Math.round(mech.hx), Math.round(mech.hy), 1, 1);
+  } else if (k.mode === "write") {
+    const wv = Math.sin(rt * 6) * 1.5;
+    line(px + 1, y0 + 4, px + 3 + Math.round(wv), y0 + 6, coat);
+    g.fillStyle = skin; g.fillRect(px + 3 + Math.round(wv), y0 + 6, 1, 1);
+  } else if (k.mode === "light" || k.mode === "douse") {
+    line(px - 1, y0 + 4, px - 4, y0 - 2, coat);
+    g.fillStyle = skin; g.fillRect(px - 4, y0 - 3, 1, 1);
+  } else if (k.mode === "oil") {
+    line(px - 1, y0 + 5, px - 4, y0 + 7, coat);
+    g.fillStyle = skin; g.fillRect(px - 5, y0 + 7, 1, 1);
+  } else if (k.mode === "eat") {
+    line(px + 1, y0 + 4, px + 3, y0 + 3 + Math.round(Math.sin(rt * 4)), coat);
+  } else {
+    g.fillRect(px - 3, y0 + 3, 1, 4);
+    g.fillRect(px + 2, y0 + 3, 1, 4);
+  }
+}
+
+/* ---------------- UI dynamic ---------------- */
+function drawUI(t, rt) {
+  g.drawImage(uiStatic, 0, 0);
+  const hh = Math.floor(t / 3600), mm = Math.floor((t % 3600) / 60);
+  const tstr = (hh < 10 ? "0" : "") + hh + ":" + (mm < 10 ? "0" : "") + mm;
+  const w = windSpd(t);
+  text(tstr, 398, 10, UI.text, 1);
+  text(Math.round(w) + " KM/H " + compassOf(windDir(t)), 398, 20, UI.text, 1);
+  text(lampOn(t) ? "LIT" : "UNLIT", 398, 30, lampOn(t) ? UI.accent : UI.dim, 1);
+  text((OMEGA3 * 180 / Math.PI).toFixed(2) + "°/S", 398, 40, UI.text, 1);
+  text("X" + speed, 398, 50, UI.text, 1);
+  // keeper log
+  const h = t / 3600;
+  text(logLine(h), 12, 240, UI.text, 1);
+  const wf = w < 6 ? "CALM" : w < 10 ? "SLIGHT" : w < 14 ? "MODERATE" : "ROUGH";
+  text("WIND " + compassOf(windDir(t)) + " " + Math.round(w) + " KM/H. SEA " + wf + ".", 12, 246, UI.dim, 1);
+  // timeline marker
+  const mx = Math.round(16 + (t / 86400) * 448);
+  g.fillStyle = UI.accent; g.fillRect(mx - 1, 256, 3, 9);
+  g.fillStyle = "rgb(255,255,255)"; g.fillRect(mx, 256, 1, 2);
+  if (paused) text("PAUSED", 216, 6, UI.accent, 2);
+}
+
+/* ---------------- master draw ---------------- */
+function draw(t) {
+  const rt = t / RS;
+  const lvl = dlLevel(t);
+  drawSky(t);
+  drawStars(t, rt, lvl);
+  drawSunMoon(t, rt);
+  drawClouds(t, rt, lvl);
+  drawSea(t, rt, lvl);
+  g.drawImage(bgStatic[lvl], 0, 0);
+  const mode = lvl >= 3 ? 0 : lvl === 2 ? 1 : 2;
+  g.drawImage(inStatic[mode], 0, 0);
+  drawGlassAndClock(t, rt, lvl);
+  const mech = drawMechanism(t, rt);
+  drawLensAndLampState = drawLensAndLamp(t, rt);
+  drawWarmOverlay(t, rt, lvl);
+  drawKeeper(evalSch(t / 3600), t, rt, mech);
+  drawSmoke(t, rt, lvl);
+  drawWeathervane(t);
+  drawForegroundWater(t, rt, lvl);
+  drawFoam(t, rt, lvl, drawLensAndLampState.lamp ? Math.max(0, Math.sin(drawLensAndLampState.theta)) : 0);
+  drawBeam(t, rt, lvl);
+  drawUI(t, rt);
+}
+
+/* ---------------- resize / letterbox ---------------- */
+function resize() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.max(1, Math.floor(window.innerWidth * dpr));
+  const h = Math.max(1, Math.floor(window.innerHeight * dpr));
+  disp.width = w; disp.height = h;
+  disp.style.width = window.innerWidth + "px";
+  disp.style.height = window.innerHeight + "px";
+  scale = Math.max(0.2, Math.min(w / BW, h / BH));
+  offX = (w - BW * scale) / 2;
+  offY = (h - BH * scale) / 2;
+  dg.imageSmoothingEnabled = false;
+}
+window.addEventListener("resize", resize);
+
+/* ---------------- input ---------------- */
+function toBuffer(e) {
+  const r = disp.getBoundingClientRect();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const x = (e.clientX - r.left) * dpr, y = (e.clientY - r.top) * dpr;
+  return { x: (x - offX) / scale, y: (y - offY) / scale };
+}
+let dragging = false;
+function setTimeFromPointer(e) {
+  const p = toBuffer(e);
+  if (p.y >= 250 && p.y <= 270 && p.x >= 8 && p.x <= 472) {
+    const f = Math.min(1, Math.max(0, (p.x - 16) / 448));
+    simT = f * 86400;
+  }
+}
+disp.addEventListener("pointerdown", (e) => {
+  const p = toBuffer(e);
+  if (p.y >= 250 && p.y <= 270) { dragging = true; setTimeFromPointer(e); e.preventDefault(); }
+});
+window.addEventListener("pointermove", (e) => { if (dragging) setTimeFromPointer(e); });
+window.addEventListener("pointerup", () => { dragging = false; });
+window.addEventListener("keydown", (e) => {
+  if (e.code === "Space") { paused = !paused; e.preventDefault(); }
+  else if (e.code === "ArrowLeft") { speedIdx = Math.max(0, speedIdx - 1); speed = SPEEDS[speedIdx]; e.preventDefault(); }
+  else if (e.code === "ArrowRight") { speedIdx = Math.min(SPEEDS.length - 1, speedIdx + 1); speed = SPEEDS[speedIdx]; e.preventDefault(); }
+});
+
+/* ---------------- main loop (delta time, frame-rate independent) ---------------- */
+const DAY_REAL = 180; // a full 24 h passes in ~3 minutes
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  if (!paused) simT = (simT + dt * speed * (86400 / DAY_REAL)) % 86400;
+  draw(simT);
+  // blit the low-res buffer to the display canvas: integer scale, nearest neighbour, letterboxed
+  dg.fillStyle = "#05070d";
+  dg.fillRect(0, 0, disp.width, disp.height);
+  dg.imageSmoothingEnabled = false;
+  dg.drawImage(buf, 0, 0, BW, BH, offX, offY, BW * scale, BH * scale);
+  requestAnimationFrame(frame);
+}
+
+/* ---------------- boot ---------------- */
+for (let L = 0; L <= 4; L++) bgStatic.push(renderBg(L));
+inStatic.push(renderInterior(0), renderInterior(1), renderInterior(2));
+renderUI();
+resize();
+requestAnimationFrame(frame);
+
+/* debug/verification hook (read-only state snapshot) */
+window.__lh = {
+  state() {
+    return {
+      t: simT, paused, speed, seed: SEED,
+      lamp: lampOn(simT),
+      wind: windSpd(simT),
+      lensDegPerSimS: OMEGA3 * 180 / Math.PI,
+      keeper: evalSch(simT / 3600).mode,
+      weightFrac: weightFrac(simT)
+    };
+  }
+};
+</script>
+</body>
+</html>

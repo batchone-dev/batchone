@@ -329,6 +329,16 @@ models:
       orbit: "/showcase/builds/orbit/qwen4-35b-a3b-gsq-iq3s.html"
       clock: "/showcase/builds/clock/qwen4-35b-a3b-gsq-iq3s.html"
 
+  - id: qwen4-35b-a3b-gsq-q3k
+    label: "Qwen4 35B-A3B Q3_K"
+    detail: "Strata · GSQ-RCO Q3_K · 5/5"
+    results:
+      fluid: "/showcase/builds/fluid/qwen4-35b-a3b-gsq-q3k.html"
+      lighthouse: "/showcase/builds/lighthouse/qwen4-35b-a3b-gsq-q3k.html?v=2"
+      sand: "/showcase/builds/sand/qwen4-35b-a3b-gsq-q3k.html"
+      orbit: "/showcase/builds/orbit/qwen4-35b-a3b-gsq-q3k.html"
+      clock: "/showcase/builds/clock/qwen4-35b-a3b-gsq-q3k.html"
+
   - id: qwen3.8-flash-next-iq3_s
     label: "Qwen3.8-Flash-Next IQ3_S"
     detail: "Strata · IQ3_S · 7/7"

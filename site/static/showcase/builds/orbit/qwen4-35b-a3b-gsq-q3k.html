@@ -1,0 +1,1090 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Orbital Garden</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #04050e; }
+  #scene {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    display: block; cursor: grab; touch-action: none;
+  }
+  #scene.grabbing { cursor: grabbing; }
+  #hud {
+    position: fixed; top: 12px; left: 12px; z-index: 5;
+    display: flex; flex-direction: column; gap: 8px;
+    font: 12px/1.45 system-ui, "Segoe UI", sans-serif;
+    color: #aab3d6; user-select: none;
+  }
+  .hud-title {
+    letter-spacing: 0.24em; font-size: 11px; text-transform: uppercase;
+    color: #8f9ad0;
+  }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  button {
+    appearance: none;
+    background: rgba(13, 16, 36, 0.72);
+    border: 1px solid rgba(122, 132, 200, 0.28);
+    color: #aab3d6; padding: 5px 10px; border-radius: 6px;
+    font: 12px system-ui, "Segoe UI", sans-serif; cursor: pointer;
+  }
+  button:hover { border-color: rgba(150, 160, 230, 0.55); color: #dfe4ff; }
+  button.on {
+    background: rgba(58, 66, 120, 0.55);
+    border-color: #8b96e0; color: #eef1ff;
+  }
+  #hint { color: #66719c; font-size: 11px; max-width: 430px; }
+  #status {
+    position: fixed; left: 12px; bottom: 10px; z-index: 5;
+    font: 11px ui-monospace, "Cascadia Mono", Consolas, monospace;
+    color: #7d87b4; background: rgba(8, 10, 24, 0.6);
+    padding: 4px 8px; border-radius: 6px;
+    border: 1px solid rgba(122, 132, 200, 0.18);
+  }
+  #help {
+    position: fixed; right: 12px; top: 12px; z-index: 6;
+    background: rgba(10, 12, 28, 0.9);
+    border: 1px solid rgba(122, 132, 200, 0.3);
+    border-radius: 8px; padding: 12px 14px;
+    color: #aab3d6; font: 12px system-ui, "Segoe UI", sans-serif;
+    max-width: 300px;
+  }
+  #help strong { color: #dfe4ff; letter-spacing: 0.06em; }
+  #help ul { margin: 8px 0 0; padding-left: 16px; }
+  #help li { margin: 4px 0; }
+  kbd {
+    background: #1a1f3d; border: 1px solid #39406e; border-radius: 4px;
+    padding: 0 5px; font: 11px ui-monospace, Consolas, monospace; color: #cdd4f5;
+  }
+  noscript {
+    position: fixed; top: 40%; width: 100%; text-align: center;
+    color: #aab3d6; font: 14px system-ui, sans-serif;
+  }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="Orbital Garden: an interactive gravitational system with planets, moons, an asteroid belt and comets"></canvas>
+
+<div id="hud">
+  <div class="hud-title">Orbital Garden</div>
+  <div class="row" id="speedRow" role="group" aria-label="time speed">
+    <button type="button" data-speed="0" aria-pressed="false">Pause</button>
+    <button type="button" data-speed="0.5" aria-pressed="false">&#189;&#215;</button>
+    <button type="button" data-speed="1" aria-pressed="true" class="on">1&#215;</button>
+    <button type="button" data-speed="2" aria-pressed="false">2&#215;</button>
+    <button type="button" data-speed="4" aria-pressed="false">4&#215;</button>
+    <button type="button" data-speed="8" aria-pressed="false">8&#215;</button>
+  </div>
+  <div class="row" role="group" aria-label="scene controls">
+    <button type="button" id="btnLabels" class="on" aria-pressed="true">Labels</button>
+    <button type="button" id="btnTrails" class="on" aria-pressed="true">Trails</button>
+    <button type="button" id="btnReset">Reset</button>
+    <button type="button" id="btnHelp" aria-expanded="false">Help</button>
+  </div>
+  <div id="hint">drag pan &#183; wheel zoom &#183; click empty space: add a small mass &#183; click a body: focus</div>
+</div>
+
+<div id="status" role="status" aria-live="polite"></div>
+
+<div id="help" hidden>
+  <strong>ORBITAL GARDEN &#183; controls</strong>
+  <ul>
+    <li>drag &#8212; pan &#183; wheel / pinch &#8212; zoom</li>
+    <li>click empty space &#8212; add a small mass</li>
+    <li>click a body &#8212; focus it &#183; <kbd>Esc</kbd> &#8212; unfocus</li>
+    <li><kbd>Space</kbd> &#8212; pause / resume</li>
+    <li><kbd>[</kbd> <kbd>]</kbd> or <kbd>&#8722;</kbd> <kbd>+</kbd> &#8212; speed, pause to 8&#215;</li>
+    <li><kbd>L</kbd> &#8212; labels &#183; <kbd>T</kbd> &#8212; trails</li>
+    <li><kbd>R</kbd> &#8212; reset to the same seed (reproducible)</li>
+    <li><kbd>H</kbd> &#8212; this panel</li>
+    <li>reduced motion: the scene starts paused</li>
+  </ul>
+</div>
+
+<noscript><p>Orbital Garden requires JavaScript.</p></noscript>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------------- error collection (used for self-verification) ---------------- */
+  var ERRORS = [];
+  window.addEventListener('error', function (e) {
+    ERRORS.push(String((e && e.message) || 'error'));
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    ERRORS.push('unhandledrejection: ' + String(e && e.reason));
+  });
+
+  /* ---------------- constants ---------------- */
+  var TAU = Math.PI * 2;
+  var SEED = 1337;                 // reset always restores this seed
+  var G = 1;
+  var MU_STAR = 22000;             // gravitational parameter of the star (G * M)
+  var STEP = 1 / 120;              // fixed simulation step, in sim seconds
+  var MAX_STEPS = 600;             // integration steps cap per frame
+  var MAX_BODIES = 240;            // body cap
+  var TRAIL_TAU = 24;              // long-exposure: trails decay to 1/e in 24 sim seconds
+  var BELT_COUNT = 110;
+  var SPEEDS = [0, 0.5, 1, 2, 4, 8];
+  var REDUCED = window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  var PLANETS = [
+    { name: 'Ilex',     r: 62,  m: 18, rad: 3.2, color: '#8a93a6', moons: [{ a: 2.0, m: 0.6 }] },
+    { name: 'Mira',     r: 102, m: 55, rad: 4.6, color: '#a98f8f', moons: [{ a: 3.2, m: 0.9 }, { a: 4.8, m: 0.5 }] },
+    { name: 'Ochre',    r: 152, m: 95, rad: 5.6, color: '#a89a7a', moons: [{ a: 6.5, m: 1.6 }] },
+    { name: 'Thalassa', r: 215, m: 40, rad: 4.0, color: '#7f95a3', moons: [{ a: 5.5, m: 0.8 }] }
+  ];
+  var MOON_NAMES = ['Lune', 'Petit', 'Umbra', 'Fringe', 'Talone'];
+  var MOON_COLORS = ['#9aa0ad', '#8f96a4', '#a3a8b4', '#8d94a2', '#98a2ae'];
+  var MOTE_COLORS = ['#9aa3b8', '#a89da2', '#8fa8a0'];
+  var STAR_COLORS = ['#cdd3ff', '#aab4dd', '#ffd9a8', '#9fd6e8', '#e8ecff'];
+  var TRAIL_STYLE = {
+    planet:   { w: 1.5, a: 0.50 },
+    mote:     { w: 1.3, a: 0.45 },
+    moon:     { w: 1.1, a: 0.42 },
+    asteroid: { w: 0.8, a: 0.26 },
+    comet:    { w: 1.3, a: 0.50 }
+  };
+
+  /* ---------------- dom + canvases ---------------- */
+  var canvas = document.getElementById('scene');
+  var vctx = canvas.getContext('2d');
+  function makeCanvas() { return document.createElement('canvas'); }
+  var scene = makeCanvas(),  sctx  = scene.getContext('2d');
+  var trail = makeCanvas(),  tctx  = trail.getContext('2d');
+  var trailB = makeCanvas(), tbctx = trailB.getContext('2d');
+  var bloom = makeCanvas(),  bctx  = bloom.getContext('2d');
+  var ca = makeCanvas(),     cactx = ca.getContext('2d');
+  var bgBase = makeCanvas(), bgctx = bgBase.getContext('2d');
+
+  var CAN_FILTER = (function () {
+    try {
+      var t = document.createElement('canvas').getContext('2d');
+      t.filter = 'blur(2px)';
+      return t.filter === 'blur(2px)';
+    } catch (err) { return false; }
+  })();
+
+  /* ---------------- state ---------------- */
+  var cw = 0, ch = 0, dpr = 1, W = 0, H = 0, bw = 0, bh = 0, cw2 = 0, ch2 = 0;
+  var fitZoom = 1, z = 1;                 // z = css px per world unit
+  var bodies = [], stars = [], pulses = [];
+  var starBody = null, focused = null;
+  var rng = mulberry32(SEED);
+  var simTime = 0, acc = 0;
+  var speed = 1, lastSpeed = 1;
+  var showLabels = true, showTrails = true;
+  var camX = 0, camY = 0, zoomRel = 1;
+  var prevCamX = 0, prevCamY = 0, prevZ = 1;
+  var nextCometAt = 0, cometSeq = 0, moteSeq = 0, moonNameSeq = 0;
+  var running = false, raf = 0, last = 0, lastStatusT = 0;
+  var statusOverride = null;
+  var vignetteGrad = null;
+  var INITIAL_COUNT = 0;
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  function shade(hex, amt) {
+    var n = parseInt(hex.slice(1), 16);
+    var r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    if (amt >= 0) {
+      r += (255 - r) * amt; g += (255 - g) * amt; b += (255 - b) * amt;
+    } else {
+      var k = 1 + amt; r *= k; g *= k; b *= k;
+    }
+    return 'rgb(' + (r | 0) + ',' + (g | 0) + ',' + (b | 0) + ')';
+  }
+
+  /* ---------------- layout / resize (high-DPI, responsive) ---------------- */
+  function resize() {
+    cw = window.innerWidth; ch = window.innerHeight;
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = Math.max(1, Math.round(cw * dpr));
+    H = Math.max(1, Math.round(ch * dpr));
+    bw = Math.max(1, W >> 2); bh = Math.max(1, H >> 2);
+    cw2 = Math.max(1, W >> 1); ch2 = Math.max(1, H >> 1);
+    canvas.width = W; canvas.height = H;
+    canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
+    scene.width = W; scene.height = H;
+    trail.width = W; trail.height = H;
+    trailB.width = W; trailB.height = H;
+    bloom.width = bw; bloom.height = bh;
+    ca.width = cw2; ca.height = ch2;
+    bgBase.width = W; bgBase.height = H;
+    fitZoom = Math.min(cw, ch) / 640;
+    z = fitZoom * zoomRel;
+    buildBackdrop();
+    vignetteGrad = vctx.createRadialGradient(
+      W / 2, H / 2, Math.min(W, H) * 0.38,
+      W / 2, H / 2, Math.max(W, H) * 0.78
+    );
+    vignetteGrad.addColorStop(0, 'rgba(1,2,8,0)');
+    vignetteGrad.addColorStop(1, 'rgba(1,2,8,0.5)');
+    clearTrails();
+  }
+
+  function buildBackdrop() {
+    bgctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var g = bgctx.createRadialGradient(cw * 0.5, ch * 0.44, 0, cw * 0.5, ch * 0.44, Math.max(cw, ch) * 0.95);
+    g.addColorStop(0, '#0c0f26');
+    g.addColorStop(0.55, '#070a1a');
+    g.addColorStop(1, '#03040c');
+    bgctx.fillStyle = g;
+    bgctx.fillRect(0, 0, cw, ch);
+    nebula(cw * 0.26, ch * 0.30, Math.min(cw, ch) * 0.55, 'rgba(76,64,150,0.10)');
+    nebula(cw * 0.76, ch * 0.72, Math.min(cw, ch) * 0.50, 'rgba(42,84,136,0.08)');
+    bgctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  function nebula(x, y, r, col) {
+    var g = bgctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, col);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    bgctx.fillStyle = g;
+    bgctx.fillRect(0, 0, cw, ch);
+  }
+
+  function clearTrails() {
+    tctx.setTransform(1, 0, 0, 1, 0, 0);
+    tctx.clearRect(0, 0, W, H);
+    tbctx.setTransform(1, 0, 0, 1, 0, 0);
+    tbctx.clearRect(0, 0, W, H);
+  }
+
+  /* ---------------- scene construction (seeded, reproducible) ---------------- */
+  function init(seed) {
+    rng = mulberry32(seed);
+    bodies.length = 0;
+    pulses.length = 0;
+    cometSeq = 0; moteSeq = 0; moonNameSeq = 0;
+
+    stars.length = 0;
+    for (var i = 0; i < 240; i++) {
+      stars.push({
+        nx: rng(), ny: rng(),
+        r: 0.4 + rng() * 0.9,
+        a: 0.14 + rng() * 0.5,
+        ph: rng() * TAU,
+        sp: 0.5 + rng() * 1.6,
+        c: STAR_COLORS[(rng() * STAR_COLORS.length) | 0]
+      });
+    }
+
+    starBody = {
+      name: 'Vesta', kind: 'star', m: MU_STAR, r: 10,
+      x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, px: 0, py: 0,
+      color: '#ffb45e', trailColor: null
+    };
+    bodies.push(starBody);
+
+    for (var pi = 0; pi < PLANETS.length; pi++) {
+      var p = PLANETS[pi];
+      var a0 = pi * 1.75 + rng() * 1.1;
+      var x = Math.cos(a0) * p.r, y = Math.sin(a0) * p.r;
+      var vc = Math.sqrt(G * MU_STAR / p.r) * (0.985 + rng() * 0.03);
+      var b = {
+        name: p.name, kind: 'planet', m: p.m,
+        x: x, y: y, vx: -Math.sin(a0) * vc, vy: Math.cos(a0) * vc,
+        r: p.rad, color: p.color, ax: 0, ay: 0, px: x, py: y
+      };
+      b.trailColor = shade(p.color, 0.12);
+      bodies.push(b);
+      for (var mi = 0; mi < p.moons.length; mi++) {
+        var mo = p.moons[mi];
+        var ma = rng() * TAU;
+        var vcm = Math.sqrt(G * p.m / mo.a);
+        var col = MOON_COLORS[(moonNameSeq) % MOON_COLORS.length];
+        var mb = {
+          name: MOON_NAMES[moonNameSeq % MOON_NAMES.length], kind: 'moon', m: mo.m,
+          x: x + Math.cos(ma) * mo.a, y: y + Math.sin(ma) * mo.a,
+          vx: b.vx - Math.sin(ma) * vcm, vy: b.vy + Math.cos(ma) * vcm,
+          r: 0.9 + mo.m * 0.35, color: col, ax: 0, ay: 0,
+          px: x + Math.cos(ma) * mo.a, py: y + Math.sin(ma) * mo.a
+        };
+        mb.trailColor = shade(col, 0.12);
+        moonNameSeq++;
+        bodies.push(mb);
+      }
+    }
+
+    for (var ai = 0; ai < BELT_COUNT; ai++) {
+      var aa = rng() * TAU;
+      var ar = 172 + rng() * 36;
+      var avc = Math.sqrt(G * MU_STAR / ar) * (0.985 + rng() * 0.03);
+      var avr = (rng() - 0.5) * 0.5;
+      var ax = Math.cos(aa) * ar, ay = Math.sin(aa) * ar;
+      var ab = {
+        name: null, kind: 'asteroid', m: 0.02 + rng() * 0.1,
+        x: ax, y: ay,
+        vx: -Math.sin(aa) * avc + Math.cos(aa) * avr,
+        vy: Math.cos(aa) * avc + Math.sin(aa) * avr,
+        r: 0.5 + rng() * 0.7,
+        color: shade('#767d8c', (rng() - 0.5) * 0.24),
+        ax: 0, ay: 0, px: ax, py: ay
+      };
+      ab.trailColor = shade('#767d8c', 0.10);
+      bodies.push(ab);
+    }
+
+    nextCometAt = 12 + rng() * 22;
+    simTime = 0; acc = 0;
+    focused = null;
+    camX = 0; camY = 0; zoomRel = 1; z = fitZoom;
+    prevCamX = camX; prevCamY = camY; prevZ = z;
+    clearTrails();
+  }
+
+  /* ---------------- physics: N-body, semi-implicit Euler, fixed step ---------------- */
+  function physicsStep(h) {
+    var n = bodies.length;
+    for (var i = 0; i < n; i++) { bodies[i].ax = 0; bodies[i].ay = 0; }
+    for (var i2 = 0; i2 < n; i2++) {
+      var bi = bodies[i2];
+      for (var j = i2 + 1; j < n; j++) {
+        var bj = bodies[j];
+        var dx = bj.x - bi.x, dy = bj.y - bi.y;
+        var d2 = dx * dx + dy * dy + 1.5;          // softening
+        var inv = 1 / (d2 * Math.sqrt(d2));
+        var f = G * inv;
+        bi.ax += f * bj.m * dx; bi.ay += f * bj.m * dy;
+        bj.ax -= f * bi.m * dx; bj.ay -= f * bi.m * dy;
+      }
+    }
+    for (var k = 0; k < n; k++) {
+      var b = bodies[k];
+      b.vx += b.ax * h; b.vy += b.ay * h;          // semi-implicit Euler
+      b.x += b.vx * h; b.y += b.vy * h;
+    }
+  }
+
+  function pruneBodies() {
+    for (var i = bodies.length - 1; i >= 0; i--) {
+      var b = bodies[i];
+      if (b === starBody) continue;
+      var dx = b.x - starBody.x, dy = b.y - starBody.y;
+      if (dx * dx + dy * dy < starBody.r * starBody.r * 0.72) {
+        if (!REDUCED) pulses.push({ x: b.x, y: b.y, t0: performance.now(), warm: true });
+        if (focused === b) focused = null;
+        bodies.splice(i, 1);
+        continue;
+      }
+      if (b.x * b.x + b.y * b.y > 6760000) {        // escaped beyond 2600 units
+        if (focused === b) focused = null;
+        bodies.splice(i, 1);
+      }
+    }
+  }
+
+  /* ---------------- comets: occasional, high-eccentricity ---------------- */
+  function spawnComet() {
+    var r0 = 380 + rng() * 140;
+    var rp = 52 + rng() * 70;
+    var a = (r0 + rp) / 2;
+    var v = Math.sqrt(G * MU_STAR * (2 / r0 - 1 / a));   // vis-viva, spawn at apoapsis
+    var ang = rng() * TAU;
+    var dir = rng() < 0.75 ? 1 : -1;
+    var b = {
+      name: 'C-' + (++cometSeq), kind: 'comet', m: 0.6,
+      x: Math.cos(ang) * r0, y: Math.sin(ang) * r0,
+      vx: -Math.sin(ang) * v * dir, vy: Math.cos(ang) * v * dir,
+      r: 1.1, color: '#cfe9ee', ax: 0, ay: 0,
+      px: Math.cos(ang) * r0, py: Math.sin(ang) * r0
+    };
+    b.trailColor = shade(b.color, 0.12);
+    bodies.push(b);
+  }
+
+  function maybeSpawnComet() {
+    if (simTime < nextCometAt) return;
+    var comets = 0;
+    for (var i = 0; i < bodies.length; i++) if (bodies[i].kind === 'comet') comets++;
+    if (comets >= 3 || bodies.length >= MAX_BODIES) { nextCometAt = simTime + 8; return; }
+    spawnComet();
+    nextCometAt = simTime + 30 + rng() * 45;
+  }
+
+  /* ---------------- user-added mass ---------------- */
+  function addMassAt(wx, wy) {
+    if (bodies.length >= MAX_BODIES) {
+      flash('body cap (' + MAX_BODIES + ') reached');
+      return;
+    }
+    var dom = starBody, best = -1;
+    for (var i = 0; i < bodies.length; i++) {
+      var b = bodies[i];
+      var dx = b.x - wx, dy = b.y - wy;
+      var s = G * b.m / (dx * dx + dy * dy + 0.5);
+      if (s > best) { best = s; dom = b; }
+    }
+    var rx = wx - dom.x, ry = wy - dom.y;
+    var d = Math.max(1, Math.hypot(rx, ry));
+    var vc = Math.sqrt(G * dom.m / d);            // circular orbit speed
+    var ux = -ry / d, uy = rx / d;                // prograde tangent
+    var jit = 0.95 + rng() * 0.1;
+    var m = 2 + rng() * 4;
+    var color = MOTE_COLORS[moteSeq % MOTE_COLORS.length];
+    var nb = {
+      name: 'Mote-' + (++moteSeq), kind: 'mote', m: m,
+      x: wx, y: wy,
+      vx: dom.vx + ux * vc * jit, vy: dom.vy + uy * vc * jit,
+      r: 1.5 + m * 0.22, color: color, ax: 0, ay: 0, px: wx, py: wy
+    };
+    nb.trailColor = shade(color, 0.12);
+    bodies.push(nb);
+    if (!REDUCED) pulses.push({ x: wx, y: wy, t0: performance.now(), warm: false });
+    flash('added mass · ' + bodies.length + ' bodies');
+  }
+
+  /* ---------------- osculating ellipse (fine orbit lines) ---------------- */
+  function osculatingEllipse(b, at) {
+    var rx = b.x - at.x, ry = b.y - at.y;
+    var r = Math.sqrt(rx * rx + ry * ry);
+    if (r < 1e-6) return null;
+    var vx = b.vx - at.vx, vy = b.vy - at.vy;
+    var v2 = vx * vx + vy * vy;
+    var mu = G * at.m;
+    var eps = v2 / 2 - mu / r;
+    if (eps >= 0) return null;                     // unbound
+    var a = -mu / (2 * eps);
+    var dot = rx * vx + ry * vy;
+    var k = (v2 - mu / r) / mu;
+    var ex = k * rx - dot * vx / mu;
+    var ey = k * ry - dot * vy / mu;
+    var e = Math.hypot(ex, ey);
+    if (e >= 0.995 || a <= 0) return null;
+    return {
+      cx: at.x - ex * a, cy: at.y - ey * a,
+      a: a, b: a * Math.sqrt(1 - e * e), w: Math.atan2(ey, ex)
+    };
+  }
+
+  /* ---------------- camera helpers ---------------- */
+  function worldTransform(ctx) {
+    ctx.setTransform(
+      dpr * z, 0, 0, dpr * z,
+      dpr * (cw / 2 - camX * z),
+      dpr * (ch / 2 - camY * z)
+    );
+  }
+  function screenToWorld(px, py) {
+    return { x: (px - cw / 2) / z + camX, y: (py - ch / 2) / z + camY };
+  }
+  function worldToScreen(x, y) {
+    return { x: (x - camX) * z + cw / 2, y: (y - camY) * z + ch / 2 };
+  }
+
+  function zoomAt(cx, cy, newRel) {
+    newRel = Math.min(10, Math.max(0.35, newRel));
+    if (newRel === zoomRel) return;
+    if (focused) {
+      camX = focused.x; camY = focused.y;          // keep following while zooming
+    } else {
+      var wx = (cx - cw / 2) / z + camX, wy = (cy - ch / 2) / z + camY;
+      zoomRel = newRel;
+      z = fitZoom * zoomRel;
+      camX = wx - (cx - cw / 2) / z;
+      camY = wy - (cy - ch / 2) / z;
+      return;
+    }
+    zoomRel = newRel;
+    z = fitZoom * zoomRel;
+  }
+
+  /* ---------------- trails: long exposure on a persistent canvas ----------------
+     Trail "length" is capped by the exposure time constant TRAIL_TAU (sim seconds):
+     each frame removes fade = 1 - exp(-dtSim / TRAIL_TAU) of alpha, so a trail's
+     brightness falls to 1/e after TRAIL_TAU sim seconds regardless of speed.
+     When the camera moves, the accumulated exposure is re-projected so trails stay
+     anchored to the world instead of smearing across the screen. */
+  function shiftTrail() {
+    var s = z / prevZ;
+    var panX = (prevCamX - camX) * z, panY = (prevCamY - camY) * z;
+    prevCamX = camX; prevCamY = camY; prevZ = z;
+    if (Math.abs(s - 1) < 1e-6 && Math.abs(panX) < 0.01 && Math.abs(panY) < 0.01) return;
+    tbctx.setTransform(1, 0, 0, 1, 0, 0);
+    tbctx.globalCompositeOperation = 'copy';
+    tbctx.drawImage(trail, 0, 0);
+    tctx.setTransform(1, 0, 0, 1, 0, 0);
+    tctx.globalCompositeOperation = 'source-over';
+    tctx.clearRect(0, 0, W, H);
+    var ox = W / 2 * (1 - s) + panX;
+    var oy = H / 2 * (1 - s) + panY;
+    tctx.drawImage(trailB, ox, oy, W * s, H * s);
+  }
+
+  function drawTrailSegments(dtSim) {
+    tctx.setTransform(1, 0, 0, 1, 0, 0);
+    tctx.globalCompositeOperation = 'destination-out';
+    var fade = Math.min(0.25, 1 - Math.exp(-dtSim / TRAIL_TAU));
+    if (fade > 0) {
+      tctx.fillStyle = 'rgba(0,0,0,' + fade.toFixed(4) + ')';
+      tctx.fillRect(0, 0, W, H);
+    }
+    tctx.globalCompositeOperation = 'source-over';
+    if (!showTrails) return;
+    worldTransform(tctx);
+    for (var i = 0; i < bodies.length; i++) {
+      var b = bodies[i];
+      if (b.kind === 'star') continue;
+      var style = TRAIL_STYLE[b.kind];
+      if (!style) continue;
+      tctx.strokeStyle = b.trailColor;
+      tctx.globalAlpha = style.a;
+      tctx.lineWidth = style.w / z;
+      tctx.beginPath();
+      tctx.moveTo(b.px, b.py);
+      tctx.lineTo(b.x, b.y);
+      tctx.stroke();
+    }
+    tctx.globalAlpha = 1;
+  }
+
+  /* ---------------- rendering ---------------- */
+  function render(now) {
+    sctx.setTransform(1, 0, 0, 1, 0, 0);
+    sctx.globalCompositeOperation = 'source-over';
+    sctx.globalAlpha = 1;
+    sctx.drawImage(bgBase, 0, 0);
+
+    // starfield (screen space, gentle twinkle unless reduced motion)
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (var i = 0; i < stars.length; i++) {
+      var st = stars[i];
+      var tw = REDUCED ? 1 : (0.72 + 0.28 * Math.sin(now * 0.0012 * st.sp + st.ph));
+      sctx.globalAlpha = st.a * tw;
+      sctx.fillStyle = st.c;
+      sctx.beginPath();
+      sctx.arc(st.nx * cw, st.ny * ch, st.r, 0, TAU);
+      sctx.fill();
+    }
+    sctx.globalAlpha = 1;
+
+    // accumulated long-exposure trails
+    sctx.setTransform(1, 0, 0, 1, 0, 0);
+    sctx.drawImage(trail, 0, 0);
+
+    // world layer
+    worldTransform(sctx);
+
+    // fine osculating orbit lines for planets, motes and comets
+    var viewR = Math.max(cw, ch) / 2 / z * 4;
+    sctx.strokeStyle = 'rgba(150,162,228,0.10)';
+    sctx.lineWidth = 0.8 / z;
+    for (var oi = 0; oi < bodies.length; oi++) {
+      var ob = bodies[oi];
+      if (ob.kind === 'planet' || ob.kind === 'comet' || ob.kind === 'mote') {
+        var el = osculatingEllipse(ob, starBody);
+        if (el && el.a < viewR) {
+          sctx.beginPath();
+          sctx.ellipse(el.cx, el.cy, el.a, el.b, el.w, 0, TAU);
+          sctx.stroke();
+        }
+      }
+    }
+
+    drawBodies();
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function drawBodies() {
+    var s = sctx;
+    var i, b;
+
+    // asteroid belt: fine grains
+    s.globalAlpha = 0.9;
+    for (i = 0; i < bodies.length; i++) {
+      b = bodies[i];
+      if (b.kind !== 'asteroid') continue;
+      s.fillStyle = b.color;
+      var rr = Math.max(b.r, 1.1 / z);
+      s.beginPath();
+      s.arc(b.x, b.y, rr, 0, TAU);
+      s.fill();
+    }
+    s.globalAlpha = 1;
+
+    // comets: faint inner glow near the star
+    for (i = 0; i < bodies.length; i++) {
+      b = bodies[i];
+      if (b.kind !== 'comet') continue;
+      var dx = b.x - starBody.x, dy = b.y - starBody.y;
+      var d = Math.hypot(dx, dy);
+      if (d < 130) {
+        var kk = 1 - d / 130;
+        var g = s.createRadialGradient(b.x, b.y, 0, b.x, b.y, 8);
+        g.addColorStop(0, 'rgba(150,215,228,' + (0.32 * kk).toFixed(3) + ')');
+        g.addColorStop(1, 'rgba(150,215,228,0)');
+        s.fillStyle = g;
+        s.beginPath();
+        s.arc(b.x, b.y, 8, 0, TAU);
+        s.fill();
+      }
+      s.fillStyle = '#eaf7f9';
+      var cr = Math.max(b.r, 1.0 / z);
+      s.beginPath();
+      s.arc(b.x, b.y, cr, 0, TAU);
+      s.fill();
+    }
+
+    // planets, moons, motes: desaturated discs lit from the star side
+    for (i = 0; i < bodies.length; i++) {
+      b = bodies[i];
+      if (b.kind === 'asteroid' || b.kind === 'comet' || b.kind === 'star') continue;
+      var rr2 = Math.max(b.r, 1.9 / z);
+      var lx = 0, ly = 0;
+      var dx2 = starBody.x - b.x, dy2 = starBody.y - b.y;
+      var d2 = Math.max(1e-6, Math.hypot(dx2, dy2));
+      lx = dx2 / d2; ly = dy2 / d2;
+      var g2 = s.createRadialGradient(
+        b.x + lx * rr2 * 0.45, b.y + ly * rr2 * 0.45, rr2 * 0.12,
+        b.x, b.y, rr2
+      );
+      g2.addColorStop(0, shade(b.color, 0.30));
+      g2.addColorStop(1, shade(b.color, -0.52));
+      s.fillStyle = g2;
+      s.beginPath();
+      s.arc(b.x, b.y, rr2, 0, TAU);
+      s.fill();
+    }
+
+    // the warm star: corona + core
+    var stt = starBody;
+    var gr = s.createRadialGradient(stt.x, stt.y, stt.r * 0.4, stt.x, stt.y, stt.r * 4.4);
+    gr.addColorStop(0, 'rgba(255,190,110,0.55)');
+    gr.addColorStop(0.4, 'rgba(255,140,60,0.16)');
+    gr.addColorStop(1, 'rgba(255,120,40,0)');
+    s.fillStyle = gr;
+    s.beginPath();
+    s.arc(stt.x, stt.y, stt.r * 4.4, 0, TAU);
+    s.fill();
+
+    var core = s.createRadialGradient(
+      stt.x - stt.r * 0.25, stt.y - stt.r * 0.25, stt.r * 0.1,
+      stt.x, stt.y, stt.r
+    );
+    core.addColorStop(0, '#fff8e2');
+    core.addColorStop(0.55, '#ffcf8a');
+    core.addColorStop(1, '#ff9440');
+    s.fillStyle = core;
+    s.beginPath();
+    s.arc(stt.x, stt.y, stt.r, 0, TAU);
+    s.fill();
+  }
+
+  /* ---------------- post: bloom, chromatic aberration, vignette, overlays ---------------- */
+  function composite(now) {
+    vctx.setTransform(1, 0, 0, 1, 0, 0);
+    vctx.globalCompositeOperation = 'source-over';
+    vctx.globalAlpha = 1;
+    vctx.drawImage(scene, 0, 0);
+
+    // bloom: downscale, blur, add back (plus a wider soft halo pass)
+    bctx.globalCompositeOperation = 'copy';
+    bctx.globalAlpha = 1;
+    if (CAN_FILTER) bctx.filter = 'blur(' + Math.max(3, bw * 0.014).toFixed(1) + 'px)';
+    bctx.drawImage(scene, 0, 0, bw, bh);
+    if (CAN_FILTER) bctx.filter = 'none';
+    vctx.globalCompositeOperation = 'lighter';
+    vctx.globalAlpha = 0.45;
+    vctx.drawImage(bloom, 0, 0, W, H);
+    vctx.globalAlpha = 0.28;
+    vctx.drawImage(bloom, -W * 0.25, -H * 0.25, W * 1.5, H * 1.5);
+
+    // subtle chromatic aberration: red/blue channel ghosts, offset outward
+    var dx = (0.8 + 0.9 * Math.min(zoomRel, 4)) * dpr;
+    cactx.globalCompositeOperation = 'copy';
+    cactx.drawImage(scene, 0, 0, cw2, ch2);
+    cactx.globalCompositeOperation = 'multiply';
+    cactx.fillStyle = '#ff0000';
+    cactx.fillRect(0, 0, cw2, ch2);
+    vctx.globalAlpha = 0.12;
+    vctx.drawImage(ca, dx, dx * 0.35, W, H);
+
+    cactx.globalCompositeOperation = 'copy';
+    cactx.drawImage(scene, 0, 0, cw2, ch2);
+    cactx.globalCompositeOperation = 'multiply';
+    cactx.fillStyle = '#0000ff';
+    cactx.fillRect(0, 0, cw2, ch2);
+    vctx.drawImage(ca, -dx, -dx * 0.35, W, H);
+
+    // vignette
+    vctx.globalCompositeOperation = 'source-over';
+    vctx.globalAlpha = 1;
+    vctx.fillStyle = vignetteGrad;
+    vctx.fillRect(0, 0, W, H);
+
+    // crisp overlays in css-pixel space
+    vctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawOverlays(now);
+  }
+
+  function drawOverlays(now) {
+    var v = vctx;
+    v.font = '11px system-ui, "Segoe UI", sans-serif';
+    v.textBaseline = 'middle';
+
+    if (showLabels) {
+      var p = worldToScreen(starBody.x, starBody.y);
+      var rr = Math.max(starBody.r * z, 2);
+      v.fillStyle = 'rgba(244,224,180,0.85)';
+      v.fillText(starBody.name, p.x + rr + 8, p.y);
+      for (var i = 0; i < bodies.length; i++) {
+        var b = bodies[i];
+        if (b.kind !== 'planet') continue;
+        p = worldToScreen(b.x, b.y);
+        var rr2 = Math.max(b.r * z, 1.9);
+        v.fillStyle = 'rgba(182,192,228,0.80)';
+        v.fillText(b.name, p.x + rr2 + 7, p.y);
+      }
+      if (focused && focused.kind !== 'star') {
+        p = worldToScreen(focused.x, focused.y);
+        var rr3 = Math.max(focused.r * z, 1.9);
+        v.fillStyle = 'rgba(226,232,255,0.95)';
+        v.fillText(focused.name, p.x + rr3 + 7, p.y);
+      }
+    }
+
+    if (focused) {
+      var pf = worldToScreen(focused.x, focused.y);
+      var rf = Math.max(focused.r * z, 1.9) + 6;
+      v.strokeStyle = 'rgba(255,255,255,0.38)';
+      v.lineWidth = 1;
+      v.beginPath();
+      v.arc(pf.x, pf.y, rf, 0, TAU);
+      v.stroke();
+      v.strokeStyle = 'rgba(160,175,255,0.16)';
+      v.beginPath();
+      v.arc(pf.x, pf.y, rf + 5, 0, TAU);
+      v.stroke();
+    }
+
+    for (var pi = pulses.length - 1; pi >= 0; pi--) {
+      var pu = pulses[pi];
+      var age = (now - pu.t0) / 900;
+      if (age >= 1) { pulses.splice(pi, 1); continue; }
+      var pp = worldToScreen(pu.x, pu.y);
+      var pr = 5 + 46 * age;
+      v.strokeStyle = pu.warm
+        ? 'rgba(255,205,150,' + (0.45 * (1 - age)).toFixed(3) + ')'
+        : 'rgba(200,210,255,' + (0.40 * (1 - age)).toFixed(3) + ')';
+      v.lineWidth = 1.2;
+      v.beginPath();
+      v.arc(pp.x, pp.y, pr, 0, TAU);
+      v.stroke();
+    }
+  }
+
+  /* ---------------- main loop (fixed simulation step) ---------------- */
+  function frame(now) {
+    if (!running) return;
+    raf = requestAnimationFrame(frame);
+
+    var dt = (now - last) / 1000;
+    last = now;
+    if (!(dt > 0)) dt = 0;
+    if (dt > 0.1) dt = 0.1;
+
+    if (speed > 0) {
+      acc += dt * speed;
+      var steps = 0;
+      while (acc >= STEP && steps < MAX_STEPS) {
+        physicsStep(STEP);
+        simTime += STEP;
+        acc -= STEP;
+        steps++;
+      }
+      if (steps >= MAX_STEPS) acc = 0;
+      maybeSpawnComet();
+      pruneBodies();
+    }
+    if (focused) { camX = focused.x; camY = focused.y; }
+
+    shiftTrail();
+    if (speed > 0) {
+      drawTrailSegments(dt * speed);
+      for (var i = 0; i < bodies.length; i++) {
+        bodies[i].px = bodies[i].x;
+        bodies[i].py = bodies[i].y;
+      }
+    }
+
+    render(now);
+    composite(now);
+    maybeStatus(now);
+  }
+
+  /* ---------------- pause when hidden ---------------- */
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      running = false;
+      cancelAnimationFrame(raf);
+    } else if (!running) {
+      running = true;
+      last = performance.now();
+      raf = requestAnimationFrame(frame);
+    }
+  });
+
+  /* ---------------- input: pointer (drag pan, click, pinch) ---------------- */
+  var pointers = new Map();
+  var dragState = null, pinch = null;
+
+  canvas.addEventListener('pointerdown', function (e) {
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* synthetic events */ }
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+      dragState = { id: e.pointerId, sx: e.clientX, sy: e.clientY, cx: camX, cy: camY, moved: false };
+      pinch = null;
+    } else if (pointers.size === 2) {
+      dragState = null;
+      var pts = Array.from(pointers.values());
+      pinch = {
+        d: Math.max(1, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)),
+        mx: (pts[0].x + pts[1].x) / 2,
+        my: (pts[0].y + pts[1].y) / 2,
+        rel: zoomRel
+      };
+    }
+  });
+
+  window.addEventListener('pointermove', function (e) {
+    var p = pointers.get(e.pointerId);
+    if (!p) return;
+    p.x = e.clientX; p.y = e.clientY;
+
+    if (pinch && pointers.size === 2) {
+      var pts = Array.from(pointers.values());
+      var d = Math.max(1, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
+      var mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2;
+      zoomAt(mx, my, pinch.rel * d / pinch.d);
+      camX -= (mx - pinch.mx) / z;
+      camY -= (my - pinch.my) / z;
+      pinch.mx = mx; pinch.my = my;
+      if (focused) focused = null;
+      return;
+    }
+
+    if (dragState && e.pointerId === dragState.id) {
+      var dx = e.clientX - dragState.sx, dy = e.clientY - dragState.sy;
+      if (!dragState.moved && dx * dx + dy * dy > 25) {
+        dragState.moved = true;
+        canvas.classList.add('grabbing');
+        if (focused) { focused = null; flash('unfocused'); }
+      }
+      if (dragState.moved) {
+        camX = dragState.cx - dx / z;
+        camY = dragState.cy - dy / z;
+      }
+    }
+  });
+
+  function endPointer(e) {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (dragState && e.pointerId === dragState.id) {
+      if (!dragState.moved) handleClick(e.clientX, e.clientY);
+      dragState = null;
+      canvas.classList.remove('grabbing');
+    }
+  }
+  window.addEventListener('pointerup', endPointer);
+  window.addEventListener('pointercancel', endPointer);
+
+  function pickBody(cx, cy) {
+    var best = null, bd = Infinity;
+    for (var i = 0; i < bodies.length; i++) {
+      var b = bodies[i];
+      var sx = (b.x - camX) * z + cw / 2;
+      var sy = (b.y - camY) * z + ch / 2;
+      var d = Math.hypot(sx - cx, sy - cy);
+      var th = Math.max(Math.max(b.r * z, 1.6) + 7, 12);
+      if (d < th && d < bd) { bd = d; best = b; }
+    }
+    return best;
+  }
+
+  function handleClick(cx, cy) {
+    var hit = pickBody(cx, cy);
+    if (hit) {
+      if (hit === focused) { focused = null; flash('unfocused'); }
+      else { focused = hit; flash('focus · ' + hit.name); }
+    } else {
+      var w = screenToWorld(cx, cy);
+      addMassAt(w.x, w.y);
+    }
+  }
+
+  canvas.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    var dy = e.deltaY * (e.deltaMode === 1 ? 32 : (e.deltaMode === 2 ? ch : 1));
+    zoomAt(e.clientX, e.clientY, zoomRel * Math.exp(-dy * 0.0012));
+  }, { passive: false });
+
+  /* ---------------- input: keyboard ---------------- */
+  window.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var tag = e.target && e.target.tagName;
+    if (tag === 'BUTTON' && (e.code === 'Space' || e.code === 'Enter')) return;
+    switch (e.code) {
+      case 'Space': e.preventDefault(); togglePause(); break;
+      case 'BracketLeft': case 'Minus': stepSpeed(-1); break;
+      case 'BracketRight': case 'Equal': stepSpeed(1); break;
+      case 'KeyL': toggleLabels(); break;
+      case 'KeyT': toggleTrails(); break;
+      case 'KeyR': resetScene(); break;
+      case 'KeyH': toggleHelp(); break;
+      case 'Escape': if (focused) { focused = null; flash('unfocused'); } break;
+      case 'ArrowLeft': e.preventDefault(); nudge(-1, 0); break;
+      case 'ArrowRight': e.preventDefault(); nudge(1, 0); break;
+      case 'ArrowUp': e.preventDefault(); nudge(0, -1); break;
+      case 'ArrowDown': e.preventDefault(); nudge(0, 1); break;
+    }
+  });
+
+  function nudge(dx, dy) {
+    if (focused) focused = null;
+    camX += dx * 90 / z;
+    camY += dy * 90 / z;
+  }
+
+  /* ---------------- HUD / status ---------------- */
+  var statusEl = document.getElementById('status');
+  var helpEl = document.getElementById('help');
+  var btnHelp = document.getElementById('btnHelp');
+  var btnLabels = document.getElementById('btnLabels');
+  var btnTrails = document.getElementById('btnTrails');
+  var btnReset = document.getElementById('btnReset');
+  var speedBtns = Array.prototype.slice.call(document.querySelectorAll('#speedRow button'));
+
+  function flash(msg) {
+    statusOverride = { msg: msg, until: performance.now() + 2600 };
+  }
+
+  function setSpeed(s) {
+    speed = s;
+    if (s > 0) lastSpeed = s;
+    for (var i = 0; i < speedBtns.length; i++) {
+      var on = parseFloat(speedBtns[i].dataset.speed) === s;
+      speedBtns[i].classList.toggle('on', on);
+      speedBtns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
+  function togglePause() {
+    if (speed > 0) { lastSpeed = speed; setSpeed(0); }
+    else setSpeed(lastSpeed || 1);
+  }
+  function stepSpeed(dir) {
+    var i = -1, bd = Infinity;
+    for (var k = 0; k < SPEEDS.length; k++) {
+      var d = Math.abs(SPEEDS[k] - speed);
+      if (d < bd) { bd = d; i = k; }
+    }
+    i = Math.min(SPEEDS.length - 1, Math.max(0, i + dir));
+    setSpeed(SPEEDS[i]);
+  }
+  function toggleLabels() {
+    showLabels = !showLabels;
+    btnLabels.classList.toggle('on', showLabels);
+    btnLabels.setAttribute('aria-pressed', showLabels ? 'true' : 'false');
+    flash('labels ' + (showLabels ? 'on' : 'off'));
+  }
+  function toggleTrails() {
+    showTrails = !showTrails;
+    btnTrails.classList.toggle('on', showTrails);
+    btnTrails.setAttribute('aria-pressed', showTrails ? 'true' : 'false');
+    flash('trails ' + (showTrails ? 'on' : 'off'));
+  }
+  function resetScene() {
+    init(SEED);
+    flash('reset · seed ' + SEED);
+  }
+  function toggleHelp() {
+    helpEl.hidden = !helpEl.hidden;
+    btnHelp.setAttribute('aria-expanded', helpEl.hidden ? 'false' : 'true');
+  }
+
+  for (var si = 0; si < speedBtns.length; si++) {
+    speedBtns[si].addEventListener('click', function (e) {
+      setSpeed(parseFloat(e.currentTarget.dataset.speed));
+      if (e.detail > 0) e.currentTarget.blur();
+    });
+  }
+  btnLabels.addEventListener('click', function (e) { toggleLabels(); if (e.detail > 0) btnLabels.blur(); });
+  btnTrails.addEventListener('click', function (e) { toggleTrails(); if (e.detail > 0) btnTrails.blur(); });
+  btnReset.addEventListener('click', function (e) { resetScene(); if (e.detail > 0) btnReset.blur(); });
+  btnHelp.addEventListener('click', function (e) { toggleHelp(); if (e.detail > 0) btnHelp.blur(); });
+
+  function maybeStatus(now) {
+    if (now - lastStatusT < 200) return;
+    lastStatusT = now;
+    var txt;
+    if (statusOverride && now < statusOverride.until) {
+      txt = statusOverride.msg;
+    } else {
+      txt = 't ' + simTime.toFixed(0) + 's · ' + bodies.length + '/' + MAX_BODIES +
+        ' bodies · ' + zoomRel.toFixed(2) + '× · ' +
+        (speed > 0 ? speed + '×' : 'paused') +
+        (focused ? ' · focus ' + focused.name : '') + ' · seed ' + SEED;
+    }
+    if (statusEl.textContent !== txt) statusEl.textContent = txt;
+  }
+
+  /* ---------------- boot ---------------- */
+  resize();
+  init(SEED);
+  INITIAL_COUNT = bodies.length;
+  window.addEventListener('resize', resize);
+
+  if (REDUCED) {
+    speed = 0;
+    flash('reduced motion · paused — press Space to run');
+  } else {
+    speed = 1;
+  }
+  setSpeed(speed);
+
+  last = performance.now();
+  running = !document.hidden;
+  if (running) raf = requestAnimationFrame(frame);
+
+  /* ---------------- verification hooks ---------------- */
+  window.__orbital = {
+    errors: ERRORS,
+    seed: SEED,
+    initialCount: INITIAL_COUNT,
+    maxBodies: MAX_BODIES,
+    state: function () {
+      return {
+        speed: speed, simTime: simTime, bodies: bodies.length,
+        zoomRel: zoomRel, focused: focused ? focused.name : null,
+        camX: camX, camY: camY,
+        showLabels: showLabels, showTrails: showTrails,
+        running: running, W: W, H: H, dpr: dpr, stars: stars.length
+      };
+    },
+    bodyScreen: function (name) {
+      for (var i = 0; i < bodies.length; i++) {
+        if (bodies[i].name === name) {
+          return { x: (bodies[i].x - camX) * z + cw / 2, y: (bodies[i].y - camY) * z + ch / 2 };
+        }
+      }
+      return null;
+    },
+    setSpeed: setSpeed,
+    reset: resetScene
+  };
+})();
+</script>
+</body>
+</html>
