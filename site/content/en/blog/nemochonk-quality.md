@@ -3,7 +3,7 @@ title: "NemoChonk-Nano and Muse-Glimmer-1.5"
 date: 2026-12-26
 description: "NemoChonk-Nano 95B and Muse-Glimmer-1.5 30B on V100: one is still below expectations for its class, the other cannot survive long agent loops."
 tags: ["showcase", "nemochonk", "glimmer", "v100", "local-llm"]
-draft: true
+draft: false
 ---
 
 We were looking for a local everyday model — a general-purpose one that could turn a prompt into a finished product, not a narrow solver for isolated problems. We tested two candidates: NemoChonk-Nano-95B-A7B-Preview and Muse-Glimmer-1.5-30B.

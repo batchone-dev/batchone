@@ -3,7 +3,7 @@ title: "NemoChonk-Nano и Muse-Glimmer-1.5"
 date: 2026-12-26
 description: "NemoChonk-Nano 95B и Muse-Glimmer-1.5 30B на V100: один пока слабее ожиданий для своего класса, второй не выдерживает длинные агентские циклы."
 tags: ["showcase", "nemochonk", "glimmer", "v100", "local-llm"]
-draft: true
+draft: false
 ---
 
 Мы искали локальную модель «на каждый день» — универсальную, способную собрать готовый продукт из промпта, а не узкого солвера для отдельных задач. Проверили двух кандидатов: NemoChonk-Nano-95B-A7B-Preview и Muse-Glimmer-1.5-30B.
